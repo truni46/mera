@@ -9,8 +9,8 @@
         "preview": "vite preview",
         "serve": "serve dist -s -l 5173",
         "typecheck": "tsc --noEmit",
-        "format": "prettier --write --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,css}\" \"api/**/*.ts\" \"shared/**/*.ts\"",
-        "format:check": "prettier --check --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,css}\" \"api/**/*.ts\" \"shared/**/*.ts\""
+        "format": "prettier --write --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,css}\" \"backend/**/*.ts\" \"shared/**/*.ts\"",
+        "format:check": "prettier --check --no-error-on-unmatched-pattern \"src/**/*.{ts,tsx,css}\" \"backend/**/*.ts\" \"shared/**/*.ts\""
     },
     "dependencies": {
         "@tailwindcss/typography": "^0.5.19",

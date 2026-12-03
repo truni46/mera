@@ -4,7 +4,7 @@
 
 AI Tutor Web — a full-stack conversational AI application.
 - **Frontend:** React + Vite + TypeScript + Tailwind CSS (shadcn/ui; Tailwind v4 migration in progress)
-- **Backend:** TypeScript (module-based `api/`) — migration in progress
+- **Backend:** TypeScript (module-based `backend/`) — migration in progress
 - **AI integration:** Python FastAPI (RAG, agents, OCR, memory) — separate runtime
 - **Database:** PostgreSQL + Redis
 - **Vector DB:** Qdrant (inside the AI integration)
@@ -75,7 +75,7 @@ These reduce common LLM coding mistakes. They bias toward caution over speed; fo
 
 Every module follows this layout (TypeScript backend):
 '''
-api/src/modules/<name>/
+backend/src/modules/<name>/
 ├── routes.ts       # HTTP methods + middleware + controller binding
 ├── controller.ts   # request/response mapping only
 ├── service.ts      # business logic (split into operation files when it grows)

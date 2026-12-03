@@ -9,7 +9,7 @@
 ## P0 Must-follow (tooling-enforced / project-wide)
 
 - **[R1] [P1] Never `any`; type every parameter and return value.**
-  Context: all TS in `src/`, `api/`, `shared/`. NOT at an untyped third-party boundary — write a typed adapter.
+  Context: all TS in `src/`, `backend/`, `shared/`. NOT at an untyped third-party boundary — write a typed adapter.
   Evidence: 30 `any` usages in 2,818 TS files (~1%), 4,552 `import type` lines. `packages/api/src/conversations/load.ts:6-10`.
   Apply as:
   ```ts
@@ -22,10 +22,10 @@
 - **[R2] [P0] Tests live beside the code as `*.spec.ts`.**
   Context: every new module. NOT for end-to-end flows (those go to `e2e/`).
   Evidence: 1,067 spec files; e.g. `packages/api/src/conversations/save.spec.ts`.
-  Apply as: `api/src/modules/conversations/service.spec.ts` next to `service.ts`.
+  Apply as: `backend/src/modules/conversations/service.spec.ts` next to `service.ts`.
 
 - **[R8] [P1] Layer backend modules: routes → controller → service → model.**
-  Context: every `api/src/modules/<name>/`. NOT for a route that only forwards a call — it may call the service directly.
+  Context: every `backend/src/modules/<name>/`. NOT for a route that only forwards a call — it may call the service directly.
   Evidence: `api/server/routes/auth.js:1-30` imports controllers only; `UserController.js` delegates to services.
   Apply as:
   ```ts
@@ -40,7 +40,7 @@
   Evidence: 69 model files (`agent.ts`, `accessRole.ts`); `packages/data-schemas/src/models/agent.ts:1-9`.
   Apply as:
   ```ts
-  // api/src/modules/conversations/model.ts
+  // backend/src/modules/conversations/model.ts
   export const conversations = pgTable('conversations', { ... });
   export type Conversation = typeof conversations.$inferSelect;
   ```
@@ -48,7 +48,7 @@
 - **[R6] [P1] One shared contract layer for endpoints, types, zod schemas and the data service.**
   Context: anything crossing the client/server boundary. NOT for server-internal types.
   Evidence: `packages/data-provider/src/{api-endpoints.ts,data-service.ts,keys.ts,types/}`, 138 zod imports.
-  Apply as: `shared/endpoints.ts` + `shared/types/*` imported by both `src/` and `api/`.
+  Apply as: `shared/endpoints.ts` + `shared/types/*` imported by both `src/` and `backend/`.
 
 ## P1/P2 Should-follow
 
@@ -58,7 +58,7 @@
   Apply as: `auth/service.ts` instead of `authService.ts`.
 
 - **[R4] [P2] Feature directory + one small module per operation; split a service when it takes on a second responsibility.**
-  Context: `api/src/modules/*`. NOT where a module genuinely has one operation.
+  Context: `backend/src/modules/*`. NOT where a module genuinely has one operation.
   Evidence: `packages/api/src/conversations/` holds 17 operation files, each with a spec.
   Apply as: `conversations/save.ts`, `conversations/rename.ts` instead of one 800-line service.
 
@@ -97,11 +97,11 @@
 
 ## File management + dependency rules
 
-- Modules: `api/src/modules/<name>/{routes,controller,service,model,types}.ts`; split services by operation when they grow (R4).
+- Modules: `backend/src/modules/<name>/{routes,controller,service,model,types}.ts`; split services by operation when they grow (R4).
 - Allowed: `routes → controller → service → model`; `service → shared/`; `controller → shared/`.
 - Allowed: `src/ → shared/`, `src/ → services/` (transport only).
-- Forbidden: `service → routes/controller`; `model → service`; `src/ → api/`; core modules → Python integration code.
-- Allowed integration edge: `api/src/integrations/ai/*` (HTTP client) ← called by `service.ts` only.
+- Forbidden: `service → routes/controller`; `model → service`; `src/ → backend/`; core modules → Python integration code.
+- Allowed integration edge: `backend/src/integrations/ai/*` (HTTP client) ← called by `service.ts` only.
 - One contract source: `shared/` owns wire types; never redefine a DTO inside a module.
 
 ## Tooling

@@ -22,7 +22,7 @@ src/                         # React client
   services/                  # transport only: fetch wrapper, SSE, WebSocket
   lib/                       # cn(), formatting, small pure helpers
 
-api/                         # TypeScript backend (module-based)
+backend/                     # TypeScript backend (module-based)
   src/
     main.ts                  # bootstrap only
     config/                  # env, db, logger, redis
@@ -42,7 +42,7 @@ integrations/ai/             # Python FastAPI: RAG, agents, OCR, memory (separat
 server/                      # legacy Python entrypoint, removed after cutover
 ```
 
-Rules: `src/` never imports from `api/`; both import from `shared/`. Core modules never import Python code — only `integrations/ai` does, over HTTP.
+Rules: `src/` never imports from `backend/`; both import from `shared/`. Core modules never import Python code — only `integrations/ai` does, over HTTP.
 
 ## Naming
 
@@ -111,7 +111,8 @@ Rules: `src/` never imports from `api/`; both import from `shared/`. Core module
 
 | Topic | LibreChat | Mera | Why |
 |---|---|---|---|
-| Backend layout | npm workspaces (`/api` + `/packages/*`) | module-based `api/src/modules/*` | explicit product decision; keeps one deployable |
+| Backend layout | npm workspaces (`/api` + `/packages/*`) | module-based `backend/src/modules/*` | explicit product decision; keeps one deployable |
+| Backend directory | `api/` | `backend/` | reads clearly beside `src/` (client) and does not collide with the `server/` Python service |
 | Database | MongoDB + Mongoose | PostgreSQL + Drizzle | existing schema and data; no migration risk |
 | AI/RAG | in-process | separate Python service behind `integrations/ai` | keeps LangGraph/LightRAG/OCR where they work |
 | Test runner | Jest | Vitest | native to Vite; one transform pipeline |
@@ -123,6 +124,6 @@ Rules: `src/` never imports from `api/`; both import from `shared/`. Core module
 1. Conventions + tooling (this document, Prettier, tsconfig alias).
 2. `shared/` contracts extracted from `src/types` and the Python schemas.
 3. Tailwind v4 + shadcn foundation; migrate primitives, then chat.
-4. `api/` skeleton; move auth → conversations/messages → folders/documents → settings/quota.
+4. `backend/` skeleton; move auth → conversations/messages → folders/documents → settings/quota.
 5. Python reduced to `integrations/ai` (RAG/agents/OCR/memory) behind internal HTTP.
 6. Tests and CI at each step; no step lands without a green typecheck.
