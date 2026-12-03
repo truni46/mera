@@ -5,16 +5,16 @@ import { useState, useEffect } from 'react';
  * Prevents flash of loading state for fast operations.
  */
 export function useDelayedSpinner(isLoading: boolean, delay = 200): boolean {
-    const [showSpinner, setShowSpinner] = useState(false);
+  const [showSpinner, setShowSpinner] = useState(false);
 
-    useEffect(() => {
-        if (!isLoading) {
-            setShowSpinner(false);
-            return;
-        }
-        const timer = setTimeout(() => setShowSpinner(true), delay);
-        return () => clearTimeout(timer);
-    }, [isLoading, delay]);
+  useEffect(() => {
+    if (!isLoading) {
+      setShowSpinner(false);
+      return;
+    }
+    const timer = setTimeout(() => setShowSpinner(true), delay);
+    return () => clearTimeout(timer);
+  }, [isLoading, delay]);
 
-    return showSpinner;
+  return showSpinner;
 }
