@@ -1,32 +1,21 @@
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+
 interface ModeSelectorProps {
-    mode: string;
-    onChange: (mode: string) => void;
+  mode: string;
+  onChange: (mode: string) => void;
 }
 
 export default function ModeSelector({ mode, onChange }: ModeSelectorProps) {
-    return (
-        <div className="flex items-center space-x-2 bg-bg-secondary border border-border rounded-lg p-1">
-            <button
-                onClick={() => onChange('streaming')}
-                className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200 ${mode === 'streaming'
-                    ? 'bg-white text-primary shadow-sm ring-1 ring-border'
-                    : 'text-text-muted hover:text-text-primary hover:bg-white/50'
-                    }`}
-            >
-                <span className="mr-1">🔄</span>
-                Streaming
-            </button>
-
-            <button
-                onClick={() => onChange('websocket')}
-                className={`flex-1 px-3 py-2 rounded-md text-sm font-medium transition-all duration-200 ${mode === 'websocket'
-                    ? 'bg-white text-primary shadow-sm ring-1 ring-border'
-                    : 'text-text-muted hover:text-text-primary hover:bg-white/50'
-                    }`}
-            >
-                <span className="mr-1">⚡</span>
-                WebSocket
-            </button>
-        </div>
-    );
+  return (
+    <Tabs value={mode} onValueChange={onChange}>
+      <TabsList className="w-full">
+        <TabsTrigger value="streaming" className="flex-1">
+          Streaming
+        </TabsTrigger>
+        <TabsTrigger value="websocket" className="flex-1">
+          WebSocket
+        </TabsTrigger>
+      </TabsList>
+    </Tabs>
+  );
 }

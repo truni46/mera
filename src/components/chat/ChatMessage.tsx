@@ -1,164 +1,228 @@
 import ReactMarkdown from 'react-markdown';
 import ThinkingBlock from './ThinkingBlock';
+import { Bubble, BubbleContent } from '@/components/ui/bubble';
+import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
 import type { ChatMessage as ChatMessageType } from '../../types';
 
 interface ChatMessageProps {
-    message: ChatMessageType;
-    showTimestamp?: boolean;
-    onDocumentClick?: (filename: string, pageStart: string | null, docId: string | null, pageEnd?: string | null) => void;
+  message: ChatMessageType;
+  showTimestamp?: boolean;
+  onDocumentClick?: (
+    filename: string,
+    pageStart: string | null,
+    docId: string | null,
+    pageEnd?: string | null,
+  ) => void;
 }
 
-export default function ChatMessage({ message, showTimestamp = true, onDocumentClick }: ChatMessageProps) {
-    const isUser = message.role === 'user';
-    const date = new Date(message.createdAt || message.timestamp || Date.now());
-    const day = date.getDate().toString().padStart(2, '0');
-    const month = (date.getMonth() + 1).toString().padStart(2, '0');
-    const year = date.getFullYear().toString();
-    const hours = date.getHours().toString().padStart(2, '0');
-    const minutes = date.getMinutes().toString().padStart(2, '0');
-    const timestamp = `${day}/${month}/${year} ${hours}:${minutes}`;
+export default function ChatMessage({
+  message,
+  showTimestamp = true,
+  onDocumentClick,
+}: ChatMessageProps) {
+  const isUser = message.role === 'user';
+  const date = new Date(message.createdAt || message.timestamp || Date.now());
+  const day = date.getDate().toString().padStart(2, '0');
+  const month = (date.getMonth() + 1).toString().padStart(2, '0');
+  const year = date.getFullYear().toString();
+  const hours = date.getHours().toString().padStart(2, '0');
+  const minutes = date.getMinutes().toString().padStart(2, '0');
+  const timestamp = `${day}/${month}/${year} ${hours}:${minutes}`;
 
-    return (
-        <div className={`flex ${isUser ? 'justify-end' : 'justify-start'} mb-6 group w-full`}>
-            <div className={`flex items-start space-x-3 ${isUser ? 'max-w-[75%]' : 'w-full'}`}>
-                <div className="flex flex-col space-y-1 w-full">
-                    {!isUser && typeof message.thinking === 'string' && (
-                        <ThinkingBlock content={message.thinking} duration={message.thinkingDuration ?? null} />
-                    )}
-                    <div className={`${isUser ? 'bg-primary text-white' : 'bg-transparent w-full'} rounded-3xl rounded-tr px-4 py-2`}>
-                        <div className={`prose prose-sm max-w-none wrap-break-word ${isUser ? 'text-white prose-invert' : 'text-text-primary'} [&>p]:text-base! [&>p]:leading-loose! [&>ul>li]:text-base! [&>ul>li]:leading-loose! [&>ol>li]:text-base! [&>ol>li]:leading-loose! [&>ul]:list-disc! [&>ul]:pl-5!`}>
-                            {isUser ? (
-                                <p className="whitespace-pre-wrap text-lg! leading-loose!">{message.content}</p>
-                            ) : (() => {
-                                function extractPages(attrs: string): { start: string | null; end: string | null } {
-                                    const page = attrs.match(/\bpage=(['"])(.*?)\1/)?.[2];
-                                    const pages = attrs.match(/\bpages=(['"])(.*?)\1/)?.[2];
-                                    const pageStart = attrs.match(/\bpageStart=(['"])(.*?)\1/)?.[2];
-                                    const pageEnd = attrs.match(/\bpageEnd=(['"])(.*?)\1/)?.[2];
+  function extractPages(attrs: string): { start: string | null; end: string | null } {
+    const page = attrs.match(/\bpage=(['"])(.*?)\1/)?.[2];
+    const pages = attrs.match(/\bpages=(['"])(.*?)\1/)?.[2];
+    const pageStart = attrs.match(/\bpageStart=(['"])(.*?)\1/)?.[2];
+    const pageEnd = attrs.match(/\bpageEnd=(['"])(.*?)\1/)?.[2];
 
-                                    if (pages) {
-                                        const m = pages.match(/^(\d+)(?:-(\d+))?$/);
-                                        return m ? { start: m[1], end: m[2] || null } : { start: null, end: null };
-                                    }
-                                    if (pageStart) return { start: pageStart, end: pageEnd || null };
-                                    if (page) return { start: page, end: null };
-                                    return { start: null, end: null };
-                                }
+    if (pages) {
+      const m = pages.match(/^(\d+)(?:-(\d+))?$/);
+      return m ? { start: m[1], end: m[2] || null } : { start: null, end: null };
+    }
+    if (pageStart) return { start: pageStart, end: pageEnd || null };
+    if (page) return { start: page, end: null };
+    return { start: null, end: null };
+  }
 
-                                function buildChipLabel(file: string, start: string | null, end: string | null): string {
-                                    if (!file) return '';
-                                    if (start && end) return `${file} p.${start}–${end}`;
-                                    if (start) return `${file} p.${start}`;
-                                    return file;
-                                }
+  function buildChipLabel(file: string, start: string | null, end: string | null): string {
+    if (!file) return '';
+    if (start && end) return `${file} p.${start}–${end}`;
+    if (start) return `${file} p.${start}`;
+    return file;
+  }
 
-                                let processedContent = message.content?.replace(/<docref\b[^>]*$/i, '');
+  function toDocLink(attrs: string): string {
+    const file = attrs.match(/file=(['"])(.*?)\1/)?.[2] || '';
+    const docId = attrs.match(/docId=(['"])(.*?)\1/)?.[2] || attrs.match(/\bid=(['"])(.*?)\1/)?.[2];
+    const { start, end } = extractPages(attrs);
 
-                                processedContent = processedContent?.replace(/<docref([^>]*?)>(.*?)<\/docref>/gi, (_match: string, attrs: string) => {
-                                    const file = attrs.match(/file=(['"])(.*?)\1/)?.[2] || '';
-                                    const docId = attrs.match(/docId=(['"])(.*?)\1/)?.[2] || attrs.match(/\bid=(['"])(.*?)\1/)?.[2];
-                                    const { start, end } = extractPages(attrs);
+    const params = new URLSearchParams();
+    if (start) params.append('pageStart', start);
+    if (end) params.append('pageEnd', end);
+    if (docId) params.append('docId', docId);
+    const queryString = params.toString();
 
-                                    const params = new URLSearchParams();
-                                    if (start) params.append('pageStart', start);
-                                    if (end) params.append('pageEnd', end);
-                                    if (docId) params.append('docId', docId);
-                                    const queryString = params.toString();
+    const url = `#doc:${encodeURIComponent(file)}${queryString ? `?${queryString}` : ''}`;
+    return `[${buildChipLabel(file, start, end)}](${url})`;
+  }
 
-                                    const url = `#doc:${encodeURIComponent(file)}${queryString ? `?${queryString}` : ''}`;
-                                    return `[${buildChipLabel(file, start, end)}](${url})`;
-                                });
-                                processedContent = processedContent?.replace(/<docref([^>]*?)\/>/gi, (_match: string, attrs: string) => {
-                                    const file = attrs.match(/file=(['"])(.*?)\1/)?.[2] || '';
-                                    const docId = attrs.match(/docId=(['"])(.*?)\1/)?.[2] || attrs.match(/\bid=(['"])(.*?)\1/)?.[2];
-                                    const { start, end } = extractPages(attrs);
+  const processedContent = message.content
+    ?.replace(/<docref\b[^>]*$/i, '')
+    .replace(/<docref([^>]*?)>(.*?)<\/docref>/gi, (_match: string, attrs: string) =>
+      toDocLink(attrs),
+    )
+    .replace(/<docref([^>]*?)\/>/gi, (_match: string, attrs: string) => toDocLink(attrs));
 
-                                    const params = new URLSearchParams();
-                                    if (start) params.append('pageStart', start);
-                                    if (end) params.append('pageEnd', end);
-                                    if (docId) params.append('docId', docId);
-                                    const queryString = params.toString();
+  return (
+    <Message align={isUser ? 'end' : 'start'} className="mb-6 w-full">
+      <MessageContent className={isUser ? 'max-w-[85%] items-end gap-1' : 'w-full gap-1'}>
+        {!isUser && typeof message.thinking === 'string' && (
+          <ThinkingBlock content={message.thinking} duration={message.thinkingDuration ?? null} />
+        )}
 
-                                    const url = `#doc:${encodeURIComponent(file)}${queryString ? `?${queryString}` : ''}`;
-                                    return `[${buildChipLabel(file, start, end)}](${url})`;
-                                });
+        {isUser ? (
+          <Bubble align="end" className="max-w-full">
+            <BubbleContent className="rounded-3xl rounded-tr-md px-4 py-2 text-lg leading-loose whitespace-pre-wrap">
+              {message.content}
+            </BubbleContent>
+          </Bubble>
+        ) : (
+          <div
+            className={
+              'prose prose-sm text-text-primary max-w-none px-4 py-2 wrap-break-word [&>ol>li]:text-base! [&>ol>li]:leading-loose! [&>p]:text-base! [&>p]:leading-loose! [&>ul]:list-disc! [&>ul]:pl-5! [&>ul>li]:text-base! [&>ul>li]:leading-loose!'
+            }
+          >
+            <ReactMarkdown
+              components={{
+                a({ className, children, href, ...props }) {
+                  if (href?.startsWith('#doc:')) {
+                    const rawDoc = href.replace('#doc:', '');
+                    const [encodedFilename, queryString] = rawDoc.split('?');
+                    const filename = decodeURIComponent(encodedFilename);
 
-                                return (
-                                    <ReactMarkdown
-                                        components={{
-                                            a({ className, children, href, ...props }) {
-                                                if (href?.startsWith('#doc:')) {
-                                                    const rawDoc = href.replace('#doc:', '');
-                                                    const [encodedFilename, queryString] = rawDoc.split('?');
-                                                    const filename = decodeURIComponent(encodedFilename);
+                    let pageStart: string | null = null,
+                      pageEnd: string | null = null,
+                      docId: string | null = null;
+                    if (queryString) {
+                      const params = new URLSearchParams(queryString);
+                      pageStart = params.get('pageStart');
+                      pageEnd = params.get('pageEnd');
+                      docId = params.get('docId');
+                    }
 
-                                                    let pageStart: string | null = null, pageEnd: string | null = null, docId: string | null = null;
-                                                    if (queryString) {
-                                                        const params = new URLSearchParams(queryString);
-                                                        pageStart = params.get('pageStart');
-                                                        pageEnd = params.get('pageEnd');
-                                                        docId = params.get('docId');
-                                                    }
+                    const ext = filename.split('.').pop()?.toLowerCase() ?? '';
+                    const styleMap: Record<string, { btn: string; icon: string }> = {
+                      pdf: {
+                        btn: 'bg-white hover:bg-orange-100 text-orange-800 border-orange-300',
+                        icon: 'text-orange-600',
+                      },
+                      docx: {
+                        btn: 'bg-white hover:bg-blue-100 text-blue-800 border-blue-300',
+                        icon: 'text-blue-600',
+                      },
+                      doc: {
+                        btn: 'bg-white hover:bg-blue-100 text-blue-800 border-blue-300',
+                        icon: 'text-blue-600',
+                      },
+                      xlsx: {
+                        btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300',
+                        icon: 'text-green-600',
+                      },
+                      xls: {
+                        btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300',
+                        icon: 'text-green-600',
+                      },
+                      csv: {
+                        btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300',
+                        icon: 'text-green-600',
+                      },
+                      tsv: {
+                        btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300',
+                        icon: 'text-green-600',
+                      },
+                      txt: {
+                        btn: 'bg-white hover:bg-gray-100 text-gray-700 border-gray-300',
+                        icon: 'text-gray-500',
+                      },
+                      md: {
+                        btn: 'bg-white hover:bg-purple-100 text-purple-800 border-purple-300',
+                        icon: 'text-purple-600',
+                      },
+                    };
+                    const style = styleMap[ext] ?? {
+                      btn: 'bg-white hover:bg-blue-200 text-blue-800 border-blue-300',
+                      icon: 'text-blue-600',
+                    };
 
-                                                    const ext = filename.split('.').pop()?.toLowerCase() ?? '';
-                                                    const styleMap: Record<string, { btn: string; icon: string }> = {
-                                                        pdf: { btn: 'bg-white hover:bg-orange-100 text-orange-800 border-orange-300', icon: 'text-orange-600' },
-                                                        docx: { btn: 'bg-white hover:bg-blue-100 text-blue-800 border-blue-300', icon: 'text-blue-600' },
-                                                        doc: { btn: 'bg-white hover:bg-blue-100 text-blue-800 border-blue-300', icon: 'text-blue-600' },
-                                                        xlsx: { btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300', icon: 'text-green-600' },
-                                                        xls: { btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300', icon: 'text-green-600' },
-                                                        csv: { btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300', icon: 'text-green-600' },
-                                                        tsv: { btn: 'bg-white hover:bg-green-100 text-green-800 border-green-300', icon: 'text-green-600' },
-                                                        txt: { btn: 'bg-white hover:bg-gray-100 text-gray-700 border-gray-300', icon: 'text-gray-500' },
-                                                        md: { btn: 'bg-white hover:bg-purple-100 text-purple-800 border-purple-300', icon: 'text-purple-600' },
-                                                    };
-                                                    const style = styleMap[ext] ?? { btn: 'bg-white hover:bg-blue-200 text-blue-800 border-blue-300', icon: 'text-blue-600' };
-
-                                                    return (
-                                                        <button
-                                                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 mx-1 rounded-md border transition-colors align-middle cursor-pointer text-xs font-medium ${style.btn}`}
-                                                            onClick={(e) => { e.preventDefault(); onDocumentClick?.(filename, pageStart, docId, pageEnd); }}
-                                                            title={`View document: ${filename}`}
-                                                        >
-                                                            <svg className={`w-3.5 h-3.5 shrink-0 ${style.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                                                            </svg>
-                                                            {children}
-                                                        </button>
-                                                    );
-                                                }
-                                                return <a href={href} target="_blank" rel="noopener noreferrer" className="text-blue-500 hover:underline" {...props}>{children}</a>;
-                                            },
-                                            code({ className, children, ...props }) {
-                                                const match = /language-(\w+)/.exec(className || '')
-                                                return match ? (
-                                                    <div className="rounded-md bg-gray-800 p-2 my-2 overflow-x-auto text-xs text-white">
-                                                        <code className={className} {...props}>
-                                                            {children}
-                                                        </code>
-                                                    </div>
-                                                ) : (
-                                                    <code className="bg-gray-100 px-1 py-0.5 rounded text-sm font-mono text-red-500" {...props}>
-                                                        {children}
-                                                    </code>
-                                                )
-                                            }
-                                        }}
-                                    >
-                                        {processedContent}
-                                    </ReactMarkdown>
-                                );
-                            })()}
-                        </div>
+                    return (
+                      <button
+                        type="button"
+                        className={`mx-1 inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-0.5 align-middle text-xs font-medium transition-colors ${style.btn}`}
+                        onClick={(e) => {
+                          e.preventDefault();
+                          onDocumentClick?.(filename, pageStart, docId, pageEnd);
+                        }}
+                        title={`View document: ${filename}`}
+                      >
+                        <svg
+                          className={`h-3.5 w-3.5 shrink-0 ${style.icon}`}
+                          fill="none"
+                          stroke="currentColor"
+                          viewBox="0 0 24 24"
+                        >
+                          <path
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            strokeWidth={2}
+                            d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
+                          />
+                        </svg>
+                        {children}
+                      </button>
+                    );
+                  }
+                  return (
+                    <a
+                      href={href}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-blue-500 hover:underline"
+                      {...props}
+                    >
+                      {children}
+                    </a>
+                  );
+                },
+                code({ className, children, ...props }) {
+                  const match = /language-(\w+)/.exec(className || '');
+                  return match ? (
+                    <div className="my-2 overflow-x-auto rounded-md bg-gray-800 p-2 text-xs text-white">
+                      <code className={className} {...props}>
+                        {children}
+                      </code>
                     </div>
+                  ) : (
+                    <code
+                      className="rounded bg-gray-100 px-1 py-0.5 font-mono text-sm text-red-500"
+                      {...props}
+                    >
+                      {children}
+                    </code>
+                  );
+                },
+              }}
+            >
+              {processedContent}
+            </ReactMarkdown>
+          </div>
+        )}
 
-                    {showTimestamp && (
-                        <span className="text-xs text-text-muted opacity-0 group-hover:opacity-100 transition-opacity px-4">
-                            {timestamp}
-                        </span>
-                    )}
-                </div>
-            </div>
-        </div>
-    );
+        {showTimestamp && (
+          <MessageFooter className="px-4 opacity-0 transition-opacity group-hover/message:opacity-100">
+            {timestamp}
+          </MessageFooter>
+        )}
+      </MessageContent>
+    </Message>
+  );
 }

@@ -1,55 +1,61 @@
+import { Trash2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import type { ConversationSummary } from '../../types';
 
 interface ConversationListProps {
-    conversations?: ConversationSummary[];
-    activeId?: string | null;
-    onSelect: (id: string) => void;
-    onDelete: (id: string) => void;
-    deletingId?: string | null;
+  conversations?: ConversationSummary[];
+  activeId?: string | null;
+  onSelect: (id: string) => void;
+  onDelete: (id: string) => void;
+  deletingId?: string | null;
 }
 
-export default function ConversationList({ conversations = [], activeId, onSelect, onDelete, deletingId }: ConversationListProps) {
-    return (
-        <div className="px-3 space-y-1">
-            {conversations.map((conv) => (
-                <div
-                    key={conv.id}
-                    className={`group relative flex items-center justify-between px-2 py-2 rounded-lg cursor-pointer transition-all duration-300 ease-in-out ${activeId === conv.id
-                        ? 'bg-bg-tertiary'
-                        : 'hover:bg-bg-tertiary'
-                        } ${deletingId === conv.id ? 'opacity-0 -translate-x-full h-0 mb-0 py-0 overflow-hidden' : ''}`}
-                    onClick={() => onSelect(conv.id)}
-                >
-                    <div className="flex items-center space-x-2 flex-1 min-w-0">
-                        <span
-                            className="text-sm md:text-md text-text-primary truncate"
-                            title={conv.title || 'New conversation'}
-                        >
-                            {conv.title || 'New conversation'}
-                        </span>
-                    </div>
+export default function ConversationList({
+  conversations = [],
+  activeId,
+  onSelect,
+  onDelete,
+  deletingId,
+}: ConversationListProps) {
+  return (
+    <div className="space-y-1 px-3">
+      {conversations.map((conv) => (
+        <div
+          key={conv.id}
+          className={`group relative flex cursor-pointer items-center justify-between rounded-lg px-2 py-2 transition-all duration-300 ease-in-out ${
+            activeId === conv.id ? 'bg-bg-tertiary' : 'hover:bg-bg-tertiary'
+          } ${deletingId === conv.id ? 'mb-0 h-0 -translate-x-full overflow-hidden py-0 opacity-0' : ''}`}
+          onClick={() => onSelect(conv.id)}
+        >
+          <div className="flex min-w-0 flex-1 items-center space-x-2">
+            <span
+              className="text-text-primary truncate text-sm"
+              title={conv.title || 'New conversation'}
+            >
+              {conv.title || 'New conversation'}
+            </span>
+          </div>
 
-                    {/* Delete button - show on hover */}
-                    <button
-                        onClick={(e) => {
-                            e.stopPropagation();
-                            onDelete(conv.id);
-                        }}
-                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-page rounded transition-opacity shrink-0"
-                        title="Delete conversation"
-                    >
-                        <svg className="w-4 h-4 text-text-secondary hover:text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                        </svg>
-                    </button>
-                </div>
-            ))}
-
-            {conversations.length === 0 && (
-                <div className="text-center py-8 text-text-muted text-sm md:text-md">
-                    No conversations yet
-                </div>
-            )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Delete conversation"
+            title="Delete conversation"
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete(conv.id);
+            }}
+            className="hover:bg-page hover:text-destructive shrink-0 opacity-0 group-hover:opacity-100"
+          >
+            <Trash2 />
+          </Button>
         </div>
-    );
+      ))}
+
+      {conversations.length === 0 && (
+        <div className="text-text-muted py-8 text-center text-sm">No conversations yet</div>
+      )}
+    </div>
+  );
 }
