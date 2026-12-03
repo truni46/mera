@@ -49,6 +49,17 @@ export const env = {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),
   frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+  /** Provider settings for the agent runtime, mirroring `llmProvider.py`. */
+  llm: {
+    provider: process.env.LLM_PROVIDER ?? 'ollama',
+    model: process.env.LLM_MODEL ?? 'mistral',
+    openaiApiKey: process.env.OPENAI_API_KEY ?? '',
+    geminiApiKey: process.env.GEMINI_API_KEY ?? '',
+    ollamaBaseUrl: process.env.OLLAMA_BASE_URL ?? 'http://localhost:11434/v1',
+    ollamaApiKey: process.env.OLLAMA_API_KEY ?? 'ollama',
+    vllmBaseUrl: process.env.VLLM_BASE_URL ?? 'http://localhost:8000/v1',
+    vllmApiKey: process.env.VLLM_API_KEY ?? 'EMPTY',
+  },
   /** Cloudflare R2, mirroring `server/modules/storage/r2Storage.py`. */
   r2: {
     enabled: ['1', 'true', 'yes', 'on'].includes((process.env.R2_ENABLED ?? 'false').toLowerCase()),

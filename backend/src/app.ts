@@ -4,6 +4,7 @@ import type { Express, Request, Response } from 'express';
 import { API_PREFIX } from '@shared/endpoints';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './common/errors';
+import { agentRoutes } from './modules/agent/routes';
 import { authRoutes } from './modules/auth/routes';
 import { conversationRoutes } from './modules/conversation/routes';
 import { documentRoutes } from './modules/document/routes';
@@ -60,6 +61,7 @@ export function buildApp(options: AppOptions = {}): Express {
   app.use(`${API_PREFIX}/messages`, messageRoutes);
   app.use(`${API_PREFIX}/knowledge`, documentRoutes);
   app.use(`${API_PREFIX}/folders`, folderRoutes);
+  app.use(`${API_PREFIX}/agents`, agentRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

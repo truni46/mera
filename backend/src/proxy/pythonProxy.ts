@@ -14,7 +14,10 @@ export const pythonOwnedPrefixes = [
   '/api/v1/knowledge',
   '/api/v1/rag',
   '/api/v1/memory',
-  '/api/v1/agents',
+  // Python keeps the task-oriented agent routes; agent configuration and the
+  // LangGraph run loop are native, so the bare `/agents` prefix is not owned.
+  '/api/v1/agents/tasks',
+  '/api/v1/agents/memories',
   '/api/v1/quota',
 ] as const;
 
