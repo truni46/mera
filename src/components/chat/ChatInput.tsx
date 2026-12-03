@@ -253,7 +253,7 @@ export default function ChatInput({
                                             key={doc.id}
                                             className={`group relative flex items-center gap-2 p-1.5 pr-3 border rounded-xl max-w-[200px] ${colors.bg}`}
                                         >
-                                            <div className={`w-8 h-8 flex-shrink-0 rounded-lg flex items-center justify-center ${colors.icon}`}>
+                                            <div className={`w-8 h-8 shrink-0 rounded-lg flex items-center justify-center ${colors.icon}`}>
                                                 <svg className="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                                 </svg>
@@ -278,7 +278,7 @@ export default function ChatInput({
                         )}
 
                         <div className="flex items-end justify-center space-x-2 p-2">
-                            <div className="flex items-center gap-0.5 flex-shrink-0">
+                            <div className="flex items-center gap-0.5 shrink-0">
                                 <button
                                     onClick={() => setShowDocPicker(true)}
                                     className="p-2 hover:bg-bg-secondary rounded-full transition-colors"
@@ -310,7 +310,7 @@ export default function ChatInput({
                                     onCompositionStart={() => { isComposing.current = true; }}
                                     onCompositionEnd={() => { isComposing.current = false; handleInput(); }}
                                     data-placeholder="Say something..."
-                                    className="chat-editor w-full bg-transparent text-sm md:text-base leading-[1.5] text-text-primary resize-none focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed max-h-[200px] overflow-y-auto ml-1 mb-1 whitespace-pre-wrap break-words empty:before:content-[attr(data-placeholder)] empty:before:text-text-muted"
+                                    className="chat-editor w-full bg-transparent text-sm md:text-base leading-normal text-text-primary resize-none focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed max-h-[200px] overflow-y-auto ml-1 mb-1 whitespace-pre-wrap wrap-break-word empty:before:content-[attr(data-placeholder)] empty:before:text-text-muted"
                                     role="textbox"
                                     style={{ minHeight: '24px', lineHeight: 1.5 }}
                                 />
@@ -327,7 +327,7 @@ export default function ChatInput({
                             {isStreaming ? (
                                 <button
                                     onClick={onStop}
-                                    className="flex-shrink-0 p-2 rounded-full bg-red-700 hover:bg-red-800 text-white shadow-sm transition-colors"
+                                    className="shrink-0 p-2 rounded-full bg-red-700 hover:bg-red-800 text-white shadow-sm transition-colors"
                                     title="Dừng phản hồi"
                                 >
                                     <svg className="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
@@ -338,7 +338,7 @@ export default function ChatInput({
                                 <button
                                     onClick={handleSend}
                                     disabled={!message.trim() || disabled}
-                                    className={`flex-shrink-0 p-2 rounded-full transition-colors ${message.trim() && !disabled
+                                    className={`shrink-0 p-2 rounded-full transition-colors ${message.trim() && !disabled
                                         ? 'bg-primary hover:bg-primary-dark text-white shadow-sm'
                                         : 'bg-transparent text-text-muted cursor-not-allowed'
                                         }`}

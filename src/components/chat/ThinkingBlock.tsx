@@ -34,14 +34,14 @@ export default function ThinkingBlock({ content, duration }: ThinkingBlockProps)
             >
                 {isThinking ? (
                     <>
-                        <span className="inline-block w-3 h-3 border-[1.5px] border-current border-t-transparent rounded-full animate-spin flex-shrink-0" />
+                        <span className="inline-block w-3 h-3 border-[1.5px] border-current border-t-transparent rounded-full animate-spin shrink-0" />
                         <span className="text-xs italic opacity-60">Thinking...</span>
                     </>
                 ) : (
                     <>
                         <FiChevronRight
                             size={13}
-                            className={`flex-shrink-0 transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}
+                            className={`shrink-0 transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}
                         />
                         <span className="text-xs opacity-60">Thinking in {durationText}</span>
                     </>

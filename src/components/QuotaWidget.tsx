@@ -132,11 +132,11 @@ export default function QuotaWidget({ quota, warning, inline = false }: QuotaWid
 
     if (inline) {
         return (
-            <div className="flex-shrink-0">
+            <div className="shrink-0">
                 {expanded && (
                     <div
                         ref={panelRef}
-                        className="fixed bg-white border border-border rounded-xl shadow-xl p-4 w-72 animate-in fade-in duration-200 z-[200]"
+                        className="fixed bg-white border border-border rounded-xl shadow-xl p-4 w-72 animate-in fade-in duration-200 z-200"
                         style={{ bottom: panelPos.bottom, left: panelPos.left }}
                     >
                         <div className="flex items-center justify-between mb-3">

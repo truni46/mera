@@ -62,7 +62,7 @@ function FileProgressItem({ item, onPause, onResume, onCancel }: FileProgressIte
                 <span className="truncate max-w-xs text-text-secondary" title={item.file.name}>
                     {item.file.name}
                 </span>
-                <div className="flex items-center gap-1.5 ml-2 flex-shrink-0">
+                <div className="flex items-center gap-1.5 ml-2 shrink-0">
                     {item.status === 'done' && (
                         <>
                             <FiCheck size={14} className="text-green-600" />

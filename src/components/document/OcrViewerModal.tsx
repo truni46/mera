@@ -62,7 +62,7 @@ function OcrTextPanel({ text, loading, error }: OcrTextPanelProps) {
 
     return (
         <div className="flex flex-col h-full">
-            <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-200 bg-gray-50/60 flex-shrink-0">
+            <div className="flex items-center justify-between px-4 py-2.5 border-b border-gray-200 bg-gray-50/60 shrink-0">
                 <div className="flex items-center gap-2">
                     <FiAlignLeft size={14} className="text-indigo-500" />
                     <span className="text-xs font-semibold text-text-secondary uppercase tracking-wider">OCR Result</span>
@@ -109,7 +109,7 @@ function OcrTextPanel({ text, loading, error }: OcrTextPanelProps) {
                                         </span>
                                     </div>
                                 )}
-                                <pre className="text-sm leading-relaxed text-gray-800 whitespace-pre-wrap break-words font-[inherit]">
+                                <pre className="text-sm leading-relaxed text-gray-800 whitespace-pre-wrap wrap-break-word font-[inherit]">
                                     {content || <span className="text-gray-300 italic">(empty)</span>}
                                 </pre>
                             </div>
@@ -160,7 +160,7 @@ export default function OcrViewerModal({ document, onClose }: OcrViewerModalProp
 
     return (
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 pl-64"
+            className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 pl-64"
             onClick={onClose}
         >
             <div
@@ -168,16 +168,16 @@ export default function OcrViewerModal({ document, onClose }: OcrViewerModalProp
                 onClick={e => e.stopPropagation()}
             >
                 {/* Header */}
-                <div className="flex items-center justify-between px-5 py-3 border-b border-border-color flex-shrink-0">
+                <div className="flex items-center justify-between px-5 py-3 border-b border-border-color shrink-0">
                     <div className="flex items-center gap-2.5 min-w-0">
-                        <span className="flex-shrink-0 bg-indigo-100 text-indigo-700 px-2 py-0.5 text-xs rounded font-semibold tracking-wide">
+                        <span className="shrink-0 bg-indigo-100 text-indigo-700 px-2 py-0.5 text-xs rounded font-semibold tracking-wide">
                             OCR
                         </span>
                         <h2 className="text-sm font-semibold truncate" title={document.filename}>
                             {document.filename}
                         </h2>
                     </div>
-                    <div className="flex items-center gap-1 flex-shrink-0">
+                    <div className="flex items-center gap-1 shrink-0">
                         {isPdf && (
                             <>
                                 <button onClick={zoomOut} className="p-1.5 text-text-secondary hover:text-text-primary hover:bg-gray-100 rounded-md transition-colors" title="Zoom out">
@@ -199,11 +199,11 @@ export default function OcrViewerModal({ document, onClose }: OcrViewerModalProp
                 </div>
 
                 {/* Sub-header labels */}
-                <div className="flex border-b border-border-color flex-shrink-0">
-                    <div className="flex-[3] px-5 py-2 border-r border-border-color bg-gray-50/50">
+                <div className="flex border-b border-border-color shrink-0">
+                    <div className="flex-3 px-5 py-2 border-r border-border-color bg-gray-50/50">
                         <span className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">Original Document</span>
                     </div>
-                    <div className="flex-[2] px-5 py-2 bg-gray-50/50">
+                    <div className="flex-2 px-5 py-2 bg-gray-50/50">
                         <span className="text-[11px] font-semibold text-text-muted uppercase tracking-wider">OCR Extracted Text</span>
                     </div>
                 </div>
@@ -211,7 +211,7 @@ export default function OcrViewerModal({ document, onClose }: OcrViewerModalProp
                 {/* Split body */}
                 <div className="flex flex-1 overflow-hidden">
                     {/* Left: original document */}
-                    <div className="flex-[3] border-r border-border-color overflow-hidden">
+                    <div className="flex-3 border-r border-border-color overflow-hidden">
                         {fileError ? (
                             <div className="flex items-center justify-center h-full text-sm text-red-400">
                                 {fileError}
@@ -228,7 +228,7 @@ export default function OcrViewerModal({ document, onClose }: OcrViewerModalProp
                     </div>
 
                     {/* Right: OCR text */}
-                    <div className="flex-[2] overflow-hidden">
+                    <div className="flex-2 overflow-hidden">
                         <OcrTextPanel text={ocrText} loading={ocrLoading} error={ocrError} />
                     </div>
                 </div>

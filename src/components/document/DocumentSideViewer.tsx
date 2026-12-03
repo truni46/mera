@@ -99,7 +99,7 @@ export default function DocumentSideViewer({ document, pageStart, pageEnd, onClo
             {/* Header */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border-color bg-gray-50/50">
                 <div className="flex items-center gap-3 overflow-hidden">
-                    <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-white border shadow-sm flex-shrink-0">
+                    <div className="flex items-center justify-center w-8 h-8 rounded-lg bg-white border shadow-sm shrink-0">
                         {isPdf ? <FiFileText className="text-orange-500" /> :
                             isWord ? <FiFileText className="text-blue-500" /> :
                                 isExcel ? <FiFileText className="text-green-500" /> :

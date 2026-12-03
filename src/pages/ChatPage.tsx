@@ -131,7 +131,7 @@ export default function ChatPage() {
 
                 {viewingDocument && (
                     <div
-                        className="w-1 cursor-col-resize z-50 flex-shrink-0 flex items-center justify-center group select-none relative"
+                        className="w-1 cursor-col-resize z-50 shrink-0 flex items-center justify-center group select-none relative"
                         onMouseDown={startResizing}
                     >
                         <div className="absolute inset-y-0 w-px transition-colors" />
@@ -143,7 +143,7 @@ export default function ChatPage() {
                 {viewingDocument && (
                     <div
                         ref={viewerRef}
-                        className="h-full bg-page flex-shrink-0 flex flex-col overflow-hidden"
+                        className="h-full bg-page shrink-0 flex flex-col overflow-hidden"
                         style={{ width: `${viewerWidth}px` }}
                     >
                         <DocumentSideViewer

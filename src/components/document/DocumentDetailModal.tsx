@@ -57,7 +57,7 @@ export default function DocumentDetailModal({ document, onClose }: DocumentDetai
 
     return (
         <div
-            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 pl-64"
+            className="fixed inset-0 z-100 flex items-center justify-center bg-black/50 pl-64"
             onClick={onClose}
             style={{ marginTop: '0px' }}
         >
@@ -127,8 +127,8 @@ export default function DocumentDetailModal({ document, onClose }: DocumentDetai
                         )}
                     </div>
 
-                    <div className="w-80 flex-shrink-0 overflow-y-auto p-6 space-y-6">
-                        <h3 className="text-lg font-semibold break-words">
+                    <div className="w-80 shrink-0 overflow-y-auto p-6 space-y-6">
+                        <h3 className="text-lg font-semibold wrap-break-word">
                             {document.filename}
                         </h3>
 

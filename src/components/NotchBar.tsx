@@ -37,7 +37,7 @@ function NotchModeToggle() {
 
 export default function NotchBar() {
     return (
-        <div className="relative flex-shrink-0">
+        <div className="relative shrink-0">
             <NotchModeToggle />
         </div>
     );

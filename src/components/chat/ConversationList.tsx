@@ -35,7 +35,7 @@ export default function ConversationList({ conversations = [], activeId, onSelec
                             e.stopPropagation();
                             onDelete(conv.id);
                         }}
-                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-page rounded transition-opacity flex-shrink-0"
+                        className="opacity-0 group-hover:opacity-100 p-1 hover:bg-page rounded transition-opacity shrink-0"
                         title="Delete conversation"
                     >
                         <svg className="w-4 h-4 text-text-secondary hover:text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -28,8 +28,8 @@ export default function DocumentListPanel({ selectedDocs, onToggle, onRemove }: 
                     {activeCount}/{selectedDocs.length} tài liệu đang dùng
                 </span>
                 {collapsed
-                    ? <FiChevronDown size={12} className="text-text-muted flex-shrink-0" />
-                    : <FiChevronUp size={12} className="text-text-muted flex-shrink-0" />
+                    ? <FiChevronDown size={12} className="text-text-muted shrink-0" />
+                    : <FiChevronUp size={12} className="text-text-muted shrink-0" />
                 }
             </button>
 
@@ -47,7 +47,7 @@ export default function DocumentListPanel({ selectedDocs, onToggle, onRemove }: 
                                 <button
                                     type="button"
                                     onClick={() => onToggle?.(doc.id)}
-                                    className={`w-4 h-4 flex-shrink-0 rounded-md border flex items-center justify-center transition-colors ${isActive
+                                    className={`w-4 h-4 shrink-0 rounded-md border flex items-center justify-center transition-colors ${isActive
                                         ? 'bg-primary border-primary text-white'
                                         : 'bg-white border-gray-300 hover:border-gray-400'
                                         }`}
@@ -71,7 +71,7 @@ export default function DocumentListPanel({ selectedDocs, onToggle, onRemove }: 
                                 <button
                                     type="button"
                                     onClick={() => onRemove?.(doc.id)}
-                                    className="flex-shrink-0 p-0.5 rounded text-gray-300 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all"
+                                    className="shrink-0 p-0.5 rounded text-gray-300 opacity-0 group-hover:opacity-100 hover:text-red-500 hover:bg-red-50 transition-all"
                                     title={`Xóa ${doc.filename} khỏi danh sách`}
                                     aria-label={`Remove ${doc.filename}`}
                                 >

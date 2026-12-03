@@ -9,7 +9,7 @@ const LINE_H = 24;
 
 function PendingIcon() {
     return (
-        <svg width={SIZE} height={SIZE} className="flex-shrink-0">
+        <svg width={SIZE} height={SIZE} className="shrink-0">
             <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="none" stroke="#d1d5db" strokeWidth={STROKE} />
         </svg>
     );
@@ -17,7 +17,7 @@ function PendingIcon() {
 
 function SpinnerIcon() {
     return (
-        <svg width={SIZE} height={SIZE} className="flex-shrink-0 animate-spin">
+        <svg width={SIZE} height={SIZE} className="shrink-0 animate-spin">
             <circle
                 cx={SIZE / 2} cy={SIZE / 2} r={R}
                 fill="none" stroke="#16a34a" strokeWidth={STROKE}
@@ -30,7 +30,7 @@ function SpinnerIcon() {
 
 function CompletedIcon() {
     return (
-        <svg width={SIZE} height={SIZE} className="flex-shrink-0 animate-scale-check">
+        <svg width={SIZE} height={SIZE} className="shrink-0 animate-scale-check">
             <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="#16a34a" />
             <path d="M6 9.5L8.5 12L12.5 7" fill="none" stroke="white" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" />
         </svg>
@@ -39,7 +39,7 @@ function CompletedIcon() {
 
 function FailedIcon() {
     return (
-        <svg width={SIZE} height={SIZE} className="flex-shrink-0">
+        <svg width={SIZE} height={SIZE} className="shrink-0">
             <circle cx={SIZE / 2} cy={SIZE / 2} r={R} fill="#ef4444" />
             <path d="M6.5 6.5L11.5 11.5M11.5 6.5L6.5 11.5" fill="none" stroke="white" strokeWidth={1.8} strokeLinecap="round" />
         </svg>
@@ -113,7 +113,7 @@ export default function AgentTaskList({ steps, agentName }: AgentTaskListProps) 
                     </span>
                     {allDone && (
                         <svg
-                            className={`w-4 h-4 text-text-muted transition-transform flex-shrink-0 ml-2 ${collapsed ? '' : 'rotate-180'}`}
+                            className={`w-4 h-4 text-text-muted transition-transform shrink-0 ml-2 ${collapsed ? '' : 'rotate-180'}`}
                             fill="none" stroke="currentColor" viewBox="0 0 24 24"
                         >
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />

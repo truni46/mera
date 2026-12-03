@@ -26,9 +26,9 @@ export default function ChatMessage({ message, showTimestamp = true, onDocumentC
                         <ThinkingBlock content={message.thinking} duration={message.thinkingDuration ?? null} />
                     )}
                     <div className={`${isUser ? 'bg-primary text-white' : 'bg-transparent w-full'} rounded-3xl rounded-tr px-4 py-2`}>
-                        <div className={`prose prose-sm max-w-none break-words ${isUser ? 'text-white prose-invert' : 'text-text-primary'} [&>p]:!text-base [&>p]:!leading-loose [&>ul>li]:!text-base [&>ul>li]:!leading-loose [&>ol>li]:!text-base [&>ol>li]:!leading-loose [&>ul]:!list-disc [&>ul]:!pl-5`}>
+                        <div className={`prose prose-sm max-w-none wrap-break-word ${isUser ? 'text-white prose-invert' : 'text-text-primary'} [&>p]:text-base! [&>p]:leading-loose! [&>ul>li]:text-base! [&>ul>li]:leading-loose! [&>ol>li]:text-base! [&>ol>li]:leading-loose! [&>ul]:list-disc! [&>ul]:pl-5!`}>
                             {isUser ? (
-                                <p className="whitespace-pre-wrap !text-lg !leading-loose">{message.content}</p>
+                                <p className="whitespace-pre-wrap text-lg! leading-loose!">{message.content}</p>
                             ) : (() => {
                                 function extractPages(attrs: string): { start: string | null; end: string | null } {
                                     const page = attrs.match(/\bpage=(['"])(.*?)\1/)?.[2];
@@ -120,7 +120,7 @@ export default function ChatMessage({ message, showTimestamp = true, onDocumentC
                                                             onClick={(e) => { e.preventDefault(); onDocumentClick?.(filename, pageStart, docId, pageEnd); }}
                                                             title={`View document: ${filename}`}
                                                         >
-                                                            <svg className={`w-3.5 h-3.5 flex-shrink-0 ${style.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <svg className={`w-3.5 h-3.5 shrink-0 ${style.icon}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                                             </svg>
                                                             {children}

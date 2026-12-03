@@ -87,16 +87,16 @@ export default function Breadcrumb({ items, onNavigate }: BreadcrumbProps) {
                     return (
                         <div key={item.id ?? 'crumb-' + index} className="flex items-center gap-1 min-w-0">
                             {(!isFirstShown || truncated) && (
-                                <FiChevronRight size={14} className="text-text-muted flex-shrink-0" />
+                                <FiChevronRight size={14} className="text-text-muted shrink-0" />
                             )}
                             {isLast ? (
-                                <span className="font-semibold text-text-primary truncate max-w-[10rem] min-w-0">
+                                <span className="font-semibold text-text-primary truncate max-w-40 min-w-0">
                                     {item.name}
                                 </span>
                             ) : (
                                 <button
                                     onClick={() => onNavigate(item.id)}
-                                    className="text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap max-w-[10rem] truncate"
+                                    className="text-text-secondary hover:text-text-primary transition-colors whitespace-nowrap max-w-40 truncate"
                                 >
                                     {item.name}
                                 </button>
@@ -113,8 +113,8 @@ export default function Breadcrumb({ items, onNavigate }: BreadcrumbProps) {
             >
                 {items.map((item, index) => (
                     <span key={item.id ?? 'm-' + index} className="flex items-center gap-1">
-                        {index > 0 && <FiChevronRight size={14} className="flex-shrink-0" />}
-                        <span className="max-w-[10rem] truncate">{item.name}</span>
+                        {index > 0 && <FiChevronRight size={14} className="shrink-0" />}
+                        <span className="max-w-40 truncate">{item.name}</span>
                     </span>
                 ))}
                 <span className="px-1">...</span>

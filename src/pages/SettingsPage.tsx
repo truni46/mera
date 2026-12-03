@@ -240,7 +240,7 @@ export default function SettingsPage() {
                                             <p className="text-xs text-text-muted mt-1">Start chatting and the AI will learn about you.</p>
                                         </div>
                                     ) : (
-                                        <div className="space-y-2 max-h-[28rem] overflow-y-auto pr-1">
+                                        <div className="space-y-2 max-h-112 overflow-y-auto pr-1">
                                             {memories.map((memory) => (
                                                 <div
                                                     key={memory.id}
