@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import checker from 'vite-plugin-checker'
@@ -7,6 +8,12 @@ export default defineConfig({
         react(),
         checker({ typescript: true }),
     ],
+    resolve: {
+        alias: {
+            '@': path.resolve(__dirname, './src'),
+            '@shared': path.resolve(__dirname, './shared'),
+        },
+    },
     build: {
         sourcemap: false,
         minify: 'esbuild',

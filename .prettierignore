@@ -1,0 +1,13 @@
+node_modules/
+dist/
+build/
+coverage/
+.venv/
+data/
+server/logs/
+server/
+integrations/
+package-lock.json
+*.min.js
+*.tsbuildinfo
+.codebase-replication/

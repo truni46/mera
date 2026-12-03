@@ -1,0 +1,277 @@
+{
+  "source": {
+    "name": "LibreChat",
+    "url": "https://github.com/LibreChat-AI/LibreChat",
+    "sha": "bb99552a252732dc4f50f37eff037982c0a7e0ba",
+    "clonedAt": "2026-12-03",
+    "mode": "sparse clone (--depth 1 --filter=blob:none)"
+  },
+  "docs": {
+    "conventions": "https://github.com/LibreChat-AI/docs/blob/main/content/docs/development/conventions.mdx"
+  },
+  "scope": "fullstack",
+  "languages": {
+    "typescript": {
+      "filesSampled": 2818,
+      "areas": ["packages/api/src", "client/src", "packages/data-provider/src"]
+    },
+    "javascript": {
+      "filesSampled": 655,
+      "areas": ["api/server"]
+    }
+  },
+  "versions": {
+    "source": {
+      "nodeEngine": ">=20",
+      "packageManager": "npm workspaces",
+      "typescript": "strict, no any",
+      "backend": "Express (legacy /api) + TypeScript packages/api",
+      "frontend": "React + Vite + Tailwind",
+      "database": "MongoDB + Mongoose"
+    },
+    "target": {
+      "node": "24.12.0",
+      "npm": "11.6.2",
+      "typescript": "7.0.2",
+      "react": "18.2",
+      "vite": "5.4",
+      "tailwind": "3.4 -> 4.x planned",
+      "database": "PostgreSQL (asyncpg today)"
+    }
+  },
+  "sampled": [
+    "packages/api/src/conversations/",
+    "packages/api/src/stream/",
+    "packages/data-schemas/src/models/",
+    "packages/data-provider/src/",
+    "client/src/data-provider/",
+    "api/server/routes/auth.js",
+    "api/server/services/AuthService.js",
+    "eslint.config.mjs",
+    ".prettierrc"
+  ],
+  "metrics": {
+    "tsFiles": 2818,
+    "anyUsages": 30,
+    "anyRatePercent": 1.06,
+    "importTypeLines": 4552,
+    "apiTsFiles": 1277,
+    "singleWordFileRatePercent": 86.5,
+    "specFiles": 1067,
+    "loggerErrorWarnUsages": 2209,
+    "useLocalizeUsages": 706,
+    "featureQueriesFiles": 21,
+    "zodImports": 138,
+    "modelFiles": 69
+  },
+  "rules": [
+    {
+      "id": "R1",
+      "what": "No `any`; explicit parameter/return types; reuse existing shared types instead of redefining",
+      "why": "Type errors are caught at build time; duplicated shapes drift between client and server",
+      "precedence": "P1",
+      "applies": "all TypeScript in src/, api/, shared/",
+      "notWhen": "third-party untyped callbacks at a boundary; isolate with a typed adapter instead of annotating any",
+      "evidence": [
+        "packages/api/src/conversations/load.ts:6-10",
+        "metrics: 30 any usages / 2818 TS files (1.1%)"
+      ],
+      "metrics": { "freq": 2818, "consistency": "98.9%", "location": "core", "recency": "current" },
+      "before": "function load(id: any) { return db.query(id); }",
+      "after": "function load(id: string): Promise<Conversation | null> {\n  return db.query(id);\n}"
+    },
+    {
+      "id": "R2",
+      "what": "Standalone `import type` only; 3-section import order: packages (shortest->longest), type imports (longest->shortest), local (longest->shortest)",
+      "why": "Keeps type-only imports eraseable and diffs stable",
+      "precedence": "P2",
+      "applies": "all TS/TSX",
+      "notWhen": "a value and a type from the same module are both needed: use two lines (value import + import type)",
+      "evidence": [
+        "packages/api/src/conversations/load.ts:1-8",
+        "packages/data-provider/src/api-endpoints.ts:1-6",
+        "metrics: 4552 `import type` lines"
+      ],
+      "metrics": { "freq": 4552, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "import { Foo, type Bar } from './baz';",
+      "after": "import { Foo } from './baz';\nimport type { Bar } from './baz';"
+    },
+    {
+      "id": "R3",
+      "what": "Single-word file names; the directory supplies context (`conversations/save.ts`, not `conversationSaveService.ts`)",
+      "why": "Short names stay readable and avoid renames when behaviour changes",
+      "precedence": "P2",
+      "applies": "new backend/frontend files",
+      "notWhen": "React components (PascalCase, e.g. ChatMessage.tsx) and model files that need a two-word domain noun (e.g. `accessRole.ts`)",
+      "evidence": [
+        "packages/api/src/conversations/ (load.ts, save.ts, rename.ts, archive.ts)",
+        "metrics: 1105/1277 api TS files single-word (86.5%)"
+      ],
+      "metrics": { "freq": 1105, "consistency": "86.5%", "location": "core", "recency": "current" },
+      "before": "authService.ts / conversationRepository.ts",
+      "after": "auth/service.ts / conversations/repository.ts"
+    },
+    {
+      "id": "R4",
+      "what": "Feature directory + small single-purpose module per operation; split a service when it grows past one responsibility",
+      "why": "Large service files become merge hotspots and hide dependencies",
+      "precedence": "P2",
+      "applies": "api/modules/*",
+      "notWhen": "a module genuinely has one operation (auth/login); do not create empty shells",
+      "evidence": [
+        "packages/api/src/conversations/ has 17 operation files, each with a co-located spec",
+        "packages/api/src/conversations/save.ts, rename.ts, archive.ts"
+      ],
+      "metrics": { "freq": 17, "consistency": "100%", "location": "core", "recency": "current" },
+      "before": "services/conversationService.ts (800 lines)",
+      "after": "conversations/save.ts, conversations/rename.ts, conversations/archive.ts"
+    },
+    {
+      "id": "R5",
+      "what": "Data layer: one model file per entity, singular camelCase under models/, schema separate from factory; data access takes its store/deps as arguments",
+      "why": "Models stay testable and independent of the HTTP layer",
+      "precedence": "P1",
+      "applies": "database layer",
+      "notWhen": "raw read-only reporting queries; keep them in the module repository with an explicit return type",
+      "evidence": [
+        "packages/data-schemas/src/models/agent.ts:1-9",
+        "packages/data-schemas/src/models/accessRole.ts",
+        "metrics: 69 model files, singular camelCase"
+      ],
+      "metrics": { "freq": 69, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "export const Agent = mongoose.model('Agent', schema);",
+      "after": "export function createAgentModel(m: typeof mongoose): Model<IAgent> {\n  return m.models.Agent ?? m.model<IAgent>('Agent', agentSchema);\n}"
+    },
+    {
+      "id": "R6",
+      "what": "One shared contract layer for endpoints, request/response types, zod schemas and the data service; both sides import it",
+      "why": "Prevents silent API drift and duplicate types",
+      "precedence": "P1",
+      "applies": "any endpoint used by both client and server",
+      "notWhen": "server-internal types that never cross the wire",
+      "evidence": [
+        "packages/data-provider/src/api-endpoints.ts",
+        "packages/data-provider/src/data-service.ts",
+        "packages/data-provider/src/keys.ts",
+        "metrics: 138 zod imports"
+      ],
+      "metrics": { "freq": 21, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "client defines Conversation; server defines a different Conversation",
+      "after": "shared/types/conversation.ts -> imported by both"
+    },
+    {
+      "id": "R7",
+      "what": "Frontend data hooks per feature: data-provider/<Feature>/queries.ts, re-exported by index.ts; React Query for API calls",
+      "why": "Caching, invalidation and loading states in one place",
+      "precedence": "P2",
+      "applies": "client data fetching",
+      "notWhen": "imperative streaming (SSE/WebSocket) — keep the transport in services/ and expose a hook",
+      "evidence": [
+        "client/src/data-provider/ (21 queries.ts files)",
+        "client/src/data-provider/Messages/queries.ts"
+      ],
+      "metrics": { "freq": 21, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "component calls fetch() directly",
+      "after": "data-provider/Conversations/queries.ts exports useConversations()"
+    },
+    {
+      "id": "R8",
+      "what": "Backend layering: thin routes -> controllers (req/res only) -> services (business) -> models; services never see req/res",
+      "why": "Business logic stays reusable and testable",
+      "precedence": "P1",
+      "applies": "backend modules",
+      "notWhen": "a route with no logic may call a service method directly from the route",
+      "evidence": [
+        "api/server/routes/auth.js:1-30 (routes import controllers only)",
+        "api/server/controllers/UserController.js (delegates to services)",
+        "api/server/services/AuthService.js"
+      ],
+      "metrics": { "freq": 23, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "router.post('/x', async (req) => db.insert(req.body))",
+      "after": "router.post('/x', controller.create); // controller -> service -> model"
+    },
+    {
+      "id": "R9",
+      "what": "Every failure is caught, logged with context, and mapped to an HTTP status; JWT auth is stateless middleware",
+      "why": "No silent failures; consistent client contracts",
+      "precedence": "P1",
+      "applies": "all backend handlers and background jobs",
+      "notWhen": "errors deliberately propagated to a global error middleware — log once at the boundary, not twice",
+      "evidence": [
+        "api/server/routes/auth.js (requireJwtAuth, rate limiters)",
+        "metrics: 2209 logger.error/warn calls in packages/api/src"
+      ],
+      "metrics": { "freq": 2209, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "catch (e) { throw e; }",
+      "after": "catch (e) { logger.error(`saveConversation failed: ${id}`, e); throw new AppError(500, 'save failed'); }"
+    },
+    {
+      "id": "R10",
+      "what": "Tests co-located next to the module as *.spec.ts; cover loading, success and error states",
+      "why": "Tests move with the code they protect",
+      "precedence": "P0",
+      "applies": "all backend/frontend modules",
+      "notWhen": "end-to-end flows — those live in e2e/ (Playwright)",
+      "evidence": [
+        "packages/api/src/conversations/save.spec.ts",
+        "metrics: 1067 spec files"
+      ],
+      "metrics": { "freq": 1067, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "tests/ separate mirror tree",
+      "after": "conversations/save.spec.ts beside save.ts"
+    },
+    {
+      "id": "R11",
+      "what": "Self-documenting code; JSDoc only for non-obvious logic or public APIs; no narration comments",
+      "why": "Comments rot; names and small functions do not",
+      "precedence": "P3",
+      "applies": "all code",
+      "notWhen": "a non-obvious invariant or external quirk needs an explanation",
+      "evidence": [
+        "packages/api/src/conversations/save.ts (JSDoc on exported contracts)",
+        "conventions.mdx: Comments and Documentation"
+      ],
+      "metrics": { "freq": 0, "consistency": "doc-based", "location": "core", "recency": "current" },
+      "before": "// loop over messages\nfor (const m of messages) { ... }",
+      "after": "const visible = messages.filter(isVisible);"
+    },
+    {
+      "id": "R12",
+      "what": "All client-facing text goes through one localization hook; semantic key prefixes",
+      "why": "Translation-ready UI without string archaeology",
+      "precedence": "P2",
+      "applies": "client components",
+      "notWhen": "developer-only strings (console, tests)",
+      "evidence": [
+        "metrics: 706 useLocalize() usages",
+        "conventions.mdx: Localization"
+      ],
+      "metrics": { "freq": 706, "consistency": "high", "location": "core", "recency": "current" },
+      "before": "<Button>Save</Button>",
+      "after": "<Button>{localize('com_ui_save')}</Button>"
+    }
+  ],
+  "conflicts": [
+    {
+      "topic": "Controller/Service file naming",
+      "detail": "conventions.mdx prescribes PascalCase + Controller/Service suffix for the legacy /api Express layer. Modern packages/api uses single-word functional modules (load.ts, save.ts) with no controller layer. Precedence: doc describes legacy; modern TS code wins for new code."
+    },
+    {
+      "topic": "Model file naming",
+      "detail": "conventions.mdx says singular PascalCase model files; packages/data-schemas/src/models uses singular camelCase (agent.ts, accessRole.ts). New TS code follows camelCase."
+    },
+    {
+      "topic": "Test runner",
+      "detail": "conventions.mdx says Jest; target project is Vite-based and will use Vitest + Supertest. Documented deviation."
+    },
+    {
+      "topic": "Database",
+      "detail": "LibreChat uses MongoDB/Mongoose. Target keeps PostgreSQL; the model/repository shape transfers, the ODM does not."
+    }
+  ],
+  "doNotCopy": [
+    "Mongoose schema/plugins/tenant isolation — MongoDB-specific",
+    "The legacy /api JS wrappers — target has no legacy JS backend to keep",
+    "Client i18n JSON pipeline — no i18n in target yet; adopt the hook boundary first"
+  ]
+}

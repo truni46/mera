@@ -3,9 +3,13 @@
 ## Project Overview
 
 AI Tutor Web — a full-stack conversational AI application.
-- **Frontend:** React + Vite + Tailwind CSS
-- **Backend:** Python FastAPI + asyncpg (PostgreSQL) + Redis
-- **Vector DB:** Qdrant (switchable to PgVector / Milvus)
+- **Frontend:** React + Vite + TypeScript + Tailwind CSS (shadcn/ui; Tailwind v4 migration in progress)
+- **Backend:** TypeScript (module-based `api/`) — migration in progress
+- **AI integration:** Python FastAPI (RAG, agents, OCR, memory) — separate runtime
+- **Database:** PostgreSQL + Redis
+- **Vector DB:** Qdrant (inside the AI integration)
+
+> **Refactor in progress (2026-12).** `docs/conventions.md` is the source of truth for structure, naming and layering; `REPO-RULES.md` holds the evidenced rules. The Python sections below describe the existing integration and are legacy until the cutover.
 
 ---
 
@@ -60,8 +64,7 @@ These reduce common LLM coding mistakes. They bias toward caution over speed; fo
   - 'getCurrentUser', 'loadConversations', 'handleSendMessage'
   - Do NOT use snake_case (e.g. 'get_current_user' is wrong).
 - **Class names** use **PascalCase**: 'AuthService', 'RagRepository', 'MemoryFacade'.
-- **File names** use **camelCase**: 'ragService.py', 'convRAG.py', 'apiService.js'.
-- **React components** use **PascalCase** file names: 'ChatPage.jsx', 'UserMenu.jsx'.
+- **File names** prefer **single-word** names; the directory provides context (`conversations/save.ts`, `auth/service.ts`). Multi-word files are reserved for React components (`ChatMessage.jsx`) and two-word domain models (`accessRole.ts`).
 - **Database columns** use **camelCase** in double-quotes: '"userId"', '"conversationId"', '"createdAt"'.
 
 ---
@@ -70,13 +73,18 @@ These reduce common LLM coding mistakes. They bias toward caution over speed; fo
 
 ### Backend Module Structure
 
-Every module follows this layout:
+Every module follows this layout (TypeScript backend):
 '''
-modules/<name>/
-├── router.py       # FastAPI routes (endpoints)
-├── service.py      # Business logic (orchestration)
-└── repository.py   # Data access layer (PostgreSQL + JSON fallback)
+api/src/modules/<name>/
+├── routes.ts       # HTTP methods + middleware + controller binding
+├── controller.ts   # request/response mapping only
+├── service.ts      # business logic (split into operation files when it grows)
+├── model.ts        # Drizzle table + entity type
+├── repository.ts   # queries for this module
+└── types.ts        # module-internal types (wire types go to shared/)
 '''
+The existing Python modules keep the legacy `router.py/service.py/repository.py` layout until they are ported.
+Shared wire contracts (endpoints, types, zod schemas) live in `shared/` and are imported by both sides.
 
 ### Single-File Provider Pattern
 
