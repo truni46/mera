@@ -12,7 +12,6 @@ export const pythonOwnedPrefixes = [
   // carved out by `nativeRoutes` below.
   '/api/v1/messages',
   '/api/v1/knowledge',
-  '/api/v1/folders',
   '/api/v1/rag',
   '/api/v1/memory',
   '/api/v1/agents',
@@ -43,9 +42,7 @@ const nativeRoutes: NativeRoute[] = [
   { method: 'GET', pattern: /^\/api\/v1\/knowledge\/documents$/ },
   { method: 'GET', pattern: /^\/api\/v1\/knowledge\/documents\/[^/]+$/ },
   { method: 'PATCH', pattern: /^\/api\/v1\/knowledge\/documents\/[^/]+$/ },
-  { method: 'POST', pattern: /^\/api\/v1\/folders$/ },
-  { method: 'GET', pattern: /^\/api\/v1\/folders\/contents$/ },
-  { method: 'PATCH', pattern: /^\/api\/v1\/folders\/[^/]+$/ },
+  { method: 'DELETE', pattern: /^\/api\/v1\/knowledge\/documents\/[^/]+$/ },
 ];
 
 const HOP_BY_HOP = new Set([

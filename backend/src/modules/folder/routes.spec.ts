@@ -6,10 +6,13 @@ vi.mock('./repository', () => ({
   findById: vi.fn(),
   listByParent: vi.fn(),
   rename: vi.fn(),
+  getAllDescendants: vi.fn(),
+  deleteMany: vi.fn(),
 }));
 
 vi.mock('../document/service', () => ({
   listDocuments: vi.fn(),
+  deleteDocument: vi.fn(),
 }));
 
 vi.mock('../auth/repository', () => ({
@@ -192,5 +195,57 @@ describe('PATCH /api/v1/folders/:id', () => {
       .send({ name: 'x' });
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe('DELETE /api/v1/folders/:id', () => {
+  it('deletes the subtree and the documents inside it', async () => {
+    mocked.findById.mockResolvedValue(FOLDER);
+    mocked.getAllDescendants.mockResolvedValue(['folder-1', 'folder-2']);
+    mockedDocuments.listDocuments
+      .mockResolvedValueOnce([{ id: 'doc-1', filename: 'a.pdf', ownerId: 'user-1' }])
+      .mockResolvedValueOnce([]);
+    mockedDocuments.deleteDocument.mockResolvedValue(true);
+
+    const res = await request(app)
+      .delete('/api/v1/folders/folder-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'success' });
+    expect(mockedDocuments.deleteDocument).toHaveBeenCalledTimes(1);
+    expect(mockedDocuments.deleteDocument).toHaveBeenCalledWith(
+      'doc-1',
+      'user-1',
+      expect.any(String),
+    );
+    expect(mocked.deleteMany).toHaveBeenCalledWith(['folder-1', 'folder-2'], 'user-1');
+  });
+
+  it('still removes the folders when a document fails to delete', async () => {
+    mocked.findById.mockResolvedValue(FOLDER);
+    mocked.getAllDescendants.mockResolvedValue(['folder-1']);
+    mockedDocuments.listDocuments.mockResolvedValue([
+      { id: 'doc-1', filename: 'a.pdf', ownerId: 'user-1' },
+    ]);
+    mockedDocuments.deleteDocument.mockRejectedValue(new Error('storage down'));
+
+    const res = await request(app)
+      .delete('/api/v1/folders/folder-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(res.status).toBe(200);
+    expect(mocked.deleteMany).toHaveBeenCalledWith(['folder-1'], 'user-1');
+  });
+
+  it('returns 404 when the folder is not owned', async () => {
+    mocked.findById.mockResolvedValue({ ...FOLDER, userId: 'other-user' });
+
+    const res = await request(app)
+      .delete('/api/v1/folders/folder-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(res.status).toBe(404);
+    expect(mocked.deleteMany).not.toHaveBeenCalled();
   });
 });

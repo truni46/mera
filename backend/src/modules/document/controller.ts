@@ -4,7 +4,7 @@ import { currentUser } from '../../common/deps';
 import { pathParam } from '../../common/params';
 import { getFolderById } from '../folder/service';
 import { listQuery, updateBody } from './types';
-import { getDocument, listDocuments, updateDocument } from './service';
+import { deleteDocument, getDocument, listDocuments, updateDocument } from './service';
 
 export async function list(req: Request, res: Response): Promise<void> {
   const parsed = listQuery.safeParse(req.query);
@@ -50,4 +50,13 @@ export async function patch(req: Request, res: Response): Promise<void> {
     throw new ApiError(404, 'Document not found');
   }
   res.json(updated);
+}
+
+export async function remove(req: Request, res: Response): Promise<void> {
+  const token = (req.headers.authorization ?? '').slice('Bearer '.length);
+  const deleted = await deleteDocument(pathParam(req, 'documentId'), currentUser(req).id, token);
+  if (!deleted) {
+    throw new ApiError(404, 'Document not found');
+  }
+  res.json({ status: 'success' });
 }

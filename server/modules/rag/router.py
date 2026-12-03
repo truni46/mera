@@ -74,3 +74,21 @@ async def deleteDocumentChunks(
     except Exception as e:
         logger.error(f"Endpoint /rag/documents delete failed: {e}")
         raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/documents/{documentId}/index")
+async def deleteDocumentIndex(
+    documentId: str,
+    currentUser: dict = Depends(getCurrentUser),
+):
+    """Drop a document from the caller's document index.
+
+    The gateway calls this when it deletes a document row, so the two vector
+    cleanups are reachable without the gateway knowing Qdrant.
+    """
+    try:
+        await ragService.deleteDocumentIndex(str(currentUser["id"]), documentId)
+        return {"status": "success"}
+    except Exception as e:
+        logger.error(f"Endpoint /rag/documents index delete failed: {e}")
+        raise HTTPException(status_code=500, detail=str(e))

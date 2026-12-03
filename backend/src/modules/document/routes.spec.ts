@@ -6,6 +6,18 @@ vi.mock('./repository', () => ({
   listByParent: vi.fn(),
   findById: vi.fn(),
   update: vi.fn(),
+  remove: vi.fn(),
+}));
+
+vi.mock('../../integrations/storage', () => ({
+  isR2Key: vi.fn(() => false),
+  ocrPathFor: vi.fn((id: string) => `/uploads/ocr/${id}_ocr.txt`),
+  removeLocalFile: vi.fn(),
+  r2Storage: { enabled: false, deleteObject: vi.fn() },
+}));
+
+vi.mock('../../integrations/ai/vectors', () => ({
+  forgetDocumentVectors: vi.fn(),
 }));
 
 vi.mock('../folder/service', () => ({
@@ -22,6 +34,8 @@ vi.mock('../auth/repository', () => ({
 import { buildApp } from '../../app';
 import * as authRepository from '../auth/repository';
 import * as folderService from '../folder/service';
+import * as storage from '../../integrations/storage';
+import * as vectors from '../../integrations/ai/vectors';
 import * as repository from './repository';
 import { createAccessToken } from '../auth/service';
 
@@ -29,6 +43,8 @@ const app = buildApp({ checkDb: async () => true });
 const mocked = vi.mocked(repository);
 const mockedFolders = vi.mocked(folderService);
 const mockedAuth = vi.mocked(authRepository);
+const mockedStorage = vi.mocked(storage);
+const mockedVectors = vi.mocked(vectors);
 
 const AUTH_HEADER = `Bearer ${createAccessToken('user-1')}`;
 
@@ -192,5 +208,58 @@ describe('PATCH /api/v1/knowledge/documents/:id', () => {
       .send({ filename: 'x' });
 
     expect(res.status).toBe(404);
+  });
+});
+
+describe('DELETE /api/v1/knowledge/documents/:id', () => {
+  it('removes the row, the local files and the vectors', async () => {
+    mocked.findById.mockResolvedValue(DOC);
+    mocked.remove.mockResolvedValue({
+      filePath: '/uploads/stored.pdf',
+      ocrFilePath: '/uploads/ocr/doc-1_ocr.txt',
+      ownerId: 'user-1',
+    });
+
+    const res = await request(app)
+      .delete('/api/v1/knowledge/documents/doc-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ status: 'success' });
+    expect(mocked.remove).toHaveBeenCalledWith('doc-1', 'user-1');
+    expect(mockedStorage.removeLocalFile).toHaveBeenCalledWith('/uploads/stored.pdf');
+    expect(mockedStorage.removeLocalFile).toHaveBeenCalledWith('/uploads/ocr/doc-1_ocr.txt');
+    // DOC.embeddingStatus is 'completed', so the vectors are cleaned up too.
+    expect(mockedVectors.forgetDocumentVectors).toHaveBeenCalledWith(
+      'doc-1',
+      'user-1',
+      expect.any(String),
+    );
+  });
+
+  it('skips the vector cleanup for a document that was never indexed', async () => {
+    mocked.findById.mockResolvedValue({ ...DOC, embeddingStatus: 'failed' });
+    mocked.remove.mockResolvedValue({
+      filePath: '/uploads/stored.pdf',
+      ocrFilePath: null,
+      ownerId: 'user-1',
+    });
+
+    await request(app)
+      .delete('/api/v1/knowledge/documents/doc-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(mockedVectors.forgetDocumentVectors).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a document owned by someone else', async () => {
+    mocked.remove.mockResolvedValue(null);
+
+    const res = await request(app)
+      .delete('/api/v1/knowledge/documents/doc-1')
+      .set('Authorization', AUTH_HEADER);
+
+    expect(res.status).toBe(404);
+    expect(mockedStorage.removeLocalFile).not.toHaveBeenCalled();
   });
 });

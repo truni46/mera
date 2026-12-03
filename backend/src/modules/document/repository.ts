@@ -84,3 +84,24 @@ export async function update(
   const row = rows[0];
   return row === undefined ? null : toWire(row);
 }
+
+export interface DeletedDocument {
+  filePath: string | null;
+  ocrFilePath: string | null;
+  ownerId: string;
+}
+
+/** Returns the storage references that have to be cleaned up, or null. */
+export async function remove(id: string, userId: string): Promise<DeletedDocument | null> {
+  const rows = await db
+    .delete(documents)
+    .where(and(eq(documents.id, id), eq(documents.userId, userId)))
+    .returning({
+      filePath: documents.filePath,
+      ocrFilePath: documents.ocrFilePath,
+      ownerId: documents.ownerId,
+    });
+
+  const row = rows[0];
+  return row === undefined ? null : row;
+}

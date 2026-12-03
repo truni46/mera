@@ -1,3 +1,6 @@
+import { logger } from '../../config/logger';
+import { isR2Key, ocrPathFor, removeLocalFile, r2Storage } from '../../integrations/storage';
+import { forgetDocumentVectors } from '../../integrations/ai/vectors';
 import * as repository from './repository';
 import { UPDATE_ALLOWED_FIELDS } from './types';
 import type { Document, DocumentUpdates } from './types';
@@ -41,4 +44,49 @@ export async function updateDocument(
 
   if (Object.keys(allowed).length === 0) return owned;
   return repository.update(documentId, userId, allowed);
+}
+
+/**
+ * Order matches the Python service: drop the row, then the stored files, then
+ * the vectors. The row goes first so a failure in the storage or vector step
+ * cannot leave a document the user believes is gone.
+ */
+export async function deleteDocument(
+  documentId: string,
+  userId: string,
+  token: string,
+): Promise<boolean> {
+  const existing = await repository.findById(documentId);
+  const removed = await repository.remove(documentId, userId);
+  if (removed === null) return false;
+
+  await removeStoredFiles(documentId, removed.filePath, removed.ocrFilePath);
+
+  if (existing?.embeddingStatus === 'completed') {
+    await forgetDocumentVectors(documentId, removed.ownerId, token);
+  }
+
+  logger.info({ userId, documentId }, 'deleted document');
+  return true;
+}
+
+async function removeStoredFiles(
+  documentId: string,
+  filePath: string | null,
+  ocrFilePath: string | null,
+): Promise<void> {
+  if (r2Storage.enabled && isR2Key(filePath)) {
+    for (const key of [filePath, ocrFilePath]) {
+      if (!isR2Key(key)) continue;
+      try {
+        await r2Storage.deleteObject(key as string);
+      } catch (error) {
+        logger.error({ err: error, key }, 'failed to remove r2 object');
+      }
+    }
+    return;
+  }
+
+  await removeLocalFile(filePath);
+  await removeLocalFile(ocrPathFor(documentId));
 }

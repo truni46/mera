@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { and, desc, eq, isNull } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull } from 'drizzle-orm';
 import { db } from '../../db/client';
 import { folders } from './model';
 import type { FolderRow } from './model';
@@ -72,4 +72,27 @@ export async function rename(
 
   const row = rows[0];
   return row === undefined ? null : toWire(row);
+}
+
+/** Breadth-first walk returning `folderId` plus every descendant folder id. */
+export async function getAllDescendants(folderId: string, userId: string): Promise<string[]> {
+  const result: string[] = [folderId];
+  let frontier: string[] = [folderId];
+
+  while (frontier.length > 0) {
+    const rows = await db
+      .select({ id: folders.id })
+      .from(folders)
+      .where(and(eq(folders.userId, userId), inArray(folders.parentId, frontier)));
+
+    frontier = rows.map((row) => row.id);
+    result.push(...frontier);
+  }
+
+  return result;
+}
+
+export async function deleteMany(ids: string[], userId: string): Promise<void> {
+  if (ids.length === 0) return;
+  await db.delete(folders).where(and(eq(folders.userId, userId), inArray(folders.id, ids)));
 }

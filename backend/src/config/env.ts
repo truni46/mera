@@ -49,6 +49,16 @@ export const env = {
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),
   frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
+  /** Cloudflare R2, mirroring `server/modules/storage/r2Storage.py`. */
+  r2: {
+    enabled: ['1', 'true', 'yes', 'on'].includes((process.env.R2_ENABLED ?? 'false').toLowerCase()),
+    bucket: process.env.R2_BUCKET_NAME ?? 'mera',
+    endpoint: process.env.R2_ENDPOINT_URL ?? '',
+    accountId: process.env.R2_ACCOUNT_ID ?? '',
+    accessKeyId: process.env.R2_ACCESS_KEY_ID ?? '',
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
+    region: process.env.R2_REGION ?? 'auto',
+  },
   jwt: {
     secret: process.env.JWT_SECRET ?? 'super-secret-key-change-this',
     algorithm: (process.env.JWT_ALGORITHM ?? 'HS256') as Algorithm,
