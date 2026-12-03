@@ -37,6 +37,18 @@ export const env = {
     user: process.env.DB_USER ?? 'mera',
     password: process.env.DB_PASSWORD ?? '',
   },
+  /**
+   * Origins allowed to call the gateway from a browser. In production nginx
+   * serves the client and proxies `/api`, so requests are same-origin and this
+   * list is unused; it matters when the client points `VITE_API_URL` straight at
+   * this port. The Python service allows `*`; an explicit list is used here
+   * instead because a wildcard cannot be combined with credentials safely.
+   */
+  corsOrigins: (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter((origin) => origin.length > 0),
+  frontendUrl: process.env.FRONTEND_URL ?? 'http://localhost:5173',
   jwt: {
     secret: process.env.JWT_SECRET ?? 'super-secret-key-change-this',
     algorithm: (process.env.JWT_ALGORITHM ?? 'HS256') as Algorithm,

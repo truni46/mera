@@ -1,3 +1,4 @@
+import cors from 'cors';
 import express from 'express';
 import type { Express, Request, Response } from 'express';
 import { API_PREFIX } from '@shared/endpoints';
@@ -22,6 +23,13 @@ export function buildApp(options: AppOptions = {}): Express {
 
   const app = express();
   app.disable('x-powered-by');
+
+  app.use(
+    cors({
+      origin: [env.frontendUrl, 'http://localhost:5173', ...env.corsOrigins],
+      credentials: true,
+    }),
+  );
 
   // Must run before any body parser: the proxy needs the untouched stream.
   app.use((req: Request, res: Response, next) => {
