@@ -15,9 +15,9 @@ vi.mock('../../integrations/ai/model', () => ({
   SUPPORTED_PROVIDERS: ['openai', 'gemini', 'ollama', 'vllm'],
 }));
 
-vi.mock('../../integrations/ai/singleAgent', () => ({
-  runAgentTurn: vi.fn(),
-  streamAgentTurn: vi.fn(),
+vi.mock('../../integrations/ai/agent/runtime', () => ({
+  runAgent: vi.fn(),
+  streamAgent: vi.fn(),
 }));
 
 vi.mock('../auth/repository', () => ({
@@ -28,14 +28,14 @@ vi.mock('../auth/repository', () => ({
 }));
 
 import { buildApp } from '../../app';
-import * as singleAgent from '../../integrations/ai/singleAgent';
+import * as runtime from '../../integrations/ai/agent/runtime';
 import * as authRepository from '../auth/repository';
 import * as repository from './repository';
 import { createAccessToken } from '../auth/service';
 
 const app = buildApp({ checkDb: async () => true });
 const mocked = vi.mocked(repository);
-const mockedAgent = vi.mocked(singleAgent);
+const mockedRuntime = vi.mocked(runtime);
 const mockedAuth = vi.mocked(authRepository);
 
 const AUTH_HEADER = `Bearer ${createAccessToken('user-1')}`;
@@ -155,7 +155,7 @@ describe('agent configuration', () => {
 describe('agent run', () => {
   it('runs a turn and returns the answer', async () => {
     mocked.findById.mockResolvedValue(AGENT);
-    mockedAgent.runAgentTurn.mockResolvedValue({ content: 'Answer', steps: 1 });
+    mockedRuntime.runAgent.mockResolvedValue({ content: 'Answer', steps: 1, toolCalls: [] });
 
     const res = await request(app)
       .post('/api/v1/agents/agent-1/run')
@@ -164,26 +164,25 @@ describe('agent run', () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ content: 'Answer', steps: 1 });
-    expect(mockedAgent.runAgentTurn).toHaveBeenCalledWith(expect.anything(), {
-      instructions: 'Be precise.',
-      history: [],
-      input: 'What is 2+2?',
-    });
+    expect(mockedRuntime.runAgent).toHaveBeenCalledWith(
+      expect.anything(),
+      { instructions: 'Be precise.', tools: [], recursionLimit: undefined },
+      { input: 'What is 2+2?', history: [] },
+    );
   });
 
   it('forwards the conversation history', async () => {
     mocked.findById.mockResolvedValue(AGENT);
-    mockedAgent.runAgentTurn.mockResolvedValue({ content: 'ok', steps: 1 });
+    mockedRuntime.runAgent.mockResolvedValue({ content: 'ok', steps: 1, toolCalls: [] });
 
     await request(app)
       .post('/api/v1/agents/agent-1/run')
       .set('Authorization', AUTH_HEADER)
       .send({ input: 'and then?', history: [{ role: 'user', content: 'hi' }] });
 
-    expect(mockedAgent.runAgentTurn).toHaveBeenCalledWith(expect.anything(), {
-      instructions: 'Be precise.',
-      history: [{ role: 'user', content: 'hi' }],
+    expect(mockedRuntime.runAgent).toHaveBeenCalledWith(expect.anything(), expect.anything(), {
       input: 'and then?',
+      history: [{ role: 'user', content: 'hi' }],
     });
   });
 
@@ -196,16 +195,17 @@ describe('agent run', () => {
       .send({ input: 'hi' });
 
     expect(res.status).toBe(404);
-    expect(mockedAgent.runAgentTurn).not.toHaveBeenCalled();
+    expect(mockedRuntime.runAgent).not.toHaveBeenCalled();
   });
 });
 
 describe('agent stream', () => {
   it('emits chunks and a terminal event as text/event-stream', async () => {
     mocked.findById.mockResolvedValue(AGENT);
-    mockedAgent.streamAgentTurn.mockImplementation(async function* () {
-      yield 'Hel';
-      yield 'lo';
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield { type: 'text', text: 'Hel' };
+      yield { type: 'text', text: 'lo' };
+      yield { type: 'done', content: 'Hello', steps: 1, toolCalls: [] };
     });
 
     const res = await request(app)
@@ -217,12 +217,13 @@ describe('agent stream', () => {
     expect(res.headers['content-type']).toContain('text/event-stream');
     expect(res.text).toContain('data: {"chunk":"Hel"}');
     expect(res.text).toContain('data: {"chunk":"lo"}');
-    expect(res.text).toContain('data: {"done":true,"fullResponse":"Hello"}');
+    expect(res.text).toContain('"done":true');
+    expect(res.text).toContain('"fullResponse":"Hello"');
   });
 
   it('reports a model failure as an error event rather than a broken stream', async () => {
     mocked.findById.mockResolvedValue(AGENT);
-    mockedAgent.streamAgentTurn.mockImplementation(async function* () {
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
       throw new Error('model unavailable');
     });
 

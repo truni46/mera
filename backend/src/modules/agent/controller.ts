@@ -1,5 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { agentMessageSchema } from '../../integrations/ai/agent';
 import { ApiError } from '../../common/errors';
 import { currentUser } from '../../common/deps';
 import { pathParam } from '../../common/params';
@@ -16,14 +17,7 @@ import {
 
 const turnBody = z.object({
   input: z.string().min(1),
-  history: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant', 'system']),
-        content: z.string(),
-      }),
-    )
-    .optional(),
+  history: z.array(agentMessageSchema).optional(),
 });
 
 export async function list(req: Request, res: Response): Promise<void> {
@@ -75,7 +69,7 @@ export async function run(req: Request, res: Response): Promise<void> {
   res.json(result);
 }
 
-/** Same event shape as the Python chat stream: `data: {"chunk": "..."}` lines. */
+/** Same text event shape as the Python chat stream, plus typed tool events. */
 export async function stream(req: Request, res: Response): Promise<void> {
   const parsed = turnBody.safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -89,16 +83,27 @@ export async function stream(req: Request, res: Response): Promise<void> {
   });
 
   try {
-    let full = '';
-    for await (const chunk of streamTurn(
+    for await (const event of streamTurn(
       pathParam(req, 'agentId'),
       currentUser(req).id,
       parsed.data,
     )) {
-      full += chunk;
-      res.write(`data: ${JSON.stringify({ chunk })}\n\n`);
+      if (event.type === 'text') {
+        res.write(`data: ${JSON.stringify({ chunk: event.text })}\n\n`);
+      } else if (event.type === 'step') {
+        res.write(`data: ${JSON.stringify({ type: 'step', steps: event.steps })}\n\n`);
+      } else if (event.type === 'reasoning') {
+        res.write(`data: ${JSON.stringify({ type: 'reasoning', text: event.text })}\n\n`);
+      } else if (event.type === 'tool_call') {
+        res.write(`data: ${JSON.stringify({ type: 'tool_call', call: event.call })}\n\n`);
+      } else if (event.type === 'tool_result') {
+        res.write(`data: ${JSON.stringify({ type: 'tool_result', call: event.call })}\n\n`);
+      } else if (event.type === 'done') {
+        res.write(
+          `data: ${JSON.stringify({ done: true, fullResponse: event.content, steps: event.steps })}\n\n`,
+        );
+      }
     }
-    res.write(`data: ${JSON.stringify({ done: true, fullResponse: full })}\n\n`);
   } catch (error) {
     res.write(`data: ${JSON.stringify({ error: (error as Error).message })}\n\n`);
   } finally {
