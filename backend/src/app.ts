@@ -4,6 +4,8 @@ import { API_PREFIX } from '@shared/endpoints';
 import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './common/errors';
 import { authRoutes } from './modules/auth/routes';
+import { conversationRoutes } from './modules/conversation/routes';
+import { messageRoutes } from './modules/message/routes';
 import { settingsRoutes } from './modules/settings/routes';
 import { checkDatabase } from './modules/system/service';
 import { createPythonProxy, isPythonOwned } from './proxy/pythonProxy';
@@ -23,7 +25,7 @@ export function buildApp(options: AppOptions = {}): Express {
 
   // Must run before any body parser: the proxy needs the untouched stream.
   app.use((req: Request, res: Response, next) => {
-    if (!isPythonOwned(req.path)) {
+    if (!isPythonOwned(req.method, req.path)) {
       next();
       return;
     }
@@ -44,6 +46,8 @@ export function buildApp(options: AppOptions = {}): Express {
 
   app.use(`${API_PREFIX}/auth`, authRoutes);
   app.use(`${API_PREFIX}/settings`, settingsRoutes);
+  app.use(`${API_PREFIX}/conversations`, conversationRoutes);
+  app.use(`${API_PREFIX}/messages`, messageRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

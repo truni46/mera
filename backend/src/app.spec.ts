@@ -137,6 +137,16 @@ describe('python proxy', () => {
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ detail: 'Could not validate credentials' });
   });
+
+  it('still proxies chat completions while message history is native', async () => {
+    // `POST /messages/chat/completions` stays with Python; the proxy table keeps
+    // the `/messages` prefix and `nativeRoutes` carves out only the history read.
+    const proxied = await request(buildApp(options())).post('/api/v1/messages/chat/completions');
+
+    expect(proxied.status).toBe(200);
+    expect(proxied.headers['content-type']).toContain('text/event-stream');
+    expect(proxied.text).toContain('"chunk":"first"');
+  });
 });
 
 describe('native routes', () => {

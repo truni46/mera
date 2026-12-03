@@ -8,7 +8,8 @@ import { logger } from '../config/logger';
  */
 export const pythonOwnedPrefixes = [
   '/api/v1/projects',
-  '/api/v1/conversations',
+  // `POST /messages/chat/completions` is still Python's; `GET /messages/:id` is
+  // carved out by `nativeRoutes` below.
   '/api/v1/messages',
   '/api/v1/knowledge',
   '/api/v1/folders',
@@ -18,11 +19,26 @@ export const pythonOwnedPrefixes = [
   '/api/v1/quota',
 ] as const;
 
-export function isPythonOwned(pathname: string): boolean {
+export function isPythonOwned(method: string, pathname: string): boolean {
+  if (nativeRoutes.some((route) => route.method === method && route.pattern.test(pathname))) {
+    return false;
+  }
   return pythonOwnedPrefixes.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
+
+interface NativeRoute {
+  method: string;
+  pattern: RegExp;
+}
+
+/**
+ * Endpoints carved out of a Python-owned prefix. The prefix table is coarse, so
+ * this is what lets a module be ported one endpoint at a time — message history
+ * is native while `/messages/chat/completions` still belongs to Python.
+ */
+const nativeRoutes: NativeRoute[] = [{ method: 'GET', pattern: /^\/api\/v1\/messages\/[^/]+$/ }];
 
 const HOP_BY_HOP = new Set([
   'connection',
