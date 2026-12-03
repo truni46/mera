@@ -24,8 +24,11 @@ config({ path: resolve(repoRoot, '.env.local'), override: true });
 export const env = {
   repoRoot,
   appEnv,
-  port: Number(process.env.PORT ?? 3000),
-  host: process.env.HOST ?? '0.0.0.0',
+  // The Python service keeps `PORT` (3000). The gateway uses its own var so
+  // both can read the same `.env` without fighting over the port.
+  port: Number(process.env.BACKEND_PORT ?? 3001),
+  host: process.env.BACKEND_HOST ?? '0.0.0.0',
+  pythonUrl: process.env.PYTHON_URL ?? 'http://localhost:3000',
   db: {
     host: process.env.DB_HOST ?? 'localhost',
     port: Number(process.env.DB_PORT ?? 5432),

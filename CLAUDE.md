@@ -226,7 +226,8 @@ src/components/
 ## Dev Server
 
 - Frontend dev server runs on **port 5173** (do not auto-switch to other ports).
-- Backend API runs on **port 3000** by default.
+- Python API runs on **port 3000** (`PORT`).
+- TypeScript gateway runs on **port 3001** (`BACKEND_PORT`) and proxies to the Python service at `PYTHON_URL` (default `http://localhost:3000`). Both read the same `.env`, which is why they use different port variables.
 - If port 5173 is occupied, **ask the user** to kill the old process — do not silently switch ports.
 
 ---

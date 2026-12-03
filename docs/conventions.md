@@ -27,6 +27,7 @@ backend/                     # TypeScript backend (module-based)
     main.ts                  # bootstrap only
     config/                  # env, db, logger, redis
     common/                  # middleware, errors, deps, pagination
+    proxy/                   # pass-through to the Python service; shrinks each phase
     modules/<name>/
       routes.ts              # HTTP methods + middleware + controller binding
       controller.ts          # request/response mapping; no business logic
