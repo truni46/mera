@@ -347,7 +347,7 @@ export default function DocumentUploadZone({
   );
 
   return (
-    <div className="border-border-color space-y-3 rounded-xl border bg-white px-6 py-6">
+    <div className="border-border space-y-3 rounded-xl border bg-white px-6 py-6">
       <label
         htmlFor={inputId}
         onDragOver={(e) => {

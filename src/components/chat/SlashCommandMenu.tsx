@@ -1,13 +1,13 @@
 import { useRef, useEffect, type ReactNode } from 'react';
 
-interface DropdownItem {
+interface SlashCommandItem {
   id?: string | number;
   label?: string;
   description?: string;
   [key: string]: unknown;
 }
 
-interface RenderItemArgs<T extends DropdownItem> {
+interface RenderItemArgs<T extends SlashCommandItem> {
   item: T;
   index: number;
   isActive: boolean;
@@ -15,7 +15,7 @@ interface RenderItemArgs<T extends DropdownItem> {
   onHover?: (index: number) => void;
 }
 
-interface DropdownMenuProps<T extends DropdownItem> {
+interface SlashCommandMenuProps<T extends SlashCommandItem> {
   items?: T[];
   selectedIndex?: number;
   onSelect?: (item: T, index: number) => void;
@@ -27,7 +27,7 @@ interface DropdownMenuProps<T extends DropdownItem> {
   renderItem?: (args: RenderItemArgs<T>) => ReactNode;
 }
 
-export default function DropdownMenu<T extends DropdownItem>({
+export default function SlashCommandMenu<T extends SlashCommandItem>({
   items = [],
   selectedIndex = 0,
   onSelect,
@@ -37,7 +37,7 @@ export default function DropdownMenu<T extends DropdownItem>({
   className = '',
   maxHeight = 195,
   renderItem,
-}: DropdownMenuProps<T>) {
+}: SlashCommandMenuProps<T>) {
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

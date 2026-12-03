@@ -330,7 +330,7 @@ export default function DocumentTable({
           {folderId && onGoBack ? (
             <button
               onClick={onGoBack}
-              className="hover:bg-bg-secondary flex h-9 w-9 items-center justify-center rounded-lg transition-colors"
+              className="hover:bg-muted flex h-9 w-9 items-center justify-center rounded-lg transition-colors"
               title="Go back"
             >
               <FiArrowLeft size={12} className="text-text-secondary" />
@@ -414,7 +414,7 @@ export default function DocumentTable({
           {error}
         </div>
       )}
-      <div className="border-border-color overflow-hidden rounded-xl border bg-white">
+      <div className="border-border overflow-hidden rounded-xl border bg-white">
         {loading ? (
           <div className="flex flex-col items-center justify-center gap-3 py-16">
             <div className="h-12 w-12">
@@ -569,7 +569,7 @@ export default function DocumentTable({
             </Table>
 
             {totalPages > 1 && (
-              <div className="border-border-color flex items-center justify-center gap-1 border-t px-6 py-4">
+              <div className="border-border flex items-center justify-center gap-1 border-t px-6 py-4">
                 <button
                   onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
                   disabled={currentPage === 1}

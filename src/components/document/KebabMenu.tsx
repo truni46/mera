@@ -26,7 +26,7 @@ export default function KebabMenu({ actions, title = 'Actions', className = '' }
     <div className={`inline-flex ${className}`} onClick={(e) => e.stopPropagation()}>
       <DropdownMenu>
         <DropdownMenuTrigger
-          className="text-text-secondary hover:bg-accent hover:text-accent-foreground inline-flex size-7 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          className="text-text-secondary hover:bg-accent hover:text-accent-foreground focus-visible:ring-ring/50 inline-flex size-7 items-center justify-center rounded-md transition-colors outline-none focus-visible:ring-3"
           title={title}
           aria-label={title}
         >

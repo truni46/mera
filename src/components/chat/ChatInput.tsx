@@ -7,7 +7,7 @@ import {
   type ClipboardEvent,
 } from 'react';
 import { ArrowUp, FileText, Mic, Plus, Square, X } from 'lucide-react';
-import DropdownMenu from '../ui/DropdownMenu';
+import SlashCommandMenu from './SlashCommandMenu';
 import QuotaWidget from '../QuotaWidget';
 import DocumentPickerModal from '../document/DocumentPickerModal';
 import {
@@ -329,7 +329,7 @@ export default function ChatInput({
             </div>
 
             <div className="relative min-w-0 flex-1 pt-2">
-              <DropdownMenu<SlashCommand>
+              <SlashCommandMenu<SlashCommand>
                 items={filteredCommands}
                 selectedIndex={selectedIndex}
                 visible={showCommands}

@@ -180,7 +180,7 @@ export default function ChatLayout() {
             <div className="flex space-x-3">
               <button
                 onClick={() => setShowDeleteConfirm(false)}
-                className="border-border text-text-secondary hover:bg-bg-secondary flex-1 rounded-lg border bg-white px-4 py-2 font-medium transition-colors"
+                className="border-border text-text-secondary hover:bg-muted flex-1 rounded-lg border bg-white px-4 py-2 font-medium transition-colors"
               >
                 Cancel
               </button>

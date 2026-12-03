@@ -2,7 +2,7 @@ import { FiAlignLeft, FiTrash2 } from 'react-icons/fi';
 import DocumentStatusBadge from './DocumentStatusBadge';
 import { TableRow, TableCell } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
-import KebabMenu from '../ui/KebabMenu';
+import KebabMenu from './KebabMenu';
 import type { DocumentItem } from '../../types';
 
 interface DocumentCardProps {

@@ -3,7 +3,7 @@
 ## Project Overview
 
 AI Tutor Web — a full-stack conversational AI application.
-- **Frontend:** React + Vite + TypeScript + Tailwind CSS (shadcn/ui; Tailwind v4 migration in progress)
+- **Frontend:** React + Vite + TypeScript + Tailwind v4 + shadcn/ui
 - **Backend:** TypeScript (module-based `backend/`) — migration in progress
 - **AI integration:** Python FastAPI (RAG, agents, OCR, memory) — separate runtime
 - **Database:** PostgreSQL + Redis
@@ -208,16 +208,18 @@ async def backgroundTask():
 
 '''
 src/components/
-├── ui/                # Reusable UI primitives (AgentTaskList, Table, Card, Popup, Modal, Badge, ...)
-├── ChatInput.jsx      # Feature-specific components at root level
-├── ChatMessage.jsx
-├── Sidebar.jsx
+├── ui/                # shadcn primitives only (generated; lowercase filenames)
+├── chat/              # chat feature components (ChatInput, ChatMessage, SlashCommandMenu, ...)
+├── document/          # document feature components (DocumentTable, DocumentCard, ...)
+├── viewer/            # file preview components
+├── Sidebar.tsx        # shared composites at root
 └── ...
 '''
 
-- **All generic/reusable UI components** go in 'components/ui/': tables, cards, popups, modals, badges, tooltips, spinners, etc.
-- **Feature-specific components** (ChatInput, ChatMessage, Sidebar, ConversationList) stay at 'components/' root.
-- Import UI components as: 'import AgentTaskList from '../components/ui/AgentTaskList''.
+- **`components/ui/` holds shadcn primitives only** — generated files, lowercase names. Never hand-roll a primitive there.
+- **Feature components** live in their feature folder (`components/chat/`, `components/document/`, `components/viewer/`).
+- Compose primitives in place instead of wrapping them in a new `ui/` abstraction.
+- Import primitives as: 'import { Button } from "@/components/ui/button"'.
 
 ---
 
