@@ -47,6 +47,12 @@ beforeAll(async () => {
       return;
     }
 
+    if (url.pathname === '/api/v1/memory') {
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ query: url.searchParams.toString() }));
+      return;
+    }
+
     res.writeHead(404, { 'content-type': 'application/json' });
     res.end(JSON.stringify({ detail: 'missing upstream' }));
   });
@@ -85,9 +91,9 @@ describe('python proxy', () => {
   });
 
   it('forwards the query string', async () => {
-    const res = await request(buildApp(options())).get('/api/v1/folders/contents?parentId=f1');
+    const res = await request(buildApp(options())).get('/api/v1/memory?limit=5&offset=2');
 
-    expect(res.body).toEqual({ parentId: 'f1' });
+    expect(res.body).toEqual({ query: 'limit=5&offset=2' });
   });
 
   it('passes an upstream error status and body through unchanged', async () => {
@@ -146,6 +152,22 @@ describe('python proxy', () => {
     expect(proxied.status).toBe(200);
     expect(proxied.headers['content-type']).toContain('text/event-stream');
     expect(proxied.text).toContain('"chunk":"first"');
+  });
+
+  it('carves out the folder and document routes that moved', async () => {
+    const cases = [
+      ['get', '/api/v1/folders/contents'],
+      ['patch', '/api/v1/folders/folder-1'],
+      ['get', '/api/v1/knowledge/documents'],
+      ['get', '/api/v1/knowledge/documents/doc-1'],
+      ['patch', '/api/v1/knowledge/documents/doc-1'],
+    ] as const;
+
+    for (const [method, path] of cases) {
+      const res = await request(buildApp(options()))[method](path);
+      // Answered by the gateway's auth guard, not by the stub upstream.
+      expect(res.status, `${method} ${path}`).toBe(401);
+    }
   });
 });
 

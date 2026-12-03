@@ -3,7 +3,7 @@ import { TableRow, TableCell } from '@/components/ui/table';
 import KebabMenu from './KebabMenu';
 import type { Folder } from '../../types/folder';
 
-function formatDate(dateStr?: string): string {
+function formatDate(dateStr?: string | null): string {
   if (!dateStr) return '—';
   return new Date(dateStr).toLocaleDateString('en-US', {
     month: '2-digit',

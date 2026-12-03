@@ -6,6 +6,8 @@ import { env } from './config/env';
 import { errorHandler, notFoundHandler } from './common/errors';
 import { authRoutes } from './modules/auth/routes';
 import { conversationRoutes } from './modules/conversation/routes';
+import { documentRoutes } from './modules/document/routes';
+import { folderRoutes } from './modules/folder/routes';
 import { messageRoutes } from './modules/message/routes';
 import { settingsRoutes } from './modules/settings/routes';
 import { checkDatabase } from './modules/system/service';
@@ -56,6 +58,8 @@ export function buildApp(options: AppOptions = {}): Express {
   app.use(`${API_PREFIX}/settings`, settingsRoutes);
   app.use(`${API_PREFIX}/conversations`, conversationRoutes);
   app.use(`${API_PREFIX}/messages`, messageRoutes);
+  app.use(`${API_PREFIX}/knowledge`, documentRoutes);
+  app.use(`${API_PREFIX}/folders`, folderRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

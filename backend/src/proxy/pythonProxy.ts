@@ -38,7 +38,15 @@ interface NativeRoute {
  * this is what lets a module be ported one endpoint at a time — message history
  * is native while `/messages/chat/completions` still belongs to Python.
  */
-const nativeRoutes: NativeRoute[] = [{ method: 'GET', pattern: /^\/api\/v1\/messages\/[^/]+$/ }];
+const nativeRoutes: NativeRoute[] = [
+  { method: 'GET', pattern: /^\/api\/v1\/messages\/[^/]+$/ },
+  { method: 'GET', pattern: /^\/api\/v1\/knowledge\/documents$/ },
+  { method: 'GET', pattern: /^\/api\/v1\/knowledge\/documents\/[^/]+$/ },
+  { method: 'PATCH', pattern: /^\/api\/v1\/knowledge\/documents\/[^/]+$/ },
+  { method: 'POST', pattern: /^\/api\/v1\/folders$/ },
+  { method: 'GET', pattern: /^\/api\/v1\/folders\/contents$/ },
+  { method: 'PATCH', pattern: /^\/api\/v1\/folders\/[^/]+$/ },
+];
 
 const HOP_BY_HOP = new Set([
   'connection',

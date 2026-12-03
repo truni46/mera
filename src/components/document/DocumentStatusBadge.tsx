@@ -14,7 +14,7 @@ const CONFIG: Record<StatusKey, StatusConfig> = {
 };
 
 interface DocumentStatusBadgeProps {
-  status?: string;
+  status?: string | null;
 }
 
 export default function DocumentStatusBadge({ status }: DocumentStatusBadgeProps) {

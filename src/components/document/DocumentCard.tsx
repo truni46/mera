@@ -22,11 +22,13 @@ export default function DocumentCard({
   onDelete,
   onViewOcr,
 }: DocumentCardProps) {
-  const date = new Date(document.createdAt).toLocaleDateString('en-US', {
-    month: '2-digit',
-    day: '2-digit',
-    year: 'numeric',
-  });
+  const date = document.createdAt
+    ? new Date(document.createdAt).toLocaleDateString('en-US', {
+        month: '2-digit',
+        day: '2-digit',
+        year: 'numeric',
+      })
+    : '—';
 
   return (
     <TableRow onClick={() => onView(document)} className="cursor-pointer hover:bg-gray-50">
