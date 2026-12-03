@@ -5,7 +5,7 @@ import {
   type AgentEvent,
   type AgentMessage,
   type AgentRuntimeConfig,
-} from '../../integrations/ai/agent';
+} from './runtime';
 import { ApiError } from '../../common/errors';
 import * as repository from './repository';
 import type { AgentRecord, CreateAgentInput, UpdateAgentInput } from './types';

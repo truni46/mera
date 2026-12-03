@@ -15,7 +15,7 @@ vi.mock('../../integrations/ai/model', () => ({
   SUPPORTED_PROVIDERS: ['openai', 'gemini', 'ollama', 'vllm'],
 }));
 
-vi.mock('../../integrations/ai/agent/runtime', () => ({
+vi.mock('./runtime/graph', () => ({
   runAgent: vi.fn(),
   streamAgent: vi.fn(),
 }));
@@ -28,7 +28,7 @@ vi.mock('../auth/repository', () => ({
 }));
 
 import { buildApp } from '../../app';
-import * as runtime from '../../integrations/ai/agent/runtime';
+import * as runtime from './runtime/graph';
 import * as authRepository from '../auth/repository';
 import * as repository from './repository';
 import { createAccessToken } from '../auth/service';

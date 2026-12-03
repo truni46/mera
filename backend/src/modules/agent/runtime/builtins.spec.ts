@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { calculatorTool, createToolRegistry, currentTimeTool, defaultToolRegistry } from './builtins';
+import {
+  calculatorTool,
+  createToolRegistry,
+  currentTimeTool,
+  defaultToolRegistry,
+} from './builtins';
 
 describe('calculator tool', () => {
   const evaluate = (input: string) => calculatorTool.execute({ input });
@@ -34,10 +39,12 @@ describe('current time tool', () => {
 
 describe('default registry', () => {
   it('exposes the built-in tools', () => {
-    expect(defaultToolRegistry.list().map((tool) => tool.name).sort()).toEqual([
-      'calculator',
-      'current_time',
-    ]);
+    expect(
+      defaultToolRegistry
+        .list()
+        .map((tool) => tool.name)
+        .sort(),
+    ).toEqual(['calculator', 'current_time']);
   });
 
   it('builds an independent registry each call', () => {

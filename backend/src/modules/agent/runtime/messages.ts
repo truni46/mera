@@ -8,8 +8,7 @@ import {
 import { ContentTypes, type AgentMessage, type MessagePart } from './types';
 
 type ContentBlock =
-  | { type: 'text'; text: string }
-  | { type: 'image_url'; image_url: { url: string } };
+  { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
 
 /** Text and image parts become provider content blocks; tool blocks are lifted out. */
 function contentBlocks(parts: MessagePart[]): string | ContentBlock[] {
@@ -55,9 +54,11 @@ function assistantFromParts(parts: MessagePart[]): AIMessage {
 }
 
 function toolResultsFromParts(message: AgentMessage, parts: MessagePart[]): ToolMessage[] {
-  const results = parts.filter((part): part is Extract<MessagePart, { type: ContentTypes.TOOL_RESULT }> => {
-    return part.type === ContentTypes.TOOL_RESULT;
-  });
+  const results = parts.filter(
+    (part): part is Extract<MessagePart, { type: ContentTypes.TOOL_RESULT }> => {
+      return part.type === ContentTypes.TOOL_RESULT;
+    },
+  );
   return results.map(
     (part) =>
       new ToolMessage({
@@ -101,7 +102,8 @@ export function formatAgentMessages(
   input: string,
 ): BaseMessage[] {
   const messages: BaseMessage[] = [];
-  if (systemPrompt !== undefined && systemPrompt !== '') messages.push(new SystemMessage(systemPrompt));
+  if (systemPrompt !== undefined && systemPrompt !== '')
+    messages.push(new SystemMessage(systemPrompt));
   for (const message of history) messages.push(...toLangChainMessages(message));
   messages.push(new HumanMessage(input));
   return messages;

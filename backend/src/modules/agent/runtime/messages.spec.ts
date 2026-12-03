@@ -5,7 +5,11 @@ import { ContentTypes } from './types';
 
 describe('formatAgentMessages', () => {
   it('puts the system prompt first, history in the middle, input last', () => {
-    const messages = formatAgentMessages('Be precise.', [{ role: 'user', content: 'earlier' }], 'now');
+    const messages = formatAgentMessages(
+      'Be precise.',
+      [{ role: 'user', content: 'earlier' }],
+      'now',
+    );
 
     expect(messages[0]).toBeInstanceOf(SystemMessage);
     expect(messages[0]?.content).toBe('Be precise.');
@@ -25,7 +29,9 @@ describe('formatAgentMessages', () => {
 describe('toLangChainMessages', () => {
   it('maps a string content to the role message', () => {
     expect(toLangChainMessages({ role: 'assistant', content: 'hi' })[0]).toBeInstanceOf(AIMessage);
-    expect(toLangChainMessages({ role: 'system', content: 'sys' })[0]).toBeInstanceOf(SystemMessage);
+    expect(toLangChainMessages({ role: 'system', content: 'sys' })[0]).toBeInstanceOf(
+      SystemMessage,
+    );
   });
 
   it('lifts tool calls out of an assistant message', () => {

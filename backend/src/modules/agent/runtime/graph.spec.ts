@@ -1,7 +1,14 @@
-import { AIMessage, AIMessageChunk, HumanMessage, SystemMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import {
+  AIMessage,
+  AIMessageChunk,
+  HumanMessage,
+  SystemMessage,
+  ToolMessage,
+  type BaseMessage,
+} from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { describe, expect, it } from 'vitest';
-import { runAgent, streamAgent } from './runtime';
+import { runAgent, streamAgent } from './graph';
 import { ToolRegistry, type ToolDefinition } from './tools';
 import type { AgentEvent } from './types';
 
@@ -52,7 +59,11 @@ describe('runAgent', () => {
   it('runs a tool round and answers from the tool result', async () => {
     const model = new ScriptedModel([toolCall('echo', { value: 'hi' }), new AIMessage('done')]);
 
-    const result = await runAgent(asModel(model), { tools: ['echo'], registry: registry() }, { input: 'go' });
+    const result = await runAgent(
+      asModel(model),
+      { tools: ['echo'], registry: registry() },
+      { input: 'go' },
+    );
 
     expect(result.content).toBe('done');
     expect(result.steps).toBe(2);
@@ -69,7 +80,11 @@ describe('runAgent', () => {
   it('sends the instructions and the granted tool names as a system message', async () => {
     const model = new ScriptedModel([new AIMessage('ok')]);
 
-    await runAgent(asModel(model), { instructions: 'Be brief.', tools: ['echo'], registry: registry() }, { input: 'go' });
+    await runAgent(
+      asModel(model),
+      { instructions: 'Be brief.', tools: ['echo'], registry: registry() },
+      { input: 'go' },
+    );
 
     const first = model.calls[0] ?? [];
     expect(first[0]).toBeInstanceOf(SystemMessage);
@@ -87,13 +102,19 @@ describe('runAgent', () => {
     );
 
     const first = model.calls[0] ?? [];
-    expect(first.some((message) => message instanceof HumanMessage && message.content === 'earlier')).toBe(true);
+    expect(
+      first.some((message) => message instanceof HumanMessage && message.content === 'earlier'),
+    ).toBe(true);
   });
 
   it('fails a call to a tool the agent was not granted without aborting the run', async () => {
     const model = new ScriptedModel([toolCall('nope', {}), new AIMessage('recovered')]);
 
-    const result = await runAgent(asModel(model), { tools: [], registry: registry() }, { input: 'go' });
+    const result = await runAgent(
+      asModel(model),
+      { tools: [], registry: registry() },
+      { input: 'go' },
+    );
 
     expect(result.content).toBe('recovered');
     expect(result.toolCalls[0]?.error).toBe(true);
@@ -104,7 +125,11 @@ describe('runAgent', () => {
     const model = new ScriptedModel([toolCall('echo', { value: 'x' })]);
 
     await expect(
-      runAgent(asModel(model), { tools: ['echo'], registry: registry(), recursionLimit: 3 }, { input: 'go' }),
+      runAgent(
+        asModel(model),
+        { tools: ['echo'], registry: registry(), recursionLimit: 3 },
+        { input: 'go' },
+      ),
     ).rejects.toThrow(/recursion/i);
   });
 });
@@ -114,7 +139,11 @@ describe('streamAgent', () => {
     const model = new ScriptedModel([toolCall('echo', { value: 'hi' }), new AIMessage('done')]);
 
     const events: AgentEvent[] = [];
-    for await (const event of streamAgent(asModel(model), { tools: ['echo'], registry: registry() }, { input: 'go' })) {
+    for await (const event of streamAgent(
+      asModel(model),
+      { tools: ['echo'], registry: registry() },
+      { input: 'go' },
+    )) {
       events.push(event);
     }
 

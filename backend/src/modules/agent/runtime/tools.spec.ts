@@ -43,7 +43,11 @@ describe('tool registry', () => {
         function: {
           name: 'echo',
           description: 'Echo the value',
-          parameters: { type: 'object', properties: { value: { type: 'string' } }, required: ['value'] },
+          parameters: {
+            type: 'object',
+            properties: { value: { type: 'string' } },
+            required: ['value'],
+          },
         },
       },
     ]);
@@ -83,7 +87,10 @@ describe('tool execution', () => {
       },
     };
 
-    const messages = await executeToolCalls([{ id: 'c1', name: 'broken', args: {} }], registryWith(broken));
+    const messages = await executeToolCalls(
+      [{ id: 'c1', name: 'broken', args: {} }],
+      registryWith(broken),
+    );
 
     expect(messages[0]?.status).toBe('error');
     expect(String(messages[0]?.content)).toContain('boom');

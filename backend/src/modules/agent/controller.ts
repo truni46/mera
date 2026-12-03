@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import { z } from 'zod';
-import { agentMessageSchema } from '../../integrations/ai/agent';
+import { agentMessageSchema } from './runtime';
 import { ApiError } from '../../common/errors';
 import { currentUser } from '../../common/deps';
 import { pathParam } from '../../common/params';
