@@ -7,11 +7,9 @@ import { logger } from '../config/logger';
  * modules are ported; everything not listed here is handled natively.
  */
 export const pythonOwnedPrefixes = [
-  '/api/v1/auth',
   '/api/v1/projects',
   '/api/v1/conversations',
   '/api/v1/messages',
-  '/api/v1/settings',
   '/api/v1/knowledge',
   '/api/v1/folders',
   '/api/v1/rag',

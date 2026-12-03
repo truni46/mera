@@ -11,13 +11,23 @@ let upstreamUrl: string;
 let gateway: Server;
 let gatewayUrl: string;
 
+const options = (): Parameters<typeof buildApp>[0] => ({
+  pythonUrl: upstreamUrl,
+  checkDb: async () => true,
+});
+
 beforeAll(async () => {
   upstream = http.createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
 
-    if (url.pathname === '/api/v1/auth/me') {
+    if (url.pathname === '/api/v1/rag/search') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ email: 'demo@mera.app', authorization: req.headers.authorization }));
+      res.end(
+        JSON.stringify({
+          authorization: req.headers.authorization ?? null,
+          query: url.searchParams.get('query'),
+        }),
+      );
       return;
     }
 
@@ -31,9 +41,9 @@ beforeAll(async () => {
       return;
     }
 
-    if (url.pathname === '/api/v1/knowledge/documents') {
+    if (url.pathname === '/api/v1/folders/contents') {
       res.writeHead(200, { 'content-type': 'application/json' });
-      res.end(JSON.stringify({ scope: url.searchParams.get('scope') }));
+      res.end(JSON.stringify({ parentId: url.searchParams.get('parentId') }));
       return;
     }
 
@@ -48,8 +58,7 @@ beforeAll(async () => {
   }
   upstreamUrl = `http://127.0.0.1:${upstreamAddress.port}`;
 
-  const app = buildApp({ pythonUrl: upstreamUrl, checkDb: async () => true });
-  gateway = app.listen(0, '127.0.0.1');
+  gateway = buildApp({ pythonUrl: upstreamUrl, checkDb: async () => true }).listen(0, '127.0.0.1');
   await new Promise<void>((resolve) => gateway.once('listening', resolve));
   const gatewayAddress = gateway.address();
   if (gatewayAddress === null || typeof gatewayAddress === 'string') {
@@ -67,29 +76,22 @@ afterAll(async () => {
 
 describe('python proxy', () => {
   it('forwards the response body and the Authorization header', async () => {
-    const res = await request(buildApp({ pythonUrl: upstreamUrl, checkDb: async () => true }))
-      .get('/api/v1/auth/me')
+    const res = await request(buildApp(options()))
+      .get('/api/v1/rag/search?query=hello')
       .set('Authorization', 'Bearer demo-token');
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({
-      email: 'demo@mera.app',
-      authorization: 'Bearer demo-token',
-    });
+    expect(res.body).toEqual({ authorization: 'Bearer demo-token', query: 'hello' });
   });
 
   it('forwards the query string', async () => {
-    const res = await request(buildApp({ pythonUrl: upstreamUrl, checkDb: async () => true })).get(
-      '/api/v1/knowledge/documents?scope=personal',
-    );
+    const res = await request(buildApp(options())).get('/api/v1/folders/contents?parentId=f1');
 
-    expect(res.body).toEqual({ scope: 'personal' });
+    expect(res.body).toEqual({ parentId: 'f1' });
   });
 
   it('passes an upstream error status and body through unchanged', async () => {
-    const res = await request(buildApp({ pythonUrl: upstreamUrl, checkDb: async () => true })).get(
-      '/api/v1/auth/unknown',
-    );
+    const res = await request(buildApp(options())).get('/api/v1/rag/unknown');
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ detail: 'missing upstream' });
@@ -120,12 +122,20 @@ describe('python proxy', () => {
   });
 
   it('returns 502 when the upstream is unreachable', async () => {
-    const res = await request(
-      buildApp({ pythonUrl: 'http://127.0.0.1:1', checkDb: async () => true }),
-    ).get('/api/v1/auth/me');
+    const res = await request(buildApp({ pythonUrl: 'http://127.0.0.1:1' })).get(
+      '/api/v1/rag/search',
+    );
 
     expect(res.status).toBe(502);
     expect(res.body).toEqual({ detail: 'Upstream service unavailable' });
+  });
+
+  it('does not proxy routes the gateway now owns', async () => {
+    const res = await request(buildApp(options())).get('/api/v1/auth/me');
+
+    // Answered by the gateway's own auth guard, not by the stub upstream.
+    expect(res.status).toBe(401);
+    expect(res.body).toEqual({ detail: 'Could not validate credentials' });
   });
 });
 

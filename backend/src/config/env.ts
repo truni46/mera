@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Algorithm } from 'jsonwebtoken';
 import { config } from 'dotenv';
 
 function findRepoRoot(): string {
@@ -38,7 +39,7 @@ export const env = {
   },
   jwt: {
     secret: process.env.JWT_SECRET ?? 'super-secret-key-change-this',
-    algorithm: process.env.JWT_ALGORITHM ?? 'HS256',
+    algorithm: (process.env.JWT_ALGORITHM ?? 'HS256') as Algorithm,
     expiresMinutes: Number(process.env.ACCESS_TOKEN_EXPIRE_MINUTES ?? 1440),
   },
 } as const;

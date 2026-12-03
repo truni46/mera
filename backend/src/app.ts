@@ -1,6 +1,10 @@
 import express from 'express';
 import type { Express, Request, Response } from 'express';
+import { API_PREFIX } from '@shared/endpoints';
 import { env } from './config/env';
+import { errorHandler, notFoundHandler } from './common/errors';
+import { authRoutes } from './modules/auth/routes';
+import { settingsRoutes } from './modules/settings/routes';
 import { checkDatabase } from './modules/system/service';
 import { createPythonProxy, isPythonOwned } from './proxy/pythonProxy';
 
@@ -27,8 +31,9 @@ export function buildApp(options: AppOptions = {}): Express {
   });
 
   app.use(express.json());
+  app.use(express.urlencoded({ extended: false }));
 
-  app.get('/api/v1/health', async (_req: Request, res: Response) => {
+  app.get(`${API_PREFIX}/health`, async (_req: Request, res: Response) => {
     const dbUp = await checkDb();
     res.status(dbUp ? 200 : 503).json({
       status: dbUp ? 'ok' : 'degraded',
@@ -37,9 +42,11 @@ export function buildApp(options: AppOptions = {}): Express {
     });
   });
 
-  app.use((_req: Request, res: Response) => {
-    res.status(404).json({ detail: 'Not found' });
-  });
+  app.use(`${API_PREFIX}/auth`, authRoutes);
+  app.use(`${API_PREFIX}/settings`, settingsRoutes);
+
+  app.use(notFoundHandler);
+  app.use(errorHandler);
 
   return app;
 }
