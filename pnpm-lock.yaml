@@ -117,6 +117,9 @@ importers:
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
+      superjson:
+        specifier: ^2.2.6
+        version: 2.2.7
       supertest:
         specifier: ^7.3.2
         version: 7.3.2

@@ -1,8 +1,12 @@
 import { eq } from 'drizzle-orm';
-import { users } from '@mera/db';
-import { db } from '../../db/client';
+import type { Database } from '../client';
+import { users } from '../schemas';
 
-export async function findPreferences(userId: string): Promise<Record<string, unknown> | null> {
+/** Reads the user's stored preferences, or null when none are saved yet. */
+export async function findPreferences(
+  db: Database,
+  userId: string,
+): Promise<Record<string, unknown> | null> {
   const rows = await db
     .select({ preference: users.preference })
     .from(users)
@@ -11,10 +15,12 @@ export async function findPreferences(userId: string): Promise<Record<string, un
 
   const value = rows[0]?.preference;
   if (value === null || value === undefined) return null;
-  return value as Record<string, unknown>;
+  return value;
 }
 
-export async function savePreferences(
+/** Overwrites the user's stored preferences. */
+export async function updatePreferences(
+  db: Database,
   userId: string,
   preferences: Record<string, unknown>,
 ): Promise<void> {

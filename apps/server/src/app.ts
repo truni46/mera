@@ -8,7 +8,6 @@ import { agentRoutes } from './modules/agent/routes';
 import { conversationRoutes } from './modules/conversation/routes';
 import { knowledgeRoutes } from './modules/knowledge/routes';
 import { messageRoutes } from './modules/message/routes';
-import { settingsRoutes } from './modules/settings/routes';
 import { checkDatabase } from './modules/system/service';
 
 export interface AppOptions {
@@ -45,7 +44,6 @@ export function buildApp(options: AppOptions = {}): Express {
     });
   });
 
-  app.use(`${API_PREFIX}/settings`, settingsRoutes);
   app.use(`${API_PREFIX}/conversations`, conversationRoutes);
   app.use(`${API_PREFIX}/messages`, messageRoutes);
   app.use(`${API_PREFIX}/knowledge`, knowledgeRoutes);

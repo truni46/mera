@@ -27,4 +27,17 @@ export interface LoginRequest {
   password: string;
 }
 
-export type AppSettings = Record<string, unknown>;
+export type AppSettings = {
+  theme: string;
+  show_timestamps: boolean;
+  ai_response_speed: string;
+  welcome_message: string;
+};
+
+/** Server defaults, merged under any stored preferences; also the client fallback. */
+export const DEFAULT_SETTINGS: AppSettings = {
+  theme: 'light-green',
+  show_timestamps: true,
+  ai_response_speed: 'medium',
+  welcome_message: 'Hello! How can I help you today?',
+};
