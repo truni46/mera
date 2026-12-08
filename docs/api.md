@@ -32,18 +32,6 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 | Method | Path | File |
 |---|---|---|
 | GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
-| POST | `/api/v1/knowledge/folders` | `modules/knowledge/routes.ts` |
-| GET | `/api/v1/knowledge/folders/contents` | `modules/knowledge/routes.ts` |
-| PATCH | `/api/v1/knowledge/folders/:folderId` | `modules/knowledge/routes.ts` |
-| DELETE | `/api/v1/knowledge/folders/:folderId` | `modules/knowledge/routes.ts` |
-| GET | `/api/v1/knowledge/documents` | `modules/knowledge/routes.ts` |
-| POST | `/api/v1/knowledge/documents/upload` | `modules/knowledge/routes.ts` (multipart) |
-| POST | `/api/v1/knowledge/search` | `modules/knowledge/routes.ts` |
-| GET | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
-| GET | `/api/v1/knowledge/documents/:documentId/file` | `modules/knowledge/routes.ts` |
-| GET | `/api/v1/knowledge/documents/:documentId/ocr` | `modules/knowledge/routes.ts` |
-| PATCH | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
-| DELETE | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
 | GET | `/api/v1/agents` | `modules/agent/routes.ts` |
 | POST | `/api/v1/agents` | `modules/agent/routes.ts` |
 | GET | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
@@ -58,6 +46,9 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 |---|---|---|---|
 | GET | `/webapi/health` | công khai | `api/webapi/index.ts` |
 | POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE) |
+| POST | `/webapi/knowledge/documents/upload` | session cookie | `api/webapi/knowledge/index.ts` (multipart) |
+| GET | `/webapi/knowledge/documents/:documentId/file` | session cookie | `api/webapi/knowledge/index.ts` |
+| GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |
 | POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 
@@ -83,6 +74,15 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | `chat.updateConversation` | mutation | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
 | `chat.deleteConversation` | mutation | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
 | `chat.history` | query | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `knowledge.folderCreate` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.folderContents` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.folderRename` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.folderDelete` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.documentList` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.documentGet` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.documentUpdate` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.documentDelete` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `knowledge.search` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 
