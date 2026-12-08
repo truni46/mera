@@ -2,16 +2,12 @@ import { useState, useEffect } from 'react';
 import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import conversationService from '../services/conversationService';
-import apiService from '../services/apiService';
+import { useSettings } from '@/modules/user';
 import Sidebar from '../components/Sidebar';
 import logger from '../utils/logger';
+import { DEFAULT_SETTINGS } from '@mera/types';
+import type { AppSettings } from '@mera/types';
 import type { ConversationSummary } from '../types';
-
-export interface AppSettings {
-  show_timestamps: boolean;
-  theme: string;
-  welcome_message: string;
-}
 
 export interface ChatLayoutContext {
   activeConversationId: string | null;
@@ -23,6 +19,8 @@ export interface ChatLayoutContext {
 
 export default function ChatLayout() {
   const { user, isAuthenticated, isLoading } = useAuth();
+  const { data: settingsData } = useSettings(isAuthenticated);
+  const settings: AppSettings = settingsData ?? DEFAULT_SETTINGS;
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -34,11 +32,6 @@ export default function ChatLayout() {
 
   // Lifted State
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
-  const [settings, setSettings] = useState<AppSettings>({
-    show_timestamps: true,
-    theme: 'light-green',
-    welcome_message: '',
-  });
 
   // Delete Confirmation State
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
@@ -49,7 +42,6 @@ export default function ChatLayout() {
   useEffect(() => {
     if (isAuthenticated) {
       loadConversations();
-      loadSettings();
     }
   }, [isAuthenticated]);
 
@@ -59,15 +51,6 @@ export default function ChatLayout() {
       setConversations(convs);
     } catch (error) {
       logger.error('Error loading conversations:', error);
-    }
-  };
-
-  const loadSettings = async () => {
-    try {
-      const settingsData = await apiService.get<AppSettings>('/settings');
-      setSettings(settingsData);
-    } catch (error) {
-      logger.error('Error loading settings:', error);
     }
   };
 
@@ -117,15 +100,6 @@ export default function ChatLayout() {
 
   // Legacy method replacement needed for prop compatibility if not updating all
   const handleDeleteConversation = handleDeleteRequest;
-
-  const handleSaveSettings = async (newSettings: AppSettings) => {
-    try {
-      await apiService.put('/settings', newSettings);
-      setSettings(newSettings);
-    } catch (error) {
-      logger.error('Error saving settings:', error);
-    }
-  };
 
   if (isLoading) {
     return (

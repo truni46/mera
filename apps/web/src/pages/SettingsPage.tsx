@@ -1,13 +1,13 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useCurrentUser } from '@/modules/user';
-import apiService from '../services/apiService';
+import { useCurrentUser, useSettings, useUpdateSettings } from '@/modules/user';
 import memoryService from '../services/memoryService';
 import SimpleMDE from 'react-simplemde-editor';
 import 'easymde/dist/easymde.min.css';
 import ConnectionStatus from '../components/ConnectionStatus';
 import logger from '../utils/logger';
-import type { AppSettings } from '../layouts/ChatLayout';
+import { DEFAULT_SETTINGS } from '@mera/types';
+import type { AppSettings } from '@mera/types';
 import type { Memory } from '../types';
 
 const TABS = [
@@ -36,16 +36,14 @@ const TABS = [
 
 export default function SettingsPage() {
   const { user } = useAuth();
-  // Profile now reads through tRPC (`user.me`); the session user is the fallback
-  // while the query is in flight.
+  // Profile and settings read through tRPC; the session user is the fallback
+  // while the queries are in flight.
   const { data: profile } = useCurrentUser();
+  const { data: settingsData } = useSettings();
+  const updateSettings = useUpdateSettings();
   const account = profile ?? user;
   const [activeTab, setActiveTab] = useState('general');
-  const [settings, setSettings] = useState<AppSettings>({
-    show_timestamps: true,
-    theme: 'light-green',
-    welcome_message: '',
-  });
+  const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
 
   // Memory state
@@ -57,8 +55,8 @@ export default function SettingsPage() {
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
 
   useEffect(() => {
-    loadSettings();
-  }, []);
+    if (settingsData) setSettings(settingsData);
+  }, [settingsData]);
 
   useEffect(() => {
     if (activeTab === 'memory') {
@@ -66,15 +64,6 @@ export default function SettingsPage() {
       loadMemorySettings();
     }
   }, [activeTab]);
-
-  const loadSettings = async () => {
-    try {
-      const data = await apiService.get<AppSettings>('/settings');
-      setSettings(data);
-    } catch (err) {
-      logger.error('Failed to load settings:', err);
-    }
-  };
 
   const loadMemories = async () => {
     setMemoriesLoading(true);
@@ -146,14 +135,14 @@ export default function SettingsPage() {
     }
   };
 
-  const handleSave = async () => {
-    try {
-      await apiService.put('/settings', settings);
-      setSaved(true);
-      setTimeout(() => setSaved(false), 2000);
-    } catch (err) {
-      logger.error('Failed to save settings:', err);
-    }
+  const handleSave = () => {
+    updateSettings.mutate(settings, {
+      onSuccess: () => {
+        setSaved(true);
+        setTimeout(() => setSaved(false), 2000);
+      },
+      onError: (err) => logger.error('Failed to save settings:', err),
+    });
   };
 
   return (
