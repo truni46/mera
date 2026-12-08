@@ -1,6 +1,6 @@
 import type { QuotaStatus } from '../types';
 
-const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
+const API_BASE_URL: string = import.meta.env.VITE_WEBAPI_URL || '/webapi';
 
 interface Source {
   filename: string;
@@ -43,7 +43,7 @@ class StreamingService {
         payload.documentIds = documentIds;
       }
 
-      const response = await fetch(`${API_BASE_URL}/messages/chat/completions`, {
+      const response = await fetch(`${API_BASE_URL}/chat/completions`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

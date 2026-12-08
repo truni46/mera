@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Navigate, Outlet, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import conversationService from '../services/conversationService';
+import { useConversations, useDeleteConversation } from '@/modules/chat';
 import { useSettings } from '@/modules/user';
 import Sidebar from '../components/Sidebar';
 import logger from '../utils/logger';
@@ -21,6 +21,8 @@ export default function ChatLayout() {
   const { user, isAuthenticated, isLoading } = useAuth();
   const { data: settingsData } = useSettings(isAuthenticated);
   const settings: AppSettings = settingsData ?? DEFAULT_SETTINGS;
+  const { data: conversations = [], refetch } = useConversations(isAuthenticated);
+  const deleteConversation = useDeleteConversation();
   const navigate = useNavigate();
   const location = useLocation();
 
@@ -30,29 +32,14 @@ export default function ChatLayout() {
 
   const setActiveConversationId = (id: string | null) => navigate(id ? `/c/${id}` : '/');
 
-  // Lifted State
-  const [conversations, setConversations] = useState<ConversationSummary[]>([]);
+  const loadConversations = async () => {
+    await refetch();
+  };
 
   // Delete Confirmation State
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [itemToDelete, setItemToDelete] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null); // For animation
-
-  // Load initial data
-  useEffect(() => {
-    if (isAuthenticated) {
-      loadConversations();
-    }
-  }, [isAuthenticated]);
-
-  const loadConversations = async () => {
-    try {
-      const convs = await conversationService.getAllConversations();
-      setConversations(convs);
-    } catch (error) {
-      logger.error('Error loading conversations:', error);
-    }
-  };
 
   const handleNewChat = () => {
     navigate('/');
@@ -67,17 +54,15 @@ export default function ChatLayout() {
     setShowDeleteConfirm(true);
   };
 
-  const confirmDelete = async () => {
+  const confirmDelete = () => {
     if (!itemToDelete) return;
 
     const id = itemToDelete;
     setShowDeleteConfirm(false);
     setDeletingId(id); // Start animation
 
-    // Wait for animation
-    setTimeout(async () => {
-      // Optimistic update: Remove immediately from UI
-      setConversations((prev) => prev.filter((c) => c.id !== id));
+    // Wait for animation, then delete; the list refetches on success.
+    setTimeout(() => {
       setDeletingId(null);
       setItemToDelete(null);
 
@@ -87,14 +72,15 @@ export default function ChatLayout() {
         navigate(remaining.length > 0 ? `/c/${remaining[0].id}` : '/');
       }
 
-      // Perform actual API deletion
-      try {
-        await conversationService.deleteConversation(id);
-      } catch (error) {
-        logger.error('Error deleting chat:', error);
-        // On error, reload to restore correct state
-        loadConversations();
-      }
+      deleteConversation.mutate(
+        { conversationId: id },
+        {
+          onError: (error) => {
+            logger.error('Error deleting chat:', error);
+            loadConversations();
+          },
+        },
+      );
     }, 300); // 300ms match transition duration
   };
 

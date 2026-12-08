@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import conversationService from '../services/conversationService';
+import { useQueryClient } from '@tanstack/react-query';
+import { useTRPC } from '@/lib/trpc';
+import { useCreateConversation } from '@/modules/chat';
 import streamingService from '../services/streamingService';
 import agentStreamService from '../services/agentStreamService';
 import { documentService } from '@/modules/knowledge';
@@ -44,6 +46,10 @@ export default function useChatMessaging({
   setActiveConversationId,
   loadConversations,
 }: UseChatMessagingParams) {
+  const trpc = useTRPC();
+  const queryClient = useQueryClient();
+  const createConversation = useCreateConversation();
+
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
@@ -117,7 +123,9 @@ export default function useChatMessaging({
   const loadMessages = async (conversationId: string) => {
     setMessagesLoading(true);
     try {
-      const msgs = await conversationService.getChatHistory(conversationId);
+      const msgs = await queryClient.fetchQuery(
+        trpc.chat.history.queryOptions({ conversationId }),
+      );
       setMessages(msgs);
     } catch (error) {
       logger.error('Error loading messages:', error);
@@ -255,7 +263,7 @@ export default function useChatMessaging({
     if (!currentId) {
       try {
         const title = 'New Conversation';
-        const newConv = await conversationService.createConversation(title);
+        const newConv = await createConversation.mutateAsync({ title });
         currentId = newConv.id;
         justCreatedConversationId.current = currentId;
         draftDocsRef.current[currentId] = [...selectedDocs];
