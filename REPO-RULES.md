@@ -1,120 +1,107 @@
-# Repo Rules (learned from LibreChat, scope: fullstack)
+# Repo Rules (học từ Lobehub, scope: fullstack)
 
-> Source: https://github.com/LibreChat-AI/LibreChat @ `bb99552` (2026-12-03).
-> Pack: `.codebase-replication/knowledge/librechat-bb99552.json`.
-> Sampled: `packages/api/src`, `packages/data-schemas/src/models`, `packages/data-provider/src`, `client/src/data-provider`, `api/server`.
-> Source stack: TypeScript/Express/React/MongoDB. Target: TypeScript/Node 24/React 18/Vite/PostgreSQL.
-> Adapted for a module-based backend — see `docs/conventions.md` for the project-specific layout.
+> Nguồn: [lobehub/lobehub](https://github.com/lobehub/lobehub) @ branch `canary` (khảo sát 2026-12-08).
+> Bằng chứng là đường dẫn thật trong repo nguồn + tài liệu `docs/development/*` của họ.
+> Đích: Vite/React 18 + Hono + PostgreSQL/Drizzle (xem `docs/architecture.md`).
+> Rule này thay thế bộ dựa LibreChat trước đó.
+>
+> Lưu ý: chưa chạy mine số liệu (số file, tỉ lệ `any`…) như bộ cũ; các con số dưới đây là
+> quota khi tôi đã kiểm chứng trực tiếp. Phần metrics chi tiết để lại cho một lượt mine sau.
 
-## P0 Must-follow (tooling-enforced / project-wide)
+## P0 — Bắt buộc
 
-- **[R1] [P1] Never `any`; type every parameter and return value.**
-  Context: all TS in `src/`, `backend/`, `shared/`. NOT at an untyped third-party boundary — write a typed adapter.
-  Evidence: 30 `any` usages in 2,818 TS files (~1%), 4,552 `import type` lines. `packages/api/src/conversations/load.ts:6-10`.
-  Apply as:
-  ```ts
-  // before
-  function load(id: any) { return db.query(id); }
-  // after
-  function load(id: string): Promise<Conversation | null> { return db.query(id); }
-  ```
+- **[R1] [P0] Không `any`; type tường minh; tái dùng type chung thay vì định nghĩa lại.**
+  - Áp dụng: mọi TS trong `apps/`, `packages/`.
+  - Bằng chứng: `tsconfig.json` `strict: true`; `docs/development/basic/feature-development.mdx` bước 2 (định nghĩa data model ở `packages/types`).
+  - Cách làm:
+    ```ts
+    // trước
+    function load(id: any) { return db.query(id); }
+    // sau
+    function load(id: string): Promise<Conversation | null> { return db.query(id); }
+    ```
 
-- **[R2] [P0] Tests live beside the code as `*.spec.ts`.**
-  Context: every new module. NOT for end-to-end flows (those go to `e2e/`).
-  Evidence: 1,067 spec files; e.g. `packages/api/src/conversations/save.spec.ts`.
-  Apply as: `backend/src/modules/conversations/service.spec.ts` next to `service.ts`.
+- **[R2] [P0] Test đặt trong `__tests__/` cạnh code, file `*.test.ts`.**
+  - Không áp dụng: luồng e2e (để ở `e2e/`).
+  - Bằng chứng: `apps/server/src/routers/lambda/__tests__/`, `packages/trpc/src/lambda/middleware/__tests__/`, `packages/trpc/src/middleware/databaseError.test.ts`.
+  - Khác bộ cũ: `.spec.ts` rời → `__tests__/*.test.ts`.
 
-- **[R8] [P1] Layer backend modules: routes → controller → service → model.**
-  Context: every `backend/src/modules/<name>/`. NOT for a route that only forwards a call — it may call the service directly.
-  Evidence: `api/server/routes/auth.js:1-30` imports controllers only; `UserController.js` delegates to services.
-  Apply as:
-  ```ts
-  // routes.ts
-  router.post('/', requireJwtAuth, controller.create);
-  // controller.ts — request/response only
-  // service.ts — business logic, no req/res
-  ```
+- **[R3] [P0] `initTRPC` chỉ gọi một lần; dùng superjson transformer và context chuẩn.**
+  - Bằng chứng: `packages/trpc/src/lambda/init.ts` (`initTRPC.context<LambdaContext>().create({ transformer: superjson })`), `packages/trpc/src/lambda/context.ts`.
+  - Áp dụng: `@mera/trpc`; router capability chỉ `import { router, protectedProcedure } from '@mera/trpc'`.
 
-- **[R5] [P1] One model file per entity, singular camelCase, in `models/`; the repository takes its dependencies as arguments.**
-  Context: database layer. NOT for ad-hoc reporting queries — keep them in the module repository with explicit return types.
-  Evidence: 69 model files (`agent.ts`, `accessRole.ts`); `packages/data-schemas/src/models/agent.ts:1-9`.
-  Apply as:
-  ```ts
-  // backend/src/modules/conversations/model.ts
-  export const conversations = pgTable('conversations', { ... });
-  export type Conversation = typeof conversations.$inferSelect;
-  ```
+- **[R4] [P0] Public REST có envelope + error code ổn định + version trong path.**
+  - Bằng chứng: `docs/development/api/conventions.mdx` (envelope `{ success, data, … }`, error `{ code, message, details, requestId }`), `docs/development/api/versioning.mdx` (`/api/v1`, code lỗi chỉ thêm không đổi tên).
 
-- **[R6] [P1] One shared contract layer for endpoints, types, zod schemas and the data service.**
-  Context: anything crossing the client/server boundary. NOT for server-internal types.
-  Evidence: `packages/data-provider/src/{api-endpoints.ts,data-service.ts,keys.ts,types/}`, 138 zod imports.
-  Apply as: `shared/endpoints.ts` + `shared/types/*` imported by both `src/` and `backend/`.
+## P1 — Nên theo
 
-## P1/P2 Should-follow
+- **[R5] [P1] Phân tầng backend: router → service → module → repository → model.**
+  - Router chỉ validate + uỷ quyền + gọi service; service không đụng `req/res`.
+  - Bằng chứng: `docs/development/basic/feature-development.mdx` (bảng 7 tầng), `apps/server/src/routers/`, `apps/server/src/services/`, `apps/server/src/modules/`.
 
-- **[R3] [P2] Single-word file names; the directory supplies context.**
-  Context: new backend/frontend modules. NOT for React components (PascalCase) or two-word domain nouns (`accessRole.ts`).
-  Evidence: 1,105/1,277 api TS files are single-word (86.5%); `conversations/{load,save,rename,archive}.ts`.
-  Apply as: `auth/service.ts` instead of `authService.ts`.
+- **[R6] [P1] Một nguồn contract/type chung (`@mera/types`), zod cho biên giới.**
+  - Domain model độc lập, không dùng `$infer` của Drizzle làm type công khai.
+  - Bằng chứng: `tsconfig.json` alias `@/types/*` → `packages/types/src/*`; `feature-development.mdx` bước 2.
 
-- **[R4] [P2] Feature directory + one small module per operation; split a service when it takes on a second responsibility.**
-  Context: `backend/src/modules/*`. NOT where a module genuinely has one operation.
-  Evidence: `packages/api/src/conversations/` holds 17 operation files, each with a spec.
-  Apply as: `conversations/save.ts`, `conversations/rename.ts` instead of one 800-line service.
+- **[R7] [P1] Data layer tách: model (CRUD một bảng) và repository (query phức tạp) khác nhau.**
+  - Bằng chứng: `packages/database/src/models/`, `packages/database/src/repositories/`.
+  - Mera: theo đúng Lobehub — model/repository tập trung ở `packages/db`; capability chỉ là quy ước tên thư mục.
 
-- **[R2b] [P2] Standalone `import type`; 3-section import order (packages shortest→longest, types longest→shortest, local longest→shortest).**
-  Context: all TS/TSX. NOT inline `type` modifiers inside value imports.
-  Evidence: `conversations/load.ts:1-8`, `data-provider/src/api-endpoints.ts:1-6`, 4,552 `import type` lines.
-  Apply as:
-  ```ts
-  import { Foo } from './baz';
-  import type { Bar } from './baz';
-  ```
+- **[R8] [P1] Mọi `catch` log kèm ngữ cảnh và ánh xạ sang lỗi có type.**
+  - Bằng chứng: middleware `packages/trpc/src/middleware/{databaseError,upstreamError,userAuth}.ts`.
+  - Cách làm: `@mera/trpc` middleware + `AppError` ở `@mera/config`.
 
-- **[R7] [P2] Frontend data hooks per feature: `data-provider/<Feature>/queries.ts`, re-exported by `index.ts`; React Query for API calls.**
-  Context: HTTP data fetching. NOT for SSE/WebSocket streaming — keep transport in `services/`, expose a hook.
-  Evidence: 21 `queries.ts` files under `client/src/data-provider/`.
-  Apply as: `src/data-provider/Conversations/queries.ts` exports `useConversations()`.
+- **[R15] [P1] Auth là hạ tầng xuyên tầng, không gom thành capability.**
+  - Một provider (**Better Auth**); context phân giải session/API key → `ctx.user`; middleware `userAuth` chỉ kiểm `ctx.userId` rồi `throw TRPCError({code:'UNAUTHORIZED'})`.
+  - `user` là domain riêng (`services/user/` + `routers/user/`), tách khỏi auth.
+  - Bằng chứng: `src/auth.ts` + `src/libs/better-auth/define-config.ts` (`drizzleAdapter` + plugin), `src/app/(backend)/api/auth/[...all]/`, `packages/trpc/src/middleware/userAuth.ts`, `apps/server/src/routers/lambda/auth.ts`.
 
-- **[R9] [P1] Catch, log with context, map to a status; never silently swallow. JWT auth is stateless middleware.**
-  Context: every handler and background job. NOT when a global error middleware logs at the boundary — log once.
-  Evidence: 2,209 `logger.error|warn` calls in `packages/api/src`; `requireJwtAuth` in `api/server/routes/auth.js`.
-  Apply as:
-  ```ts
-  catch (e) {
-    logger.error(`saveConversation failed: ${id}`, e);
-    throw new AppError(500, 'save failed');
-  }
-  ```
+- **[R17] [P1] Middleware tách khỏi handler.**
+  - HTTP middleware: `apps/server/src/api/middleware/` (Hono) — requestId/cors/error/rate-limit/session.
+  - tRPC middleware: `@mera/trpc`; REST middleware: `@mera/openapi/src/middleware/`.
+  - Handler (route/procedure/controller) không nhồi logic middleware.
+  - Bằng chứng: `packages/trpc/src/middleware/*`, `packages/trpc/src/lambda/middleware/*`, `packages/openapi/src/middleware/`, `apps/server/src/router-hono/middlewares/`.
 
-- **[R12] [P2] User-facing text goes through one localization hook.**
-  Context: client components. NOT developer-only strings.
-  Evidence: 706 `useLocalize()` usages.
-  Status for this repo: **deferred** until the UI migration adds i18n; new components must not hardcode copy in shared primitives.
+## P2 — Tùy
 
-- **[R11] [P3] Self-documenting code; JSDoc only for non-obvious logic/public APIs; no narration comments.**
-  Context: all code. NOT for a real invariant or an external quirk that needs explanation.
+- **[R9] [P2] Monorepo pnpm namespace `@mera/*`; path alias trỏ vào `packages/*`.**
+  - Bằng chứng: `pnpm-workspace.yaml`, `tsconfig.json` `paths` (`@/database/*`, `@/types/*`, `@/libs/trpc/*`, `@/server/*`).
 
-## File management + dependency rules
+- **[R10] [P2] Feature dir + file nhỏ một trách nhiệm; tách khi gánh trách nhiệm thứ hai.**
+  - Bằng chứng: `apps/server/src/services/<domain>/`, `apps/server/src/routers/lambda/` nhiều file nhỏ kèm test.
+  - Không áp dụng: module chỉ có một operation — đừng tạo file rỗng.
 
-- Modules: `backend/src/modules/<name>/{routes,controller,service,model,types}.ts`; split services by operation when they grow (R4).
-- Allowed: `routes → controller → service → model`; `service → shared/`; `controller → shared/`.
-- Allowed: `src/ → shared/`, `src/ → services/` (transport only).
-- Forbidden: `service → routes/controller`; `model → service`; `src/ → backend/`; core modules → Python integration code.
-- Allowed integration edge: `backend/src/integrations/ai/*` (HTTP client) ← called by `service.ts` only.
-- One contract source: `shared/` owns wire types; never redefine a DTO inside a module.
+- **[R11] [P2] File tên ngắn nhất có thể (lý tưởng một từ); thư mục mang ngữ cảnh; `import type` là câu lệnh riêng.**
+  - Tránh hậu tố thừa (`Service`/`Repository`/`Handler`) trong tên file. Giữ từ thực hành LibreChat; khớp Lobehub.
+  - Bằng chứng: `packages/trpc/src/lambda/{init,context}.ts`; alias `@/database/*`; `feature-development.mdx` service/`src/services/agent.ts`.
 
-## Tooling
+- **[R12] [P2] Client logic ở module (`src/modules/<cap>/api/`) gọi tRPC client; state qua store (zustand slice).**
+  - Bằng chứng: `src/services/*.ts` (`AgentService.updateAgentConfig` gọi `lambdaClient.agent.updateAgentConfig.mutate`), `src/store/`.
+  - Mera: dùng React Query với tRPC client (Lobehub dùng SWR — deviation ghi ở `docs/conventions.md`).
 
-- Formatter: Prettier, `printWidth 100`, 2 spaces, single quotes, trailing commas, `endOfLine: auto`.
-- Types: `strict: true`; no `any` (R1). TypeScript 7 `tsc --noEmit` is the gate.
-- Lint: deferred — `@typescript-eslint` currently peers `typescript <6.1` and the repo is on 7.0.2. Revisit before the TS backend lands, or use oxlint meanwhile.
-- Tests: Vitest + Supertest for API modules, Playwright for e2e (LibreChat uses Jest; documented deviation).
-- Builds: `npm run build` at root; typecheck `npm run typecheck`.
+- **[R13] [P3] Code tự diễn đạt; JSDoc chỉ cho logic không hiển nhiên/public API; không comment thuật lại.**
+  - Bằng chứng: `packages/trpc/src/lambda/init.ts` (JSDoc public), `conversations/save.ts` JSDoc trên contract export.
+
+- **[R14] [P2] Text hiển thị đi qua một hook i18n (react-i18next).**
+  - Trạng thái Mera: **hoãn** — chưa có i18n; dành biên giới hook, không hardcode trong primitive dùng chung.
+
+- **[R16] [P2] Router đặt theo transport; frontend đặt theo module.**
+  - Backend: `apps/server/src/api/{trpc,webapi,rest}` — nhìn tên biết ngay tRPC / webapi / public REST.
+  - Frontend: `apps/web/src/modules/<cap>` (user|chat|knowledge|agent), tên khớp capability backend; không dùng `features/`.
+  - Là deviation có chủ đích so với `routers/` + `router-hono/` + `src/features/` của Lobehub (ghi ở `docs/architecture.md` §14).
 
 ## Do NOT copy
 
-- Mongoose schemas, plugins, tenant isolation — MongoDB-specific; target stays PostgreSQL.
-- The legacy `/api` JS wrapper pattern — target has no JS backend to preserve.
-- `packages/*` monorepo split — target keeps a module-based backend by decision.
-- Client i18n JSON pipeline — adopt the hook boundary first, keys later.
+- Next.js App Router / RSC / `src/app/(backend)` — Mera không dùng Next.
+- Chia package theo từng feature (hàng trăm package) — Mera gom theo capability.
+- MongoDB-specific / tenant isolation — Mera dùng PostgreSQL.
+
+## Kiến trúc tham chiếu (học, không copy mã)
+
+Lobehub là nguồn **tham chiếu kiến trúc**, không phải nguồn package. Mera học cách họ tổ chức (layout, tầng, tRPC context, adapter LLM, agent runtime) rồi **tự viết**; không vendor/copy mã. Lý do: `LICENSE` là *LobeHub Community License* (Apache 2.0 + điều kiện) — phát triển/phân phối derivative work từ mã của họ cần giấy phép thương mại. Danh sách pattern nên học ở `docs/architecture.md` §16.
+
+## Việc mine còn lại (khi làm sâu)
+
+- Đo metrics như bộ cũ (số file, tỉ lệ `any`, số test) để có bằng chứng định lượng.
+- Đọc `docs/development/basic/contributing-guidelines.mdx`, `oxlint.config.mts`, `prettier.config.mjs`, `stylelint.config.mjs` để chốt rule lint/format/import-order.
+- Đọc `packages/openapi/src/*` để chốt chi tiết triển khai public REST.
