@@ -1,4 +1,16 @@
 import { buildKnowledgeContext } from '@mera/context';
+import {
+  createAgent as insertAgent,
+  deleteAgentById,
+  findAgentById,
+  listAgentsByAuthor,
+  updateAgentById,
+  type CreateAgentInput,
+  type Database,
+  type UpdateAgentInput,
+} from '@mera/db';
+import type { Agent } from '@mera/types';
+import { ApiError } from '../../common/errors';
 import { createChatModel } from '../../integrations/ai/model';
 import {
   runAgent,
@@ -7,35 +19,46 @@ import {
   type AgentMessage,
   type AgentRuntimeConfig,
   type KnowledgeSource,
-} from './runtime';
-import { ApiError } from '../../common/errors';
-import { db } from '../../db/client';
-import { retrieveKnowledge } from '../../services/knowledge/retrieval';
-import * as repository from './repository';
-import type { AgentRecord, CreateAgentInput, UpdateAgentInput } from './types';
+} from '../../modules/agent-runtime';
+import { retrieveKnowledge } from '../knowledge/retrieval';
 
-export async function listAgents(authorId: string): Promise<AgentRecord[]> {
-  return repository.listByAuthor(authorId);
+export type { CreateAgentInput, UpdateAgentInput };
+
+export async function listAgents(db: Database, authorId: string): Promise<Agent[]> {
+  return listAgentsByAuthor(db, authorId);
 }
 
-export async function getAgent(agentId: string, authorId: string): Promise<AgentRecord | null> {
-  return repository.findById(agentId, authorId);
+export async function getAgent(
+  db: Database,
+  agentId: string,
+  authorId: string,
+): Promise<Agent | null> {
+  return findAgentById(db, agentId, authorId);
 }
 
-export async function createAgent(authorId: string, input: CreateAgentInput): Promise<AgentRecord> {
-  return repository.create(authorId, input);
+export async function createAgent(
+  db: Database,
+  authorId: string,
+  input: CreateAgentInput,
+): Promise<Agent> {
+  return insertAgent(db, authorId, input);
 }
 
 export async function updateAgent(
+  db: Database,
   agentId: string,
   authorId: string,
   input: UpdateAgentInput,
-): Promise<AgentRecord | null> {
-  return repository.update(agentId, authorId, input);
+): Promise<Agent | null> {
+  return updateAgentById(db, agentId, authorId, input);
 }
 
-export async function deleteAgent(agentId: string, authorId: string): Promise<boolean> {
-  return repository.remove(agentId, authorId);
+export async function deleteAgent(
+  db: Database,
+  agentId: string,
+  authorId: string,
+): Promise<boolean> {
+  return deleteAgentById(db, agentId, authorId);
 }
 
 export interface TurnRequest {
@@ -45,11 +68,11 @@ export interface TurnRequest {
   documentIds?: string[];
 }
 
-function modelFor(agent: AgentRecord) {
+function modelFor(agent: Agent) {
   return createChatModel(agent.provider, agent.model, agent.modelParameters ?? {});
 }
 
-function runtimeConfig(agent: AgentRecord, knowledgeContext?: string): AgentRuntimeConfig {
+function runtimeConfig(agent: Agent, knowledgeContext?: string): AgentRuntimeConfig {
   return {
     instructions: agent.instructions,
     tools: agent.tools ?? [],
@@ -60,6 +83,7 @@ function runtimeConfig(agent: AgentRecord, knowledgeContext?: string): AgentRunt
 
 /** Retrieves the attached documents' chunks and renders them for the system prompt. */
 async function knowledgeFor(
+  db: Database,
   userId: string,
   request: TurnRequest,
 ): Promise<{ context?: string; sources: KnowledgeSource[] }> {
@@ -82,8 +106,8 @@ async function knowledgeFor(
   };
 }
 
-async function requireAgent(agentId: string, authorId: string): Promise<AgentRecord> {
-  const agent = await getAgent(agentId, authorId);
+async function requireAgent(db: Database, agentId: string, authorId: string): Promise<Agent> {
+  const agent = await getAgent(db, agentId, authorId);
   if (agent === null) {
     throw new ApiError(404, 'Agent not found');
   }
@@ -91,12 +115,13 @@ async function requireAgent(agentId: string, authorId: string): Promise<AgentRec
 }
 
 export async function runTurn(
+  db: Database,
   agentId: string,
   authorId: string,
   request: TurnRequest,
 ): Promise<{ content: string; steps: number; sources: KnowledgeSource[] }> {
-  const agent = await requireAgent(agentId, authorId);
-  const { context, sources } = await knowledgeFor(authorId, request);
+  const agent = await requireAgent(db, agentId, authorId);
+  const { context, sources } = await knowledgeFor(db, authorId, request);
   const result = await runAgent(modelFor(agent), runtimeConfig(agent, context), {
     input: request.input,
     history: request.history ?? [],
@@ -105,12 +130,13 @@ export async function runTurn(
 }
 
 export async function* streamTurn(
+  db: Database,
   agentId: string,
   authorId: string,
   request: TurnRequest,
 ): AsyncGenerator<AgentEvent> {
-  const agent = await requireAgent(agentId, authorId);
-  const { context, sources } = await knowledgeFor(authorId, request);
+  const agent = await requireAgent(db, agentId, authorId);
+  const { context, sources } = await knowledgeFor(db, authorId, request);
 
   for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context), {
     input: request.input,

@@ -4,7 +4,6 @@ import type { Express, Request, Response } from 'express';
 import { API_PREFIX } from '@mera/types';
 import { env } from '@mera/config';
 import { errorHandler, notFoundHandler } from './common/errors';
-import { agentRoutes } from './modules/agent/routes';
 import { checkDatabase } from './modules/system/service';
 
 export interface AppOptions {
@@ -40,8 +39,6 @@ export function buildApp(options: AppOptions = {}): Express {
       db: dbUp ? 'connected' : 'disconnected',
     });
   });
-
-  app.use(`${API_PREFIX}/agents`, agentRoutes);
 
   app.use(notFoundHandler);
   app.use(errorHandler);

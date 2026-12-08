@@ -1,0 +1,164 @@
+import { and, desc, eq } from 'drizzle-orm';
+import type { Agent } from '@mera/types';
+import type { Database } from '../client';
+import { agents } from '../schemas';
+
+export type AgentRow = typeof agents.$inferSelect;
+
+export interface CreateAgentInput {
+  name: string;
+  description?: string;
+  instructions?: string;
+  provider: string;
+  model: string;
+  modelParameters?: Record<string, unknown>;
+  tools?: string[];
+  accessLevel?: number;
+  recursionLimit?: number;
+}
+
+export type UpdateAgentInput = Partial<CreateAgentInput>;
+
+function iso(value: Date | null): string | null {
+  return value === null ? null : value.toISOString();
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
+}
+
+/**
+ * The agent domain maps onto the canonical `agents` table (schemas/agent.ts):
+ * `systemRole` holds the instructions, `params` the model parameters, `plugins`
+ * the tool ids, and `metadata` the access level and recursion limit. `userId` is
+ * the author.
+ */
+function toWire(row: AgentRow): Agent {
+  const metadata = (row.metadata as Record<string, unknown> | null) ?? {};
+  return {
+    id: row.id,
+    name: row.name ?? row.title ?? '',
+    description: row.description,
+    instructions: row.systemRole,
+    provider: row.provider ?? '',
+    model: row.model ?? '',
+    modelParameters: (row.params as Record<string, unknown> | null) ?? null,
+    tools: Array.isArray(row.plugins) ? (row.plugins as string[]) : null,
+    accessLevel: asNumber(metadata.accessLevel),
+    recursionLimit: asNumber(metadata.recursionLimit),
+    authorId: row.userId,
+    createdAt: iso(row.createdAt),
+    updatedAt: iso(row.updatedAt),
+  };
+}
+
+function toColumns(input: CreateAgentInput) {
+  return {
+    name: input.name,
+    title: input.name,
+    description: input.description ?? null,
+    provider: input.provider,
+    model: input.model,
+    systemRole: input.instructions ?? null,
+    params: input.modelParameters ?? {},
+    plugins: input.tools ?? [],
+    metadata: {
+      accessLevel: input.accessLevel ?? 0,
+      recursionLimit: input.recursionLimit ?? null,
+    },
+  };
+}
+
+export async function createAgent(
+  db: Database,
+  authorId: string,
+  input: CreateAgentInput,
+): Promise<Agent> {
+  const rows = await db
+    .insert(agents)
+    .values({ userId: authorId, ...toColumns(input) })
+    .returning();
+
+  const row = rows[0];
+  if (row === undefined) throw new Error('agent insert returned no row');
+  return toWire(row);
+}
+
+export async function listAgentsByAuthor(db: Database, authorId: string): Promise<Agent[]> {
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(eq(agents.userId, authorId))
+    .orderBy(desc(agents.updatedAt));
+  return rows.map(toWire);
+}
+
+export async function findAgentById(
+  db: Database,
+  id: string,
+  authorId: string,
+): Promise<Agent | null> {
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
+    .limit(1);
+  const row = rows[0];
+  return row === undefined ? null : toWire(row);
+}
+
+/** Writes only the fields the caller provided. */
+export async function updateAgentById(
+  db: Database,
+  id: string,
+  authorId: string,
+  input: UpdateAgentInput,
+): Promise<Agent | null> {
+  const patch: Partial<typeof agents.$inferInsert> = { updatedAt: new Date() };
+
+  if (input.name !== undefined) {
+    patch.name = input.name;
+    patch.title = input.name;
+  }
+  if (input.description !== undefined) patch.description = input.description;
+  if (input.provider !== undefined) patch.provider = input.provider;
+  if (input.model !== undefined) patch.model = input.model;
+  if (input.instructions !== undefined) patch.systemRole = input.instructions;
+  if (input.modelParameters !== undefined) patch.params = input.modelParameters;
+  if (input.tools !== undefined) patch.plugins = input.tools;
+
+  if (input.accessLevel !== undefined || input.recursionLimit !== undefined) {
+    const rows = await db
+      .select({ metadata: agents.metadata })
+      .from(agents)
+      .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
+      .limit(1);
+    const current = (rows[0]?.metadata as Record<string, unknown> | null) ?? {};
+    patch.metadata = {
+      ...current,
+      ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
+      ...(input.recursionLimit === undefined ? {} : { recursionLimit: input.recursionLimit }),
+    };
+  }
+
+  const rows = await db
+    .update(agents)
+    .set(patch)
+    .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
+    .returning();
+
+  const row = rows[0];
+  return row === undefined ? null : toWire(row);
+}
+
+export async function deleteAgentById(
+  db: Database,
+  id: string,
+  authorId: string,
+): Promise<boolean> {
+  const rows = await db
+    .delete(agents)
+    .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
+    .returning({ id: agents.id });
+  return rows.length > 0;
+}

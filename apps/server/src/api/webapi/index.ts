@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { agentWebapi } from './agent';
 import { asyncApi } from './async';
 import { chatWebapi } from './chat';
 import { knowledgeWebapi } from './knowledge';
@@ -11,6 +12,9 @@ webapi.get('/health', (c) => c.json({ status: 'ok', surface: 'webapi' }));
 
 // SSE chat turn (`api/webapi/chat/index.ts`).
 webapi.route('/chat', chatWebapi);
+
+// Agent run loop, JSON + SSE (`api/webapi/agent/index.ts`).
+webapi.route('/agents', agentWebapi);
 
 // Multipart upload + document download (`api/webapi/knowledge/index.ts`).
 webapi.route('/knowledge', knowledgeWebapi);

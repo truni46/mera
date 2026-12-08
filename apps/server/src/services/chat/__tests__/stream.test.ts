@@ -11,7 +11,7 @@ vi.mock('../../../integrations/ai/model', () => ({
   createChatModel: vi.fn(() => ({})),
 }));
 
-vi.mock('../../../modules/agent/runtime', () => ({
+vi.mock('../../../modules/agent-runtime', () => ({
   streamAgent: vi.fn(),
 }));
 
@@ -28,7 +28,7 @@ import {
   type Database,
   type MessageRow,
 } from '@mera/db';
-import * as runtime from '../../../modules/agent/runtime';
+import * as runtime from '../../../modules/agent-runtime';
 import * as retrieval from '../../knowledge/retrieval';
 import { streamChat, type ChatEvent } from '../stream';
 

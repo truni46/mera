@@ -9,7 +9,7 @@ import {
   type MessageRow,
 } from '@mera/db';
 import { createChatModel } from '../../integrations/ai/model';
-import { streamAgent, type AgentMessage } from '../../modules/agent/runtime';
+import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 
 /** Default title for a fresh conversation; replaced by the first message. */
