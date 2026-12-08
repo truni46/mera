@@ -1,13 +1,13 @@
 import { useState, useEffect, useCallback } from 'react';
 import { FiX, FiFileText, FiDownload, FiZoomIn, FiZoomOut } from 'react-icons/fi';
-import documentService from '../../services/documentService';
-import PDFViewer from '../viewer/PDFViewer';
-import WordViewer from '../viewer/WordViewer';
-import ExcelViewer from '../viewer/ExcelViewer';
-import TextViewer from '../viewer/TextViewer';
-import TSVViewer from '../viewer/TSVViewer';
-import MarkdownViewer from '../viewer/MarkdownViewer';
-import type { DocumentItem } from '../../types';
+import documentService from '../api/document';
+import PDFViewer from './viewer/PDFViewer';
+import WordViewer from './viewer/WordViewer';
+import ExcelViewer from './viewer/ExcelViewer';
+import TextViewer from './viewer/TextViewer';
+import TSVViewer from './viewer/TSVViewer';
+import MarkdownViewer from './viewer/MarkdownViewer';
+import type { DocumentItem } from '@mera/types';
 
 function parsePageLabel(str?: string | number | null): number {
   if (!str) return 1;

@@ -1,7 +1,7 @@
 import { FiFolder, FiEdit2, FiTrash2 } from 'react-icons/fi';
 import { TableRow, TableCell } from '@/components/ui/table';
 import KebabMenu from './KebabMenu';
-import type { Folder } from '../../types/folder';
+import type { Folder } from '@mera/types';
 
 function formatDate(dateStr?: string | null): string {
   if (!dateStr) return '—';

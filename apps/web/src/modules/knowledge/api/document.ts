@@ -1,5 +1,5 @@
-import apiService from './apiService';
-import type { DocumentItem } from '../types';
+import apiService from '@/services/apiService';
+import type { DocumentItem } from '@mera/types';
 
 type ProgressCallback = (percent: number) => void;
 type XhrCallback = (xhr: XMLHttpRequest) => void;

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { FiChevronDown, FiChevronUp, FiX, FiCheck } from 'react-icons/fi';
-import type { DocumentItem } from '../../types';
+import type { DocumentItem } from '@mera/types';
 
 type SelectedDoc = DocumentItem & { active?: boolean };
 

@@ -1,7 +1,6 @@
 import { useState, useCallback } from 'react';
-import DocumentUploadZone from '../components/document/DocumentUploadZone';
-import DocumentTable from '../components/document/DocumentTable';
-import Breadcrumb, { type BreadcrumbItem } from '../components/document/Breadcrumb';
+import { Breadcrumb, DocumentTable, DocumentUploadZone } from '@/modules/knowledge';
+import type { BreadcrumbItem } from '@/modules/knowledge';
 
 const ROOT_CRUMB: BreadcrumbItem = { id: null, name: 'Documents' };
 

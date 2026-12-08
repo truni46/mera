@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
-import documentService from '../../services/documentService';
+import documentService from '../api/document';
 import DocumentUploadZone from './DocumentUploadZone';
-import type { DocumentItem } from '../../types';
-import spinner from '../../assets/svg/spinner.svg';
+import type { DocumentItem } from '@mera/types';
+import spinner from '@/assets/svg/spinner.svg';
 
 function formatDate(dateStr?: string): string {
   if (!dateStr) return '';

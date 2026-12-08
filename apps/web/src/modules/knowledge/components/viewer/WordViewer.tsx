@@ -8,7 +8,7 @@ import {
   type KeyboardEvent,
 } from 'react';
 import { renderAsync } from 'docx-preview';
-import { useDelayedSpinner } from '../../hooks/useDelayedSpinner';
+import { useDelayedSpinner } from '@/hooks/useDelayedSpinner';
 
 interface WordViewerErrorBoundaryState {
   hasError: boolean;

@@ -1,5 +1,5 @@
-import apiService from './apiService';
-import type { Folder, FolderContents } from '../types/folder';
+import apiService from '@/services/apiService';
+import type { Folder, FolderContents } from '@mera/types';
 
 class FolderService {
   async createFolder(parentId: string | null, name: string): Promise<Folder> {

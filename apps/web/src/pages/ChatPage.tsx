@@ -3,11 +3,9 @@ import ChatMessage from '../components/chat/ChatMessage';
 import ChatInput from '../components/chat/ChatInput';
 import TypingIndicator from '../components/chat/TypingIndicator';
 import AgentTaskList from '../components/chat/AgentTaskList';
-import DocumentSideViewer from '../components/document/DocumentSideViewer';
-import DocumentListPanel from '../components/document/DocumentListPanel';
+import { DocumentListPanel, DocumentSideViewer, useViewer } from '@/modules/knowledge';
 import Topbar from '../components/Topbar';
 import useChatMessaging from '../hooks/useChatMessaging';
-import useViewer from '../hooks/useViewer';
 import type { ChatLayoutContext } from '../layouts/ChatLayout';
 
 export default function ChatPage() {

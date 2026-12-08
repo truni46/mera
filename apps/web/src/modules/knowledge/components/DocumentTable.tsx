@@ -23,12 +23,12 @@ import {
 } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
-import documentService from '../../services/documentService';
-import folderService from '../../services/folderService';
-import apiService from '../../services/apiService';
-import type { DocumentItem } from '../../types';
-import type { Folder } from '../../types/folder';
-import gradientSpinner from '../../assets/svg/gradientSpinner.svg';
+import documentService from '../api/document';
+import folderService from '../api/folder';
+import apiService from '@/services/apiService';
+import type { DocumentItem } from '@mera/types';
+import type { Folder } from '@mera/types';
+import gradientSpinner from '@/assets/svg/gradientSpinner.svg';
 
 const POLL_INTERVAL_MS = 3000;
 const PAGE_SIZE = 10;

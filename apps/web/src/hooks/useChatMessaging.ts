@@ -4,7 +4,7 @@ import apiService from '../services/apiService';
 import streamingService from '../services/streamingService';
 import agentStreamService from '../services/agentStreamService';
 import websocketService from '../services/websocketService';
-import documentService from '../services/documentService';
+import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
 import type { ChatMessage as ChatMessageType, DocumentItem, QuotaStatus } from '../types';
 import type { AgentRunEvent, AgentDoneEvent } from '../services/agentStreamService';

@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useId, type DragEvent } from 'react';
 import { FiUploadCloud, FiCheck, FiAlertCircle, FiPause, FiPlay, FiX } from 'react-icons/fi';
 import { CgSpinner } from 'react-icons/cg';
-import documentService from '../../services/documentService';
+import documentService from '../api/document';
 import { toast } from 'sonner';
 
 const ACCEPTED = '.pdf,.txt,.md,.docx,.doc,.xlsx,.xls';

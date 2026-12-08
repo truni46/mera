@@ -9,7 +9,7 @@ import {
 import { ArrowUp, FileText, Mic, Plus, Square, X } from 'lucide-react';
 import SlashCommandMenu from './SlashCommandMenu';
 import QuotaWidget from '../QuotaWidget';
-import DocumentPickerModal from '../document/DocumentPickerModal';
+import { DocumentPickerModal } from '@/modules/knowledge';
 import {
   Attachment,
   AttachmentAction,

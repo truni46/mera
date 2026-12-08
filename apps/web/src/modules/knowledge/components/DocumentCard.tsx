@@ -3,7 +3,7 @@ import DocumentStatusBadge from './DocumentStatusBadge';
 import { TableRow, TableCell } from '@/components/ui/table';
 import { Checkbox } from '@/components/ui/checkbox';
 import KebabMenu from './KebabMenu';
-import type { DocumentItem } from '../../types';
+import type { DocumentItem } from '@mera/types';
 
 interface DocumentCardProps {
   document: DocumentItem;

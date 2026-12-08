@@ -1,8 +1,8 @@
 import { useState, useEffect, useCallback } from 'react';
 import { FiX, FiCopy, FiCheck, FiZoomIn, FiZoomOut, FiAlignLeft } from 'react-icons/fi';
-import documentService from '../../services/documentService';
-import PDFViewer from '../viewer/PDFViewer';
-import type { DocumentItem } from '../../types';
+import documentService from '../api/document';
+import PDFViewer from './viewer/PDFViewer';
+import type { DocumentItem } from '@mera/types';
 
 interface ImageViewerProps {
   fileUrl: string | null;
