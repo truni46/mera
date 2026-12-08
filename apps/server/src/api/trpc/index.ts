@@ -1,7 +1,10 @@
+import { trpcServer } from '@hono/trpc-server';
 import { Hono } from 'hono';
+import { createContext } from './context';
+import { appRouter } from './router';
 
-// Mounts `@mera/trpc` in Phase 4; the placeholder keeps `/trpc` reserved so the
-// host dispatches it correctly before the real router exists.
+// Mounts the tRPC router over the fetch adapter. Capability routers live in
+// `./<cap>/` and merge into the root router (`./router.ts`).
 export const trpc = new Hono();
 
-trpc.all('/*', (c) => c.json({ detail: 'tRPC not mounted yet' }, 501));
+trpc.all('/*', trpcServer({ router: appRouter, createContext, endpoint: '/trpc' }));

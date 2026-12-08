@@ -23,6 +23,9 @@ importers:
       '@hono/node-server':
         specifier: ^1.13.7
         version: 1.19.19(hono@4.13.24)
+      '@hono/trpc-server':
+        specifier: ^0.4.2
+        version: 0.4.2(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(hono@4.13.24)
       '@langchain/core':
         specifier: ^1.5.1
         version: 1.5.2(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@7.30.5)(ws@8.21.3)(zod@4.6.7))(ws@8.21.3)
@@ -53,6 +56,9 @@ importers:
       '@mera/rag':
         specifier: workspace:^
         version: link:../../packages/rag
+      '@mera/trpc':
+        specifier: workspace:*
+        version: link:../../packages/trpc
       '@mera/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -132,12 +138,24 @@ importers:
 
   apps/web:
     dependencies:
+      '@mera/trpc':
+        specifier: workspace:*
+        version: link:../../packages/trpc
       '@mera/types':
         specifier: workspace:*
         version: link:../../packages/types
       '@tailwindcss/typography':
         specifier: ^0.5.19
         version: 0.5.20(tailwindcss@4.3.5)
+      '@tanstack/react-query':
+        specifier: ^5.108.7
+        version: 5.108.7(@types/react@18.3.32)(react@18.3.1)
+      '@trpc/client':
+        specifier: ^11.36.8
+        version: 11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2)
+      '@trpc/tanstack-react-query':
+        specifier: ^11.36.8
+        version: 11.36.8(@tanstack/react-query@5.108.7(@types/react@18.3.32)(react@18.3.1))(@trpc/client@11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(react@18.3.1)(typescript@7.0.2)
       better-auth:
         specifier: 1.7.30
         version: 1.7.30(drizzle-kit@0.31.11)(drizzle-orm@0.45.4(@types/pg@8.23.1)(kysely@0.29.9)(pg@8.23.1))(pg@8.23.1)(react-dom@18.3.1(react@18.3.1))(react@18.3.1)(vitest@5.1.2(@types/node@26.6.11)(vite@5.4.21(@types/node@26.6.11)(lightningcss@1.33.0)))
@@ -406,6 +424,22 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
 
   packages/trpc:
+    dependencies:
+      '@mera/db':
+        specifier: workspace:*
+        version: link:../db
+      '@mera/types':
+        specifier: workspace:*
+        version: link:../types
+      '@trpc/client':
+        specifier: ^11.36.8
+        version: 11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2)
+      '@trpc/server':
+        specifier: ^11.36.8
+        version: 11.36.8(@types/express@5.0.6)(typescript@7.0.2)
+      superjson:
+        specifier: ^2.2.6
+        version: 2.2.7
     devDependencies:
       typescript:
         specifier: ^7.0.2
@@ -1337,6 +1371,13 @@ packages:
     engines: {node: '>=18.14.1'}
     peerDependencies:
       hono: ^4
+
+  '@hono/trpc-server@0.4.2':
+    resolution: {integrity: sha512-3TDrc42CZLgcTFkXQba+y7JlRWRiyw1AqhLqztWyNS2IFT+3bHld0lxKdGBttCtGKHYx0505dM67RMazjhdZqw==}
+    engines: {node: '>=16.0.0'}
+    peerDependencies:
+      '@trpc/server': ^10.10.0 || >11.0.0-rc
+      hono: '>=4.0.0'
 
   '@isaacs/nonrecursive-glob-match@1.1.0':
     resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
@@ -2457,6 +2498,54 @@ packages:
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
 
+  '@tanstack/query-core@5.108.7':
+    resolution: {integrity: sha512-xtKF9iDnfshAv9PCytGLAjt7CmZASPhDLa+7CacrrvvAo4ZEMyIlYxM0hcXHsWjoMzbLuPlqcgungQibpaDsyA==}
+
+  '@tanstack/react-query@5.108.7':
+    resolution: {integrity: sha512-vM3UWn7Q+0GYWrYl3ijwJMr6M77tbZfxNZjnsgT2yYAbr3D5jL7JqfLS/yWCICeAc3TWLCIvshTxH0i3+vqL5A==}
+    peerDependencies:
+      '@types/react': ^18 || ^19
+      react: ^18 || ^19
+    peerDependenciesMeta:
+      '@types/react':
+        optional: true
+
+  '@trpc/client@11.36.8':
+    resolution: {integrity: sha512-xooXQIPUEyhha7OteFue2dlAFgNyFOCa3bLAqXLmntmRy+RrGpnlf+65q6nNpmOTnwfS+Gp9IsSBCAHLmIz5DQ==}
+    peerDependencies:
+      '@trpc/server': 11.36.8
+      typescript: '>=5.7.2'
+
+  '@trpc/server@11.36.8':
+    resolution: {integrity: sha512-oX/hSySrSHEZUmywu4o5Y79v2SKvJ/jOQtTsAfoc2Pg1hAwpLG1FzLHGytfo9mmgaOjjLOv4J9s00HVuTI2vAg==}
+    peerDependencies:
+      '@types/aws-lambda': '*'
+      '@types/express': '*'
+      '@types/ws': '*'
+      fastify: '*'
+      next: '*'
+      typescript: '>=5.7.2'
+    peerDependenciesMeta:
+      '@types/aws-lambda':
+        optional: true
+      '@types/express':
+        optional: true
+      '@types/ws':
+        optional: true
+      fastify:
+        optional: true
+      next:
+        optional: true
+
+  '@trpc/tanstack-react-query@11.36.8':
+    resolution: {integrity: sha512-rrIY1wPwLvssH+ZcbU2/cqRqU9/WWr4npmoCqEN6csas2m5c6SArAV8l/lXm/t4ikQVpGYYsQ5IzBgVqXOP7wg==}
+    peerDependencies:
+      '@tanstack/react-query': ^5.106.0
+      '@trpc/client': 11.36.8
+      '@trpc/server': 11.36.8
+      react: '>=18.2.0'
+      typescript: '>=5.7.2'
+
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
 
@@ -3073,6 +3162,10 @@ packages:
 
   cookiejar@2.1.4:
     resolution: {integrity: sha512-LDx6oHrK+PhzLKJU9j5S7/Y3jM/mUHvD/DeI1WQmJn652iPC5Y4TBzC9l+5OMOXlyTTA+SmVUPm0HQUwpD5Jqw==}
+
+  copy-anything@4.1.5:
+    resolution: {integrity: sha512-vePst2VLTSqPglW7Q98VwFpGiGpOHTyXIo81MO5VyLecA5zMbZw/P/V1vmwD1jksa2iJpn/YkDrJ3XhTfzUyhQ==}
+    engines: {node: '>=18'}
 
   core-util-is@1.0.3:
     resolution: {integrity: sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ==}
@@ -4900,6 +4993,10 @@ packages:
     resolution: {integrity: sha512-u+PFV+VKiAKKzJqnCvveNya3N+pR/8jUZs/ek6jRfE41fpSCNdFY61L7NYmSgB6I9TTFM50ywoPXRKgw2k3wKw==}
     engines: {node: '>=14.18.0'}
 
+  superjson@2.2.7:
+    resolution: {integrity: sha512-QK/H+tosbovdRvIuGqcWn8g3IxPZY7B8ZPowCAmWsV8bPvCk+bGMlZt90C4AxZjnzMO2WBRDacr1+0i1AOy/5g==}
+    engines: {node: '>=16'}
+
   supertest@7.3.2:
     resolution: {integrity: sha512-hR0dKRUE+PwZhHLdq/GRhf97HbUQte+AhbpWBQ9nh02tpjujVJj0GY4aygd1dAKdNZ7UZexWHpeItyJi/jLsgw==}
     engines: {node: '>=14.18.0'}
@@ -6092,6 +6189,11 @@ snapshots:
     dependencies:
       hono: 4.13.24
 
+  '@hono/trpc-server@0.4.2(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(hono@4.13.24)':
+    dependencies:
+      '@trpc/server': 11.36.8(@types/express@5.0.6)(typescript@7.0.2)
+      hono: 4.13.24
+
   '@isaacs/nonrecursive-glob-match@1.1.0': {}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -7220,6 +7322,34 @@ snapshots:
       tailwindcss: 4.3.5
       vite: 5.4.21(@types/node@26.6.11)(lightningcss@1.33.0)
 
+  '@tanstack/query-core@5.108.7': {}
+
+  '@tanstack/react-query@5.108.7(@types/react@18.3.32)(react@18.3.1)':
+    dependencies:
+      '@tanstack/query-core': 5.108.7
+      react: 18.3.1
+    optionalDependencies:
+      '@types/react': 18.3.32
+
+  '@trpc/client@11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2)':
+    dependencies:
+      '@trpc/server': 11.36.8(@types/express@5.0.6)(typescript@7.0.2)
+      typescript: 7.0.2
+
+  '@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2)':
+    dependencies:
+      typescript: 7.0.2
+    optionalDependencies:
+      '@types/express': 5.0.6
+
+  '@trpc/tanstack-react-query@11.36.8(@tanstack/react-query@5.108.7(@types/react@18.3.32)(react@18.3.1))(@trpc/client@11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2))(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(react@18.3.1)(typescript@7.0.2)':
+    dependencies:
+      '@tanstack/react-query': 5.108.7(@types/react@18.3.32)(react@18.3.1)
+      '@trpc/client': 11.36.8(@trpc/server@11.36.8(@types/express@5.0.6)(typescript@7.0.2))(typescript@7.0.2)
+      '@trpc/server': 11.36.8(@types/express@5.0.6)(typescript@7.0.2)
+      react: 18.3.1
+      typescript: 7.0.2
+
   '@ts-morph/common@0.29.1':
     dependencies:
       minimatch: 11.0.11
@@ -7758,6 +7888,8 @@ snapshots:
   cookie@1.1.1: {}
 
   cookiejar@2.1.4: {}
+
+  copy-anything@4.1.5: {}
 
   core-util-is@1.0.3: {}
 
@@ -9689,6 +9821,10 @@ snapshots:
       qs: 6.17.1
     transitivePeerDependencies:
       - supports-color
+
+  superjson@2.2.7:
+    dependencies:
+      copy-anything: 4.1.5
 
   supertest@7.3.2:
     dependencies:
