@@ -29,6 +29,8 @@ export interface AgentRuntimeConfig {
   tools?: string[];
   recursionLimit?: number;
   registry?: ToolRegistry;
+  /** Retrieved knowledge rendered into the system prompt (built by `@mera/context`). */
+  knowledgeContext?: string;
 }
 
 export interface AgentRunRequest {
@@ -166,7 +168,7 @@ function prepare(model: BaseChatModel, config: AgentRuntimeConfig, request: Agen
   const tools = registry.resolve(config.tools ?? []);
   const graph = buildAgentGraph(model, tools, registry);
   const messages = formatAgentMessages(
-    buildSystemPrompt(config.instructions, tools),
+    buildSystemPrompt(config.instructions, tools, config.knowledgeContext),
     request.history ?? [],
     request.input,
   );

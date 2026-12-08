@@ -41,6 +41,9 @@ importers:
       '@mera/config':
         specifier: workspace:*
         version: link:../../packages/config
+      '@mera/context':
+        specifier: workspace:*
+        version: link:../../packages/context
       '@mera/db':
         specifier: workspace:*
         version: link:../../packages/db
@@ -312,6 +315,12 @@ importers:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      vite:
+        specifier: ^6.4.0
+        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
 
   packages/db:
     dependencies:

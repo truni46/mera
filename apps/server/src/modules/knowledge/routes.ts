@@ -8,6 +8,7 @@ import {
   documentOcr,
   documentPatch,
   documentRemove,
+  documentSearch,
   documentUpload,
   folderContents,
   folderCreate,
@@ -30,6 +31,7 @@ knowledgeRoutes.patch('/folders/:folderId', asyncHandler(folderRename));
 knowledgeRoutes.delete('/folders/:folderId', asyncHandler(folderRemove));
 knowledgeRoutes.get('/documents', asyncHandler(documentList));
 knowledgeRoutes.post('/documents/upload', uploadMiddleware, asyncHandler(documentUpload));
+knowledgeRoutes.post('/search', asyncHandler(documentSearch));
 knowledgeRoutes.get('/documents/:documentId', asyncHandler(documentGet));
 knowledgeRoutes.get('/documents/:documentId/file', asyncHandler(documentFile));
 knowledgeRoutes.get('/documents/:documentId/ocr', asyncHandler(documentOcr));

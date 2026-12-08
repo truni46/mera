@@ -1,3 +1,4 @@
+import { buildKnowledgeContext } from '@mera/context';
 import { createChatModel } from '../../integrations/ai/model';
 import {
   runAgent,
@@ -5,8 +6,10 @@ import {
   type AgentEvent,
   type AgentMessage,
   type AgentRuntimeConfig,
+  type KnowledgeSource,
 } from './runtime';
 import { ApiError } from '../../common/errors';
+import { retrieveKnowledge } from '../knowledge/retrieval';
 import * as repository from './repository';
 import type { AgentRecord, CreateAgentInput, UpdateAgentInput } from './types';
 
@@ -37,17 +40,44 @@ export async function deleteAgent(agentId: string, authorId: string): Promise<bo
 export interface TurnRequest {
   input: string;
   history?: AgentMessage[];
+  /** Documents to ground the turn in; when set, their chunks are retrieved and injected. */
+  documentIds?: string[];
 }
 
 function modelFor(agent: AgentRecord) {
   return createChatModel(agent.provider, agent.model, agent.modelParameters ?? {});
 }
 
-function runtimeConfig(agent: AgentRecord): AgentRuntimeConfig {
+function runtimeConfig(agent: AgentRecord, knowledgeContext?: string): AgentRuntimeConfig {
   return {
     instructions: agent.instructions,
     tools: agent.tools ?? [],
     recursionLimit: agent.recursionLimit ?? undefined,
+    knowledgeContext,
+  };
+}
+
+/** Retrieves the attached documents' chunks and renders them for the system prompt. */
+async function knowledgeFor(
+  userId: string,
+  request: TurnRequest,
+): Promise<{ context?: string; sources: KnowledgeSource[] }> {
+  if (request.documentIds === undefined || request.documentIds.length === 0) {
+    return { sources: [] };
+  }
+
+  const chunks = await retrieveKnowledge(userId, request.input, {
+    documentIds: request.documentIds,
+  });
+  if (chunks.length === 0) return { sources: [] };
+
+  return {
+    context: buildKnowledgeContext(chunks),
+    sources: chunks.map((chunk) => ({
+      filename: chunk.filename,
+      pageIndex: chunk.pageIndex,
+      score: chunk.score,
+    })),
   };
 }
 
@@ -63,13 +93,14 @@ export async function runTurn(
   agentId: string,
   authorId: string,
   request: TurnRequest,
-): Promise<{ content: string; steps: number }> {
+): Promise<{ content: string; steps: number; sources: KnowledgeSource[] }> {
   const agent = await requireAgent(agentId, authorId);
-  const result = await runAgent(modelFor(agent), runtimeConfig(agent), {
+  const { context, sources } = await knowledgeFor(authorId, request);
+  const result = await runAgent(modelFor(agent), runtimeConfig(agent, context), {
     input: request.input,
     history: request.history ?? [],
   });
-  return { content: result.content, steps: result.steps };
+  return { content: result.content, steps: result.steps, sources };
 }
 
 export async function* streamTurn(
@@ -78,8 +109,12 @@ export async function* streamTurn(
   request: TurnRequest,
 ): AsyncGenerator<AgentEvent> {
   const agent = await requireAgent(agentId, authorId);
-  yield* streamAgent(modelFor(agent), runtimeConfig(agent), {
+  const { context, sources } = await knowledgeFor(authorId, request);
+
+  for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context), {
     input: request.input,
     history: request.history ?? [],
-  });
+  })) {
+    yield event.type === 'done' ? { ...event, sources } : event;
+  }
 }

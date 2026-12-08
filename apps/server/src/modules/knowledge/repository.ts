@@ -1,4 +1,5 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import type { SQL } from 'drizzle-orm';
 import {
   asyncTasks,
   chunks,
@@ -467,6 +468,72 @@ export async function insertEmbeddings(
       embeddings: row.vector,
     })),
   );
+}
+
+export interface ChunkSearchResult {
+  chunkId: string;
+  documentId: string;
+  filename: string;
+  pageIndex: number | null;
+  text: string;
+  distance: number;
+}
+
+export interface ChunkSearchOptions {
+  documentIds?: string[];
+  topK: number;
+}
+
+/**
+ * Cosine-nearest chunks for `embedding`, scoped to the owner and optionally to a
+ * set of documents. pgvector's `<=>` returns the cosine distance (lower is
+ * closer), which is what the query orders by.
+ */
+export async function searchChunks(
+  userId: string,
+  embedding: number[],
+  options: ChunkSearchOptions,
+): Promise<ChunkSearchResult[]> {
+  const vector = `[${embedding.join(',')}]`;
+  const distance = sql<number>`${embeddings.embeddings} <=> ${vector}::vector`;
+
+  const conditions: SQL[] = [
+    eq(chunks.userId, userId),
+    sql`${embeddings.embeddings} IS NOT NULL`,
+    sql`${chunks.text} IS NOT NULL`,
+    sql`${documents.isDeleted} IS NOT TRUE`,
+  ];
+  if (options.documentIds !== undefined && options.documentIds.length > 0) {
+    conditions.push(inArray(documentChunks.documentId, options.documentIds));
+  }
+
+  const rows = await db
+    .select({
+      chunkId: chunks.id,
+      documentId: documentChunks.documentId,
+      filename: documents.filename,
+      pageIndex: documentChunks.pageIndex,
+      text: chunks.text,
+      distance,
+    })
+    .from(embeddings)
+    .innerJoin(chunks, eq(chunks.id, embeddings.chunkId))
+    .innerJoin(documentChunks, eq(documentChunks.chunkId, chunks.id))
+    .innerJoin(documents, eq(documents.id, documentChunks.documentId))
+    .where(and(...conditions))
+    .orderBy(distance)
+    .limit(options.topK);
+
+  return rows
+    .filter((row) => typeof row.distance === 'number' && row.text !== null)
+    .map((row) => ({
+      chunkId: row.chunkId,
+      documentId: row.documentId,
+      filename: row.filename ?? '',
+      pageIndex: row.pageIndex,
+      text: row.text ?? '',
+      distance: row.distance,
+    }));
 }
 
 export async function createTask(userId: string, type: string, status: string): Promise<string> {

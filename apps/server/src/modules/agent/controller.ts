@@ -18,6 +18,7 @@ import {
 const turnBody = z.object({
   input: z.string().min(1),
   history: z.array(agentMessageSchema).optional(),
+  documentIds: z.array(z.string()).optional(),
 });
 
 export async function list(req: Request, res: Response): Promise<void> {
@@ -100,7 +101,12 @@ export async function stream(req: Request, res: Response): Promise<void> {
         res.write(`data: ${JSON.stringify({ type: 'tool_result', call: event.call })}\n\n`);
       } else if (event.type === 'done') {
         res.write(
-          `data: ${JSON.stringify({ done: true, fullResponse: event.content, steps: event.steps })}\n\n`,
+          `data: ${JSON.stringify({
+            done: true,
+            fullResponse: event.content,
+            steps: event.steps,
+            sources: event.sources ?? [],
+          })}\n\n`,
         );
       }
     }

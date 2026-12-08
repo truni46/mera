@@ -232,6 +232,17 @@ Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qu
 
 Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/src/common/storage/`.
 
+### Retrieval (đường truy vấn RAG)
+
+1. `POST /api/v1/knowledge/search` (cần đăng nhập) — body `{ query, documentIds?, topK?, minScore? }`. `modules/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/ai/embeddings`), lấy các chunk gần nhất từ pgvector (`repository.searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
+2. **Tiêm ngữ cảnh vào chat**: một lượt chat có thể mang `documentIds`; server truy hồi chunk của các tài liệu đó, dựng khối tham chiếu (`@mera/context`), ghép vào system prompt (`@mera/agent-runtime`), và trả về các chunk như trích dẫn nguồn.
+
+Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (`topicDocuments`) và truy hồi theo đó; Mera v1 truyền `documentIds` theo từng lượt rồi truy hồi trực tiếp (bảng `conversation_documents` đã dựng sẵn, sẽ nối vào sau khi cần "đính kèm cố định" theo hội thoại).
+
+### Lượt chat (SSE)
+
+`POST /api/v1/messages/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (dùng model mặc định từ env), rồi lưu message trả lời. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
+
 ## 12. Mapping directory Lobehub → Mera
 
 | Lobehub | Mera | Ghi chú |

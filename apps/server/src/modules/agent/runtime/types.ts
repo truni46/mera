@@ -94,6 +94,13 @@ export interface ToolCallRecord {
   error: boolean;
 }
 
+/** A retrieved knowledge chunk surfaced to the client as a citation source. */
+export interface KnowledgeSource {
+  filename: string;
+  pageIndex: number | null;
+  score: number;
+}
+
 /** The typed event stream a run emits, consumed by the SSE endpoint. */
 export type AgentEvent =
   | { type: 'step'; steps: number }
@@ -101,4 +108,10 @@ export type AgentEvent =
   | { type: 'reasoning'; text: string }
   | { type: 'tool_call'; call: ToolCallRecord }
   | { type: 'tool_result'; call: ToolCallRecord }
-  | { type: 'done'; content: string; steps: number; toolCalls: ToolCallRecord[] };
+  | {
+      type: 'done';
+      content: string;
+      steps: number;
+      toolCalls: ToolCallRecord[];
+      sources?: KnowledgeSource[];
+    };

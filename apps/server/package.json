@@ -19,6 +19,7 @@
     "@mera/ai": "workspace:^",
     "@mera/auth": "workspace:*",
     "@mera/config": "workspace:*",
+    "@mera/context": "workspace:*",
     "@mera/db": "workspace:*",
     "@mera/file": "workspace:^",
     "@mera/rag": "workspace:^",

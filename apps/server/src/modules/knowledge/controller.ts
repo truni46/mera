@@ -2,7 +2,7 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../../common/errors';
 import { currentUser } from '../../common/deps';
 import { pathParam } from '../../common/params';
-import { createFolderBody, listQuery, renameBody, updateBody, uploadQuery } from './types';
+import { createFolderBody, listQuery, renameBody, searchBody, updateBody, uploadQuery } from './types';
 import {
   createFolder,
   deleteDocument,
@@ -16,6 +16,7 @@ import {
   updateDocument,
   uploadDocuments,
 } from './service';
+import { retrieveKnowledge } from './retrieval';
 
 export async function folderCreate(req: Request, res: Response): Promise<void> {
   const parsed = createFolderBody.safeParse(req.body ?? {});
@@ -174,4 +175,14 @@ export async function documentFile(req: Request, res: Response): Promise<void> {
 
 export async function documentOcr(_req: Request, _res: Response): Promise<void> {
   throw new ApiError(404, 'OCR text is not available for this document');
+}
+
+export async function documentSearch(req: Request, res: Response): Promise<void> {
+  const parsed = searchBody.safeParse(req.body ?? {});
+  if (!parsed.success) {
+    throw new ApiError(422, 'Invalid payload');
+  }
+
+  const { query, documentIds, topK, minScore } = parsed.data;
+  res.json(await retrieveKnowledge(currentUser(req).id, query, { documentIds, topK, minScore }));
 }

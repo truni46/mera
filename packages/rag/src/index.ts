@@ -1,2 +1,3 @@
 export { chunkText } from './chunk';
-export type { Chunk, ChunkOptions } from './types';
+export { cosineSimilarity, distanceToScore, rankCandidates } from './search';
+export type { Chunk, ChunkCandidate, ChunkOptions, RankOptions, RetrievedChunk } from './types';

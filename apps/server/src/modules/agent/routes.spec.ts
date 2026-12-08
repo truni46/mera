@@ -20,6 +20,10 @@ vi.mock('./runtime/graph', () => ({
   streamAgent: vi.fn(),
 }));
 
+vi.mock('../knowledge/retrieval', () => ({
+  retrieveKnowledge: vi.fn(),
+}));
+
 vi.mock('../../auth', () => ({
   auth: { api: { getSession: vi.fn() } },
 }));
@@ -27,11 +31,13 @@ vi.mock('../../auth', () => ({
 import { buildApp } from '../../app';
 import * as runtime from './runtime/graph';
 import * as repository from './repository';
+import * as retrieval from '../knowledge/retrieval';
 import { mockSession } from '../../test/auth';
 
 const app = buildApp({ checkDb: async () => true });
 const mocked = vi.mocked(repository);
 const mockedRuntime = vi.mocked(runtime);
+const mockedRetrieval = vi.mocked(retrieval);
 
 const AUTH_HEADER = 'Bearer test-session';
 
@@ -151,12 +157,34 @@ describe('agent run', () => {
       .send({ input: 'What is 2+2?' });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ content: 'Answer', steps: 1 });
+    expect(res.body).toEqual({ content: 'Answer', steps: 1, sources: [] });
     expect(mockedRuntime.runAgent).toHaveBeenCalledWith(
       expect.anything(),
-      { instructions: 'Be precise.', tools: [], recursionLimit: undefined },
+      { instructions: 'Be precise.', tools: [], recursionLimit: undefined, knowledgeContext: undefined },
       { input: 'What is 2+2?', history: [] },
     );
+  });
+
+  it('retrieves attached documents and injects them into the system prompt', async () => {
+    mocked.findById.mockResolvedValue(AGENT);
+    mockedRuntime.runAgent.mockResolvedValue({ content: 'Answer', steps: 1, toolCalls: [] });
+    mockedRetrieval.retrieveKnowledge.mockResolvedValue([
+      { chunkId: 'c1', documentId: 'd1', filename: 'notes.md', pageIndex: 0, score: 0.8, text: 'alpha' },
+    ]);
+
+    const res = await request(app)
+      .post('/api/v1/agents/agent-1/run')
+      .set('Authorization', AUTH_HEADER)
+      .send({ input: 'What is 2+2?', documentIds: ['d1'] });
+
+    expect(res.status).toBe(200);
+    expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith('user-1', 'What is 2+2?', {
+      documentIds: ['d1'],
+    });
+    expect(res.body.sources).toEqual([{ filename: 'notes.md', pageIndex: 0, score: 0.8 }]);
+    const config = mockedRuntime.runAgent.mock.calls[0]?.[1];
+    expect(config?.knowledgeContext).toContain('notes.md');
+    expect(config?.knowledgeContext).toContain('alpha');
   });
 
   it('forwards the conversation history', async () => {
