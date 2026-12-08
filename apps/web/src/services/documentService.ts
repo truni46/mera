@@ -25,7 +25,7 @@ class DocumentService {
       files.forEach((file) => formData.append('files', file));
 
       const xhr = new XMLHttpRequest();
-      const token = localStorage.getItem('accessToken');
+      xhr.withCredentials = true;
 
       if (onXhr) onXhr(xhr);
 
@@ -50,10 +50,9 @@ class DocumentService {
       xhr.onerror = () => reject(new Error('Network error during upload'));
       xhr.onabort = () => reject(new Error('Upload aborted'));
 
-      const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+      const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
       const parentParam = parentId ? `&parentId=${encodeURIComponent(parentId)}` : '';
       xhr.open('POST', `${baseUrl}/knowledge/documents/upload?scope=${scope}${parentParam}`);
-      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
       xhr.send(formData);
     });
   }
@@ -68,10 +67,9 @@ class DocumentService {
   }
 
   async getDocumentFileUrl(documentId: string): Promise<string> {
-    const token = localStorage.getItem('accessToken');
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
     const response = await fetch(`${baseUrl}/knowledge/documents/${documentId}/file`, {
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      credentials: 'include',
     });
     if (response.status === 404) {
       const err: ApiError = new Error('Document not found');

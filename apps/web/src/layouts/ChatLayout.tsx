@@ -139,7 +139,7 @@ export default function ChatLayout() {
     );
   }
 
-  if (!isAuthenticated && !localStorage.getItem('accessToken')) {
+  if (!isAuthenticated) {
     return <Navigate to="/login" replace />;
   }
 

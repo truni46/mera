@@ -1,7 +1,27 @@
-import { createContext, useContext, useState, useEffect, useCallback, type ReactNode } from 'react';
+import { createContext, useContext, useCallback, useEffect, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
-import apiService from '../services/apiService';
+import { authClient } from '../lib/authClient';
 import type { User } from '../types';
+
+/** The Better Auth session user: `name`/`image` hold our `fullName`/`avatar`. */
+interface SessionUser {
+  id: string;
+  email: string;
+  name?: string | null;
+  image?: string | null;
+  username?: string | null;
+  role?: string | null;
+}
+
+function toUser(user: SessionUser): User {
+  return {
+    id: user.id,
+    email: user.email,
+    username: user.username ?? null,
+    fullName: user.name ?? null,
+    role: user.role ?? null,
+  };
+}
 
 interface AuthContextValue {
   user: User | null;
@@ -9,99 +29,61 @@ interface AuthContextValue {
   isLoading: boolean;
   login: (email: string, password: string) => Promise<boolean>;
   register: (email: string, password: string, fullName: string) => Promise<boolean>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
-  const [user, setUser] = useState<User | null>(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: session, isPending } = authClient.useSession();
   const navigate = useNavigate();
 
-  const logout = useCallback(() => {
-    localStorage.removeItem('accessToken');
-    setUser(null);
-    setIsAuthenticated(false);
+  const user = session?.user ? toUser(session.user as SessionUser) : null;
+
+  const logout = useCallback(async () => {
+    await authClient.signOut();
     navigate('/login', { replace: true });
   }, [navigate]);
 
-  // Listen for 401 events from apiService
+  // A 401 from apiService means the session is gone; clear it and leave.
   useEffect(() => {
-    const handleUnauthorized = () => logout();
+    const handleUnauthorized = () => {
+      void logout();
+    };
     window.addEventListener('auth:unauthorized', handleUnauthorized);
     return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
   }, [logout]);
 
-  // Check auth on mount
-  useEffect(() => {
-    const checkAuth = async () => {
-      const token = localStorage.getItem('accessToken');
-      if (token) {
-        try {
-          const userData = await apiService.get<User>('/auth/me');
-          setUser(userData);
-          setIsAuthenticated(true);
-        } catch (error) {
-          console.error('Auth check failed:', error);
-          localStorage.removeItem('accessToken');
-          setUser(null);
-          setIsAuthenticated(false);
-        }
-      }
-      setIsLoading(false);
-    };
-
-    checkAuth();
+  const login = useCallback(async (email: string, password: string): Promise<boolean> => {
+    const { error } = await authClient.signIn.email({ email, password });
+    if (error) {
+      throw new Error(error.message || 'Incorrect email or password');
+    }
+    return true;
   }, []);
 
-  const login = async (email: string, password: string): Promise<boolean> => {
-    try {
-      const formData = new URLSearchParams();
-      formData.append('username', email); // OAuth2PasswordRequestForm expects username
-      formData.append('password', password);
-
-      const response = await apiService.request<{ access_token: string; user: User }>(
-        '/auth/login',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/x-www-form-urlencoded',
-          },
-          body: formData.toString(),
-        },
-      );
-
-      const { access_token, user: userData } = response;
-
-      localStorage.setItem('accessToken', access_token);
-
-      setUser(userData);
-      setIsAuthenticated(true);
+  const register = useCallback(
+    async (email: string, password: string, fullName: string): Promise<boolean> => {
+      const { error } = await authClient.signUp.email({ email, password, name: fullName });
+      if (error) {
+        throw new Error(error.message || 'Could not create the account');
+      }
       return true;
-    } catch (error) {
-      console.error('Login error:', error);
-      throw error;
-    }
-  };
-
-  const register = async (email: string, password: string, fullName: string): Promise<boolean> => {
-    try {
-      await apiService.post('/auth/register', {
-        email,
-        password,
-        full_name: fullName,
-      });
-      return await login(email, password);
-    } catch (error) {
-      console.error('Register error:', error);
-      throw error;
-    }
-  };
+    },
+    [],
+  );
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, isLoading, login, register, logout }}>
+    <AuthContext.Provider
+      value={{
+        user,
+        isAuthenticated: user !== null,
+        isLoading: isPending,
+        login,
+        register,
+        logout,
+      }}
+    >
       {children}
     </AuthContext.Provider>
   );

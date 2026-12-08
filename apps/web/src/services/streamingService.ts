@@ -1,6 +1,6 @@
 import type { QuotaStatus } from '../types';
 
-const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
 
 interface Source {
   filename: string;
@@ -35,10 +35,6 @@ class StreamingService {
     try {
       this._abortController = new AbortController();
 
-      const token = localStorage.getItem('accessToken');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
       const payload: { message: string; conversationId: string | null; documentIds?: string[] } = {
         message,
         conversationId,
@@ -49,7 +45,8 @@ class StreamingService {
 
       const response = await fetch(`${API_BASE_URL}/messages/chat/completions`, {
         method: 'POST',
-        headers,
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
         body: JSON.stringify(payload),
         signal: this._abortController.signal,
       });

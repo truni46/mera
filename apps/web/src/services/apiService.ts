@@ -1,4 +1,4 @@
-const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
 
 interface RequestOptions extends RequestInit {
   headers?: Record<string, string>;
@@ -21,24 +21,19 @@ class APIService {
     const url = `${this.baseURL}${endpoint}`;
 
     const config: RequestOptions = {
+      credentials: 'include',
+      ...options,
       headers: {
         'Content-Type': 'application/json',
         ...options.headers,
       },
-      ...options,
     };
-
-    const token = localStorage.getItem('accessToken');
-    if (token && config.headers) {
-      config.headers['Authorization'] = `Bearer ${token}`;
-    }
 
     try {
       const response = await fetch(url, config);
 
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.removeItem('accessToken');
           window.dispatchEvent(new Event('auth:unauthorized'));
         }
 
@@ -91,17 +86,10 @@ class APIService {
 
   async download(endpoint: string, filename: string): Promise<void> {
     try {
-      const token = localStorage.getItem('accessToken');
-      const config: RequestOptions = { headers: {} };
-      if (token && config.headers) {
-        config.headers['Authorization'] = `Bearer ${token}`;
-      }
-
-      const response = await fetch(`${this.baseURL}${endpoint}`, config);
+      const response = await fetch(`${this.baseURL}${endpoint}`, { credentials: 'include' });
 
       if (!response.ok) {
         if (response.status === 401) {
-          localStorage.removeItem('accessToken');
           window.dispatchEvent(new Event('auth:unauthorized'));
         }
         throw new Error(`HTTP ${response.status}`);

@@ -1,4 +1,4 @@
-const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3000/api/v1';
+const API_BASE_URL: string = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
 
 export interface AgentRunEvent {
   type: 'agent_run';
@@ -28,9 +28,7 @@ class AgentStreamService {
     goal: string,
     conversationId?: string,
   ): Promise<{ id: string; [key: string]: unknown }> {
-    const token = localStorage.getItem('accessToken');
     const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-    if (token) headers['Authorization'] = `Bearer ${token}`;
 
     const body: { goal: string; conversationId?: string } = { goal };
     if (conversationId) body.conversationId = conversationId;
@@ -38,6 +36,7 @@ class AgentStreamService {
     const response = await fetch(`${API_BASE_URL}/agents/tasks`, {
       method: 'POST',
       headers,
+      credentials: 'include',
       body: JSON.stringify(body),
     });
 
@@ -57,13 +56,10 @@ class AgentStreamService {
   ): Promise<void> {
     try {
       this.abortController = new AbortController();
-      const token = localStorage.getItem('accessToken');
-      const headers: Record<string, string> = {};
-      if (token) headers['Authorization'] = `Bearer ${token}`;
 
       const response = await fetch(`${API_BASE_URL}/agents/tasks/${taskId}/stream`, {
         method: 'GET',
-        headers,
+        credentials: 'include',
         signal: this.abortController.signal,
       });
 
