@@ -13,7 +13,7 @@ const jobSchema = z.object({
 
 /**
  * Internal async router, the Mera analog of LobeHub's `/trpc/async`. The upload
- * handler calls it server-to-server (see `modules/knowledge/trigger.ts`) so parsing
+ * handler calls it server-to-server (see `services/knowledge/trigger.ts`) so parsing
  * and embedding run outside the request that created them. Guarded by a shared token.
  */
 export const asyncApi = new Hono();

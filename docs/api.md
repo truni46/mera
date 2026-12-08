@@ -12,7 +12,7 @@ Một host Hono/Node (`apps/server`) phục vụ ba bề mặt, chia theo prefix
 
 | Bề mặt | Prefix | Transport | Auth |
 |---|---|---|---|
-| Legacy Express | `/api/v1/*` | Express (đang migrate) | Session cookie (`requireAuth`) |
+| Legacy Express | `/api/v1/*` | Express (chỉ còn `/health`) | Session cookie (`requireAuth`) |
 | WebAPI | `/webapi/*` | Hono | Công khai / internal JWT cho `/async` |
 | Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6) |
 | tRPC | `/trpc/*` | Hono (`@hono/trpc-server` + `@mera/trpc`) | Session cookie → `ctx.user` |
@@ -49,7 +49,7 @@ gỡ hẳn.
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 
 `/async` là router server-to-server cho pipeline knowledge (upload handler gọi
-nội bộ qua `modules/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
+nội bộ qua `services/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
 `JWKS_KEY`.
 
 ## `/trpc` — tRPC nội bộ

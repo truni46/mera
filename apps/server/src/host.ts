@@ -4,8 +4,8 @@ import { buildApp } from './app';
 import { buildApi } from './api/app';
 
 // Migration bridge: one Node server serving both. Requests for the new surfaces
-// go to Hono; everything else (legacy Express, incl. `/api/v1/*`) to the old
-// app. The Express branch is removed once Phase 5 ports the routers to tRPC.
+// go to Hono; everything else (legacy Express, now only `/api/v1/health`) to the
+// old app. The Express branch is removed in Phase 7.
 const API_OWNED_PREFIXES = ['/trpc', '/webapi', '/api/auth'];
 
 function isApiOwned(url: string): boolean {

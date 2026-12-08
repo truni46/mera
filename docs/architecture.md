@@ -224,24 +224,24 @@ Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) �
 
 Giống LobeHub nhưng gọn cho một process:
 
-1. **Upload** (`POST /api/v1/knowledge/documents/upload`, multipart field `files`) → ghi bytes vào object storage (local `data/uploads` hoặc R2), dedupe theo sha256 qua `globalFiles`, rồi tạo `files` + `documents` (`sourceType='file'`).
-2. **Chạy nền** (`modules/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/ai/embeddings`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
-3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `GET /documents/:id`.
+1. **Upload** (`POST /webapi/knowledge/documents/upload`, multipart field `files`) → ghi bytes vào object storage (local `data/uploads` hoặc R2), dedupe theo sha256 qua `globalFiles`, rồi tạo `files` + `documents` (`sourceType='file'`).
+2. **Chạy nền** (`services/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/ai/embeddings`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
+3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `knowledge.documentGet`.
 
-Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng **JWT nội bộ RS256** (`Authorization: Bearer`, ký từ `JWKS_KEY`, hạn `INTERNAL_JWT_EXPIRATION` mặc định `30s`) — tách hẳn khỏi `AUTH_SECRET` giống LobeHub. Phía server ký token trong `modules/knowledge/trigger.ts` và gọi tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
+Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng **JWT nội bộ RS256** (`Authorization: Bearer`, ký từ `JWKS_KEY`, hạn `INTERNAL_JWT_EXPIRATION` mặc định `30s`) — tách hẳn khỏi `AUTH_SECRET` giống LobeHub. Phía server ký token trong `services/knowledge/trigger.ts` và gọi tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
 
 Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/src/common/storage/`.
 
 ### Retrieval (đường truy vấn RAG)
 
-1. `POST /api/v1/knowledge/search` (cần đăng nhập) — body `{ query, documentIds?, topK?, minScore? }`. `modules/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/ai/embeddings`), lấy các chunk gần nhất từ pgvector (`repository.searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
+1. `knowledge.search` (tRPC, cần đăng nhập) — input `{ query, documentIds?, topK?, minScore? }`. `services/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/ai/embeddings`), lấy các chunk gần nhất từ pgvector (`searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
 2. **Tiêm ngữ cảnh vào chat**: một lượt chat có thể mang `documentIds`; server truy hồi chunk của các tài liệu đó, dựng khối tham chiếu (`@mera/context`), ghép vào system prompt (`@mera/agent-runtime`), và trả về các chunk như trích dẫn nguồn.
 
 Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (`topicDocuments`) và truy hồi theo đó; Mera v1 truyền `documentIds` theo từng lượt rồi truy hồi trực tiếp (bảng `conversation_documents` đã dựng sẵn, sẽ nối vào sau khi cần "đính kèm cố định" theo hội thoại).
 
 ### Lượt chat (SSE)
 
-`POST /api/v1/messages/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (dùng model mặc định từ env), rồi lưu message trả lời. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
+`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (dùng model mặc định từ env), rồi lưu message trả lời. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
 
 ## 12. Mapping directory Lobehub → Mera
 
@@ -257,7 +257,7 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | `packages/const` | `packages/const` | giữ |
 | `packages/utils` | `packages/utils` | giữ |
 | `packages/file-loaders` | `packages/file` | parser tài liệu |
-| `server/modules/ContentChunk` (+`services/chunk`) | `packages/rag` + `modules/knowledge/pipeline.ts` | chunking + pipeline |
+| `server/modules/ContentChunk` (+`services/chunk`) | `packages/rag` + `services/knowledge/pipeline.ts` | chunking + pipeline |
 | `server/modules/S3` | `apps/server/src/common/storage` | adapter object storage (local + R2) |
 | `packages/prompts` | `packages/prompts` | giữ |
 | `packages/model-runtime` (+`model-bank`,`fetch-sse`,`token-estimator`) | `packages/ai` | gom vào một package |
@@ -341,7 +341,7 @@ Lý do:
 Phase 2 không cắt Express ngay (route cũ còn nhiều, port sang tRPC là Phase 5). Trong lúc chuyển tiếp, **một Node server** phục vụ cả hai (`apps/server/src/host.ts`):
 
 - Bề mặt mới (`/trpc`, `/webapi`, `/api/auth/*`) → **Hono** (`apps/server/src/api/`).
-- Còn lại (Express legacy, gồm `/api/v1/*`) → app Express cũ (`apps/server/src/app.ts`).
+- Còn lại (Express legacy, nay chỉ `/api/v1/health`) → app Express cũ (`apps/server/src/app.ts`), gỡ hẳn ở Phase 7.
 
 Khi Phase 5 port xong router sang tRPC và Phase 6 dựng public REST, nhánh Express được gỡ và Hono giữ toàn bộ. `/api/v1` hiện thuộc Express legacy nên `@mera/openapi` **chưa mount** (đã dành sẵn `api/rest/`).
 
