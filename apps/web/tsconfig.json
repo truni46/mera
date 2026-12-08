@@ -8,7 +8,11 @@
     "moduleResolution": "bundler",
     "paths": {
       "@/*": ["./src/*"],
-      "@mera/types": ["../../packages/types/src"]
+      "@mera/types": ["../../packages/types/src"],
+      "@mera/db": ["../../packages/db/src"],
+      "@mera/trpc": ["../../packages/trpc/src"],
+      "@mera/trpc/client": ["../../packages/trpc/src/client.ts"],
+      "@mera/server/*": ["../../apps/server/src/*"]
     },
     "allowImportingTsExtensions": true,
     "resolveJsonModule": true,

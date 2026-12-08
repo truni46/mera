@@ -14,6 +14,9 @@ export default defineConfig({
         alias: {
             '@': path.resolve(__dirname, './src'),
             '@mera/types': path.resolve(__dirname, '../../packages/types/src'),
+            '@mera/db': path.resolve(__dirname, '../../packages/db/src'),
+            '@mera/trpc/client': path.resolve(__dirname, '../../packages/trpc/src/client.ts'),
+            '@mera/trpc': path.resolve(__dirname, '../../packages/trpc/src'),
         },
     },
     // Vite reads `.env` from `envDir`; the shared `.env` still lives at repo root.
@@ -32,6 +35,10 @@ export default defineConfig({
     server: {
         port: 5173,
         proxy: {
+            '/trpc': {
+                target: 'http://localhost:3001',
+                changeOrigin: true
+            },
             '/api/v1': {
                 target: 'http://localhost:3001',
                 changeOrigin: true

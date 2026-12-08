@@ -1,5 +1,6 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
+import { useCurrentUser } from '@/modules/user';
 import apiService from '../services/apiService';
 import memoryService from '../services/memoryService';
 import SimpleMDE from 'react-simplemde-editor';
@@ -35,6 +36,10 @@ const TABS = [
 
 export default function SettingsPage() {
   const { user } = useAuth();
+  // Profile now reads through tRPC (`user.me`); the session user is the fallback
+  // while the query is in flight.
+  const { data: profile } = useCurrentUser();
+  const account = profile ?? user;
   const [activeTab, setActiveTab] = useState('general');
   const [settings, setSettings] = useState<AppSettings>({
     show_timestamps: true,
@@ -423,19 +428,19 @@ export default function SettingsPage() {
                 <Section title="Account Information" desc="Your personal details.">
                   <div className="mb-6 flex items-center space-x-4">
                     <div className="bg-primary flex h-16 w-16 items-center justify-center rounded-full text-xl font-bold text-white">
-                      {user?.fullName?.charAt(0).toUpperCase() || 'U'}
+                      {account?.fullName?.charAt(0).toUpperCase() || 'U'}
                     </div>
                     <div>
                       <p className="text-text-primary text-lg font-semibold">
-                        {user?.fullName || 'User'}
+                        {account?.fullName || 'User'}
                       </p>
-                      <p className="text-text-secondary text-sm">{user?.email || ''}</p>
+                      <p className="text-text-secondary text-sm">{account?.email || ''}</p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4">
-                    <Field label="Full Name" value={user?.fullName || ''} readOnly />
-                    <Field label="Email" value={user?.email || ''} readOnly />
+                    <Field label="Full Name" value={account?.fullName || ''} readOnly />
+                    <Field label="Email" value={account?.email || ''} readOnly />
                   </div>
                 </Section>
               </div>
