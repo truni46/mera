@@ -3,10 +3,12 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
-    // Vite does not read `paths` from tsconfig, so the workspace alias is
-    // repeated here. tsc and esbuild pick it up from tsconfig.base.json.
+    // Vite does not read `paths` from tsconfig, so the workspace aliases are
+    // repeated here. tsc and esbuild pick them up from tsconfig.base.json.
     alias: {
       '@mera/types': fileURLToPath(new URL('../../packages/types/src', import.meta.url)),
+      '@mera/config': fileURLToPath(new URL('../../packages/config/src', import.meta.url)),
+      '@mera/db': fileURLToPath(new URL('../../packages/db/src', import.meta.url)),
     },
   },
   test: {

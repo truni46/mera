@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
-import { env } from '../../config/env';
-import { logger } from '../../config/logger';
+import { env } from '@mera/config';
+import { logger } from '@mera/config';
 import { isR2Key, r2Storage } from './r2';
 
 /**

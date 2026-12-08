@@ -1,17 +1,9 @@
 import type { ErrorRequestHandler, NextFunction, Request, RequestHandler, Response } from 'express';
-import { logger } from '../config/logger';
+import { AppError, logger } from '@mera/config';
 
-export class ApiError extends Error {
-  readonly status: number;
-  readonly headers: Record<string, string> | undefined;
-
-  constructor(status: number, message: string, headers?: Record<string, string>) {
-    super(message);
-    this.name = 'ApiError';
-    this.status = status;
-    this.headers = headers;
-  }
-}
+// `ApiError` is the name the server code uses; the class itself lives in
+// `@mera/config` so transport layers can map it to their own error shape.
+export { AppError as ApiError } from '@mera/config';
 
 /** Wraps an async handler so a rejected promise reaches the error middleware. */
 export function asyncHandler(
@@ -26,13 +18,8 @@ export const notFoundHandler: RequestHandler = (_req, res) => {
   res.status(404).json({ detail: 'Not found' });
 };
 
-/**
- * Errors leave as `{ detail }`, which is what the client reads first. FastAPI
- * sends `detail` as an array for validation errors; a single readable string is
- * sent here instead, and the client treats both the same.
- */
 export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
-  if (error instanceof ApiError) {
+  if (error instanceof AppError) {
     if (error.headers) res.set(error.headers);
     res.status(error.status).json({ detail: error.message });
     return;

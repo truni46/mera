@@ -5,8 +5,8 @@ import {
   PutObjectCommand,
   S3Client,
 } from '@aws-sdk/client-s3';
-import { env } from '../../config/env';
-import { logger } from '../../config/logger';
+import { env } from '@mera/config';
+import { logger } from '@mera/config';
 
 /**
  * Mirrors `isR2Key` in `server/modules/storage/r2Storage.py`: a stored

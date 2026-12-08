@@ -1,5 +1,5 @@
 import { sql } from 'drizzle-orm';
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 import { db } from '../../db/client';
 
 export async function checkDatabase(): Promise<boolean> {

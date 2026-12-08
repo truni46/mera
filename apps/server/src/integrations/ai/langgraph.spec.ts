@@ -1,7 +1,7 @@
 import { AIMessage, HumanMessage, type BaseMessage } from '@langchain/core/messages';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { describe, expect, it } from 'vitest';
-import { env } from '../../config/env';
+import { env } from '@mera/config';
 
 /**
  * Spike: the agent runtime is LangGraph.js, so this pins the pieces the module

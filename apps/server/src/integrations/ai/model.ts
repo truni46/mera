@@ -1,7 +1,7 @@
 import { ChatOpenAI } from '@langchain/openai';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
-import { env } from '../../config/env';
-import { logger } from '../../config/logger';
+import { env } from '@mera/config';
+import { logger } from '@mera/config';
 
 /**
  * Provider names match `LLM_PROVIDER` in the Python service.

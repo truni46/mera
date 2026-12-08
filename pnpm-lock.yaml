@@ -32,6 +32,12 @@ importers:
       '@langchain/openai':
         specifier: ^1.8.6
         version: 1.8.6(@aws-sdk/credential-provider-node@3.972.101)(@langchain/core@1.5.2(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@7.30.5)(ws@8.21.3)(zod@4.6.7))(ws@8.21.3))(@smithy/signature-v4@5.7.6)(undici@7.30.5)(ws@8.21.3)
+      '@mera/config':
+        specifier: workspace:*
+        version: link:../../packages/config
+      '@mera/db':
+        specifier: workspace:*
+        version: link:../../packages/db
       '@mera/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -234,7 +240,26 @@ importers:
         version: 7.0.2
 
   packages/config:
+    dependencies:
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
+      jsonwebtoken:
+        specifier: ^9.0.3
+        version: 9.0.3
+      pino:
+        specifier: ^10.4.0
+        version: 10.4.0
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
+      '@types/jsonwebtoken':
+        specifier: ^9.0.10
+        version: 9.0.10
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

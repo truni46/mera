@@ -1,4 +1,4 @@
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 import { isR2Key, ocrPathFor, removeLocalFile, r2Storage } from '../../integrations/storage';
 import * as repository from './repository';
 import { UPDATE_ALLOWED_FIELDS } from './types';

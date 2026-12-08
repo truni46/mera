@@ -1,7 +1,7 @@
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
 import type { Algorithm } from 'jsonwebtoken';
-import { env } from '../../config/env';
+import { env } from '@mera/config';
 import { ApiError } from '../../common/errors';
 import { findIdByEmail, findByEmailWithHash, insertUser } from './repository';
 import type { AuthenticatedUser, RegisteredUser } from './types';

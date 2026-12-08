@@ -1,11 +1,9 @@
 import type { ErrorHandler } from 'hono';
 import { HTTPException } from 'hono/http-exception';
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 
-/**
- * Bắt lỗi cho bề mặt Hono. `HTTPException` giữ status; còn lại trả 500 và log.
- * Định dạng `{ detail }` khớp với Express legacy trong giai đoạn chuyển tiếp.
- */
+// HTTPException keeps its status; anything else is a logged 500. The `{ detail }`
+// body matches the legacy Express app during the migration.
 export const onError: ErrorHandler = (err, c) => {
   if (err instanceof HTTPException) {
     return c.json({ detail: err.message }, err.status);

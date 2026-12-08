@@ -1,13 +1,8 @@
-import { drizzle } from 'drizzle-orm/node-postgres';
-import { Pool } from 'pg';
-import { env } from '../config/env';
+import { env } from '@mera/config';
+import { createDb } from '@mera/db';
 
-export const pool = new Pool({
-  host: env.db.host,
-  port: env.db.port,
-  database: env.db.name,
-  user: env.db.user,
-  password: env.db.password,
-});
+const connectionString =
+  `postgresql://${env.db.user}:${encodeURIComponent(env.db.password)}` +
+  `@${env.db.host}:${env.db.port}/${env.db.name}`;
 
-export const db = drizzle(pool);
+export const db = createDb(connectionString);

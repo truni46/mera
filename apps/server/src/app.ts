@@ -2,7 +2,7 @@ import cors from 'cors';
 import express from 'express';
 import type { Express, Request, Response } from 'express';
 import { API_PREFIX } from '@mera/types';
-import { env } from './config/env';
+import { env } from '@mera/config';
 import { errorHandler, notFoundHandler } from './common/errors';
 import { agentRoutes } from './modules/agent/routes';
 import { authRoutes } from './modules/auth/routes';

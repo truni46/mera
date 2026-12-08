@@ -1,5 +1,5 @@
 import { ApiError } from '../../common/errors';
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 import { deleteDocument, listDocuments } from '../document/service';
 import * as repository from './repository';
 import type { FolderRecord } from './types';

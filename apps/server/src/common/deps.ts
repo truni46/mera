@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
-import { env } from '../config/env';
-import { logger } from '../config/logger';
+import { env } from '@mera/config';
+import { logger } from '@mera/config';
 import { ApiError } from './errors';
 import { findById } from '../modules/auth/repository';
 import type { CurrentUser } from '../modules/auth/types';

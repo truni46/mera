@@ -1,4 +1,4 @@
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 import { findPreferences, savePreferences } from './repository';
 import { DEFAULT_SETTINGS } from './types';
 

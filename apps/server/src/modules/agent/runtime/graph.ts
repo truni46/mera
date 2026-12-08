@@ -6,7 +6,7 @@ import {
 } from '@langchain/core/messages';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Annotation, END, getWriter, START, StateGraph } from '@langchain/langgraph';
-import { logger } from '../../../config/logger';
+import { logger } from '@mera/config';
 import { defaultToolRegistry } from './builtins';
 import { formatAgentMessages } from './messages';
 import { buildSystemPrompt } from './prompt';

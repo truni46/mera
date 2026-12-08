@@ -1,4 +1,4 @@
-import { logger } from '../../config/logger';
+import { logger } from '@mera/config';
 import * as repository from './repository';
 import type { Conversation, ConversationUpdates } from './types';
 

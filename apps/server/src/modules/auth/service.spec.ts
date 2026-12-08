@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import jwt from 'jsonwebtoken';
-import { env } from '../../config/env';
+import { env } from '@mera/config';
 import { createAccessToken, hashPassword, verifyPassword } from './service';
 
 /**
