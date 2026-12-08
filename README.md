@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.png" alt="Mera logo" width="160" />
+  <img src="public/logo.svg" alt="Mera logo" width="160" />
 </p>
 
 <h1 align="center">Mera</h1>
