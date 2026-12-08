@@ -1,12 +1,11 @@
 node_modules
-dist
+**/dist
 build
 .git
 .gitignore
 .env
 .env.*
 !.env.example
-server
 docs
 deploy
 .github
@@ -14,8 +13,5 @@ deploy
 .idea
 *.md
 !README.md
-__pycache__
-*.pyc
 .DS_Store
 coverage
-.pytest_cache

@@ -1,8 +1,10 @@
 # Dependencies
 node_modules/
+
+# Build output
 dist/
 build/
-.venv/
+*.tsbuildinfo
 
 # Environment variables
 .env
@@ -13,7 +15,10 @@ build/
 logs/
 *.log
 npm-debug.log*
-server/logs/
+pnpm-debug.log*
+
+# Runtime data
+data/
 
 # IDE
 .vscode/
@@ -25,30 +30,5 @@ server/logs/
 .DS_Store
 Thumbs.db
 
-# Data files
-server/data/*.json
-data/
-server/data/uploads/
-
 # Git worktrees
 .worktrees/
-
-# Runtime storage
-server/rag_storage/
-
-# Pytest cache
-.pytest_cache/
-server/.pytest_cache/
-
-# Build files
-*.tsbuildinfo
-
-# Python cache
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-
-# Testing files
-server/testing/*
-

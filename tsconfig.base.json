@@ -1,0 +1,31 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "moduleDetection": "force",
+    "strict": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true,
+    "paths": {
+      "@mera/types": ["./packages/types/src"],
+      "@mera/const": ["./packages/const/src"],
+      "@mera/utils": ["./packages/utils/src"],
+      "@mera/config": ["./packages/config/src"],
+      "@mera/db": ["./packages/db/src"],
+      "@mera/auth": ["./packages/auth/src"],
+      "@mera/trpc": ["./packages/trpc/src"],
+      "@mera/ai": ["./packages/ai/src"],
+      "@mera/context": ["./packages/context/src"],
+      "@mera/file": ["./packages/file/src"],
+      "@mera/prompts": ["./packages/prompts/src"],
+      "@mera/agent-runtime": ["./packages/agent-runtime/src"],
+      "@mera/openapi": ["./packages/openapi/src"]
+    }
+  }
+}

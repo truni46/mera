@@ -1,3 +1,0 @@
-"""
-Mera Backend - Python Package
-"""
