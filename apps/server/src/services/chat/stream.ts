@@ -1,14 +1,20 @@
 import { env, logger } from '@mera/config';
 import { buildKnowledgeContext } from '@mera/context';
+import {
+  findConversationById,
+  insertMessage,
+  listMessagesByConversation,
+  updateConversationById,
+  type Database,
+  type MessageRow,
+} from '@mera/db';
 import { createChatModel } from '../../integrations/ai/model';
-import { streamAgent, type AgentMessage } from '../agent/runtime';
-import { retrieveKnowledge } from '../knowledge/retrieval';
-import * as conversationRepository from '../conversation/repository';
-import * as repository from './repository';
-import type { Message } from './types';
+import { streamAgent, type AgentMessage } from '../../modules/agent/runtime';
+import { retrieveKnowledge } from '../../modules/knowledge/retrieval';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
+const HISTORY_LIMIT = 100;
 
 /** A citation shown to the client; `pageNumber` is 1-based when known. */
 export interface ChatSource {
@@ -31,14 +37,12 @@ export interface ChatTurnInput {
   documentIds?: string[];
 }
 
-function toHistory(messages: Message[]): AgentMessage[] {
+function toHistory(rows: MessageRow[]): AgentMessage[] {
   const history: AgentMessage[] = [];
-  for (const message of messages) {
-    if (message.content === null || message.role === null) continue;
-    if (message.role !== 'user' && message.role !== 'assistant' && message.role !== 'system') {
-      continue;
-    }
-    history.push({ role: message.role, content: message.content });
+  for (const row of rows) {
+    if (row.content === null) continue;
+    if (row.role !== 'user' && row.role !== 'assistant' && row.role !== 'system') continue;
+    history.push({ role: row.role as AgentMessage['role'], content: row.content });
   }
   return history;
 }
@@ -70,17 +74,19 @@ async function knowledgeFor(
  * events; the caller writes them to the response.
  */
 export async function* streamChat(
+  db: Database,
   userId: string,
   request: ChatTurnInput,
 ): AsyncGenerator<ChatEvent> {
   const conversationId = request.conversationId;
   if (conversationId === null) throw new Error('A conversation id is required');
 
-  const conversation = await conversationRepository.findById(conversationId, userId);
+  const conversation = await findConversationById(db, conversationId, userId);
   if (conversation === null) throw new Error('Conversation not found');
 
-  const history = await repository.listByConversation(conversationId);
-  const userMessage = await repository.createMessage({
+  const title = conversation.title ?? '';
+  const history = await listMessagesByConversation(db, conversationId, HISTORY_LIMIT, 0);
+  const userMessage = await insertMessage(db, {
     userId,
     conversationId,
     role: 'user',
@@ -88,11 +94,11 @@ export async function* streamChat(
   });
 
   // The first turn names the conversation after the user's message.
-  if (conversation.title === DEFAULT_TITLE || conversation.title.trim() === '') {
-    const title = request.input.trim().slice(0, 60);
-    if (title !== '') {
-      await conversationRepository.update(conversationId, userId, { title });
-      yield { title };
+  if (title === DEFAULT_TITLE || title.trim() === '') {
+    const nextTitle = request.input.trim().slice(0, 60);
+    if (nextTitle !== '') {
+      await updateConversationById(db, conversationId, userId, { title: nextTitle });
+      yield { title: nextTitle };
     }
   }
 
@@ -123,7 +129,7 @@ export async function* streamChat(
     return;
   }
 
-  await repository.createMessage({
+  await insertMessage(db, {
     userId,
     conversationId,
     role: 'assistant',

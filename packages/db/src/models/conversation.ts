@@ -1,20 +1,19 @@
 import { and, desc, eq } from 'drizzle-orm';
-import { conversations, messages } from '@mera/db';
-import { db } from '../../db/client';
-import type { Conversation, ConversationUpdates } from './types';
+import type { Database } from '../client';
+import { conversations, messages } from '../schemas';
 
-function toWire(row: typeof conversations.$inferSelect): Conversation {
-  return {
-    id: row.id,
-    title: row.title ?? '',
-    userId: row.userId,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-    metadata: (row.metadata as Record<string, unknown> | null) ?? null,
-  };
+export type ConversationRow = typeof conversations.$inferSelect;
+
+/** Fields a partial update may change. */
+export interface ConversationUpdates {
+  title?: string;
 }
 
-export async function create(userId: string, title?: string): Promise<Conversation> {
+export async function insertConversation(
+  db: Database,
+  userId: string,
+  title?: string,
+): Promise<ConversationRow> {
   const rows = await db
     .insert(conversations)
     .values({ userId, title: title ?? 'New Conversation', metadata: {} })
@@ -22,45 +21,53 @@ export async function create(userId: string, title?: string): Promise<Conversati
 
   const row = rows[0];
   if (row === undefined) throw new Error('conversation insert returned no row');
-  return toWire(row);
+  return row;
 }
 
-export async function listByUser(userId: string): Promise<Conversation[]> {
-  const rows = await db
+export async function listConversationsByUser(
+  db: Database,
+  userId: string,
+): Promise<ConversationRow[]> {
+  return db
     .select()
     .from(conversations)
     .where(eq(conversations.userId, userId))
     .orderBy(desc(conversations.updatedAt));
-  return rows.map(toWire);
 }
 
-export async function findById(id: string, userId: string): Promise<Conversation | null> {
+export async function findConversationById(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<ConversationRow | null> {
   const rows = await db
     .select()
     .from(conversations)
     .where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
     .limit(1);
-  const row = rows[0];
-  return row === undefined ? null : toWire(row);
+  return rows[0] ?? null;
 }
 
-export async function update(
+export async function updateConversationById(
+  db: Database,
   id: string,
   userId: string,
   updates: ConversationUpdates,
-): Promise<Conversation | null> {
+): Promise<ConversationRow | null> {
   const rows = await db
     .update(conversations)
     .set({ ...updates, updatedAt: new Date() })
     .where(and(eq(conversations.id, id), eq(conversations.userId, userId)))
     .returning();
-
-  const row = rows[0];
-  return row === undefined ? null : toWire(row);
+  return rows[0] ?? null;
 }
 
 /** Deletes the conversation's messages first, then the conversation. */
-export async function remove(id: string, userId: string): Promise<boolean> {
+export async function deleteConversationById(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<boolean> {
   const owned = await db
     .select({ id: conversations.id })
     .from(conversations)

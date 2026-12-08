@@ -1,9 +1,11 @@
 import { router } from '@mera/trpc';
+import { chatRouter } from './chat';
 import { userRouter } from './user';
 
 /** Root router; capability routers merge here as they are ported (Phase 5). */
 export const appRouter = router({
   user: userRouter,
+  chat: chatRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -1,47 +1,51 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../integrations/ai/model', () => ({
+vi.mock('@mera/db', () => ({
+  findConversationById: vi.fn(),
+  listMessagesByConversation: vi.fn(),
+  insertMessage: vi.fn(),
+  updateConversationById: vi.fn(),
+}));
+
+vi.mock('../../../integrations/ai/model', () => ({
   createChatModel: vi.fn(() => ({})),
 }));
 
-vi.mock('../agent/runtime', () => ({
+vi.mock('../../../modules/agent/runtime', () => ({
   streamAgent: vi.fn(),
 }));
 
-vi.mock('../knowledge/retrieval', () => ({
+vi.mock('../../../modules/knowledge/retrieval', () => ({
   retrieveKnowledge: vi.fn(),
 }));
 
-vi.mock('../conversation/repository', () => ({
-  findById: vi.fn(),
-  update: vi.fn(),
-}));
+import {
+  findConversationById,
+  insertMessage,
+  listMessagesByConversation,
+  updateConversationById,
+  type ConversationRow,
+  type Database,
+  type MessageRow,
+} from '@mera/db';
+import * as runtime from '../../../modules/agent/runtime';
+import * as retrieval from '../../../modules/knowledge/retrieval';
+import { streamChat, type ChatEvent } from '../stream';
 
-vi.mock('./repository', () => ({
-  listByConversation: vi.fn(),
-  createMessage: vi.fn(),
-}));
-
-import * as runtime from '../agent/runtime';
-import * as retrieval from '../knowledge/retrieval';
-import * as conversationRepository from '../conversation/repository';
-import * as repository from './repository';
-import { streamChat } from './chat';
-import type { ChatEvent } from './chat';
-
+const db = {} as Database;
 const mockedRuntime = vi.mocked(runtime);
 const mockedRetrieval = vi.mocked(retrieval);
-const mockedConversations = vi.mocked(conversationRepository);
-const mocked = vi.mocked(repository);
 
 const CONVERSATION = {
   id: 'conv-1',
   title: 'New Conversation',
   userId: 'user-1',
-  createdAt: '2026-12-03T00:00:00.000Z',
-  updatedAt: '2026-12-03T00:00:00.000Z',
+  createdAt: new Date('2026-12-03T00:00:00.000Z'),
+  updatedAt: new Date('2026-12-03T00:00:00.000Z'),
   metadata: null,
-};
+} as unknown as ConversationRow;
+
+const USER_MESSAGE = { id: 'msg-1' } as unknown as MessageRow;
 
 async function collect(events: AsyncGenerator<ChatEvent>): Promise<ChatEvent[]> {
   const out: ChatEvent[] = [];
@@ -51,18 +55,9 @@ async function collect(events: AsyncGenerator<ChatEvent>): Promise<ChatEvent[]> 
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockedConversations.findById.mockResolvedValue(CONVERSATION);
-  mocked.listByConversation.mockResolvedValue([]);
-  mocked.createMessage.mockResolvedValue({
-    id: 'msg-1',
-    conversationId: 'conv-1',
-    role: 'user',
-    content: 'hello',
-    model: null,
-    parentId: null,
-    createdAt: '2026-12-03T00:00:00.000Z',
-    metadata: null,
-  });
+  vi.mocked(findConversationById).mockResolvedValue(CONVERSATION);
+  vi.mocked(listMessagesByConversation).mockResolvedValue([]);
+  vi.mocked(insertMessage).mockResolvedValue(USER_MESSAGE);
 });
 
 describe('streamChat', () => {
@@ -74,21 +69,15 @@ describe('streamChat', () => {
       yield { type: 'done', content: 'Hello', steps: 1, toolCalls: [] };
     });
 
-    const events = await collect(
-      streamChat('user-1', { input: 'hello', conversationId: 'conv-1' }),
-    );
+    const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
 
     expect(events).toContainEqual({ chunk: 'Hel' });
     expect(events).toContainEqual({ thinking: 'thinking' });
     expect(events).toContainEqual({ done: true, fullResponse: 'Hello', sources: [] });
 
-    const roles = mocked.createMessage.mock.calls.map((call) => call[0].role);
-    expect(roles).toEqual(['user', 'assistant']);
-    expect(mocked.createMessage.mock.calls[1]?.[0]).toMatchObject({
-      role: 'assistant',
-      content: 'Hello',
-      parentId: 'msg-1',
-    });
+    const inputs = vi.mocked(insertMessage).mock.calls.map((call) => call[1]);
+    expect(inputs.map((input) => input.role)).toEqual(['user', 'assistant']);
+    expect(inputs[1]).toMatchObject({ role: 'assistant', content: 'Hello', parentId: 'msg-1' });
   });
 
   it('retrieves attached documents and emits sources', async () => {
@@ -100,7 +89,7 @@ describe('streamChat', () => {
     });
 
     const events = await collect(
-      streamChat('user-1', { input: 'q', conversationId: 'conv-1', documentIds: ['d1'] }),
+      streamChat(db, 'user-1', { input: 'q', conversationId: 'conv-1', documentIds: ['d1'] }),
     );
 
     expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith('user-1', 'q', {
@@ -117,11 +106,11 @@ describe('streamChat', () => {
     });
 
     const events = await collect(
-      streamChat('user-1', { input: 'Plan my trip', conversationId: 'conv-1' }),
+      streamChat(db, 'user-1', { input: 'Plan my trip', conversationId: 'conv-1' }),
     );
 
     expect(events).toContainEqual({ title: 'Plan my trip' });
-    expect(mockedConversations.update).toHaveBeenCalledWith('conv-1', 'user-1', {
+    expect(vi.mocked(updateConversationById)).toHaveBeenCalledWith(db, 'conv-1', 'user-1', {
       title: 'Plan my trip',
     });
   });
@@ -131,9 +120,7 @@ describe('streamChat', () => {
       throw new Error('model unavailable');
     });
 
-    const events = await collect(
-      streamChat('user-1', { input: 'hello', conversationId: 'conv-1' }),
-    );
+    const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
 
     expect(events).toContainEqual({ error: 'model unavailable' });
   });
