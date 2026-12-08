@@ -1,0 +1,91 @@
+# API
+
+> Trạng thái hiện tại: **chưa có Swagger/OpenAPI UI**. `@mera/openapi` còn rỗng
+> (`packages/openapi/src/index.ts` = `export {};`); Phase 6 mới dựng
+> `hono-openapi` + zod + Scalar. Tài liệu này là danh sách endpoint **thật**,
+> đọc từ route file — cập nhật mỗi khi thêm/đổi route.
+
+## Bề mặt
+
+Một host Hono/Node (`apps/server`) phục vụ ba bề mặt, chia theo prefix
+(`apps/server/src/host.ts`):
+
+| Bề mặt | Prefix | Transport | Auth |
+|---|---|---|---|
+| Legacy Express | `/api/v1/*` | Express (đang migrate) | Session cookie (`requireAuth`) |
+| WebAPI | `/webapi/*` | Hono | Công khai / internal JWT cho `/async` |
+| Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6) |
+| tRPC | `/trpc/*` | Hono (`@mera/trpc`) | **chưa mount** (Phase 5) |
+| Better Auth | `/api/auth/*` | Hono | Hạ tầng xác thực |
+
+URL cơ sở:
+
+- **Dev**: web `http://localhost:5173`, server `http://localhost:3001`. Vite proxy
+  `/api/v1` → `3001`; frontend gọi đường dẫn tương đối `/api/v1`.
+- **Prod**: nginx (cổng 80) proxy `/api/` → `server:3001`.
+
+## `/api/v1` — Express legacy
+
+Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
+`requireAuth` (session cookie).
+
+| Method | Path | File |
+|---|---|---|
+| GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
+| GET | `/api/v1/settings` | `modules/settings/routes.ts` |
+| PUT | `/api/v1/settings` | `modules/settings/routes.ts` |
+| GET | `/api/v1/conversations` | `modules/conversation/routes.ts` |
+| POST | `/api/v1/conversations` | `modules/conversation/routes.ts` |
+| GET | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
+| PATCH | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
+| DELETE | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
+| POST | `/api/v1/messages/chat/completions` | `modules/message/routes.ts` (SSE) |
+| GET | `/api/v1/messages/:conversationId` | `modules/message/routes.ts` |
+| POST | `/api/v1/knowledge/folders` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/knowledge/folders/contents` | `modules/knowledge/routes.ts` |
+| PATCH | `/api/v1/knowledge/folders/:folderId` | `modules/knowledge/routes.ts` |
+| DELETE | `/api/v1/knowledge/folders/:folderId` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/knowledge/documents` | `modules/knowledge/routes.ts` |
+| POST | `/api/v1/knowledge/documents/upload` | `modules/knowledge/routes.ts` (multipart) |
+| POST | `/api/v1/knowledge/search` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/knowledge/documents/:documentId/file` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/knowledge/documents/:documentId/ocr` | `modules/knowledge/routes.ts` |
+| PATCH | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
+| DELETE | `/api/v1/knowledge/documents/:documentId` | `modules/knowledge/routes.ts` |
+| GET | `/api/v1/agents` | `modules/agent/routes.ts` |
+| POST | `/api/v1/agents` | `modules/agent/routes.ts` |
+| GET | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
+| PATCH | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
+| DELETE | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
+| POST | `/api/v1/agents/:agentId/run` | `modules/agent/routes.ts` |
+| POST | `/api/v1/agents/:agentId/stream` | `modules/agent/routes.ts` |
+
+## `/webapi` — Hono
+
+| Method | Path | Auth | File |
+|---|---|---|---|
+| GET | `/webapi/health` | công khai | `api/webapi/index.ts` |
+| POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
+| POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
+
+`/async` là router server-to-server cho pipeline knowledge (upload handler gọi
+nội bộ qua `modules/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
+`JWKS_KEY`.
+
+## `/api/auth/*` — Better Auth
+
+Toàn bộ do `auth.handler` xử lý (`api/auth.ts`). Endpoint do Better Auth định
+nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`,
+`GET /api/auth/get-session`, `POST /api/auth/sign-out`.
+
+## Chưa mount
+
+- `/trpc/*` → trả `501` (placeholder, chờ Phase 5).
+- Public REST trên Hono (`packages/openapi`) → chờ Phase 6; hiện `/api/v1` vẫn do
+  Express legacy sở hữu.
+
+## Khoảng trống đã biết
+
+- Frontend gọi `GET /api/v1/quota/status` nhưng server **không có route** này
+  (`apps/web/src/hooks/useChatMessaging.ts`) → `404`.

@@ -21,6 +21,7 @@
 - [Architecture](docs/architecture.md) — system design and roadmap.
 - [Conventions](docs/conventions.md) — layout, naming, module and API conventions.
 - [Data model](docs/data-model.md) — database schema.
+- [API](docs/api.md) — HTTP surfaces and endpoints.
 - [Release notes](docs/release.md) — what changed in each release.
 - [Repository rules](REPO-RULES.md) — rules with supporting evidence.
 
