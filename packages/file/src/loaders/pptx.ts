@@ -15,7 +15,7 @@ function slideText(xml: string): string {
   const document = new DOMParser().parseFromString(xml, 'text/xml');
   const paragraphs = document.getElementsByTagName('a:p');
 
-  return Array.from({ length: paragraphs.length }, (_, index) => paragraphs[index])
+  return Array.from({ length: paragraphs.length }, (_, index) => paragraphs[index]!)
     .map((paragraph) =>
       Array.from(paragraph.getElementsByTagName('a:t'))
         .map((node) => node.textContent ?? '')

@@ -23,6 +23,7 @@
       "@mera/ai": ["./packages/ai/src"],
       "@mera/context": ["./packages/context/src"],
       "@mera/file": ["./packages/file/src"],
+      "@mera/rag": ["./packages/rag/src"],
       "@mera/prompts": ["./packages/prompts/src"],
       "@mera/agent-runtime": ["./packages/agent-runtime/src"],
       "@mera/openapi": ["./packages/openapi/src"]

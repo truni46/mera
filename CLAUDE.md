@@ -70,7 +70,7 @@ Bias về cẩn trọng hơn tốc độ; task nhỏ thì dùng phán đoán.
 ```
 apps/web/       # Vite React SPA: src/modules/<cap>, components/, libs/, routes/
 apps/server/    # Hono host: api/{middleware,trpc,webapi,rest}, services/, modules/
-packages/       # @mera/{types,const,utils,db,config,auth,trpc,ai,context,file,prompts,agent-runtime,openapi}
+packages/       # @mera/{types,const,utils,db,config,auth,trpc,ai,context,file,rag,prompts,agent-runtime,openapi}
 ```
 
 Phụ thuộc một chiều: `apps/*` → `packages/*`. Package **không** import `apps/*`.

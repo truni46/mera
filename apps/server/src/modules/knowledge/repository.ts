@@ -1,10 +1,19 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { documents } from '@mera/db';
+import {
+  asyncTasks,
+  chunks,
+  documentChunks,
+  documents,
+  embeddings,
+  files,
+  globalFiles,
+} from '@mera/db';
 import { db } from '../../db/client';
 import { FOLDER_FILE_TYPE } from './types';
 import type { ContentsRecord, DocumentRecord, DocumentUpdates, FolderRecord } from './types';
 
 type DocumentRow = typeof documents.$inferSelect;
+type FileRow = typeof files.$inferSelect;
 
 /** Soft-deleted rows are treated as gone; a NULL `isDeleted` counts as live. */
 const live = sql`${documents.isDeleted} IS NOT TRUE`;
@@ -12,6 +21,14 @@ const notFolder = sql`${documents.fileType} <> ${FOLDER_FILE_TYPE}`;
 
 function iso(value: Date | null): string | null {
   return value === null ? null : value.toISOString();
+}
+
+function asString(value: unknown): string | null {
+  return typeof value === 'string' ? value : null;
+}
+
+function asNumber(value: unknown): number | null {
+  return typeof value === 'number' ? value : null;
 }
 
 function toFolder(row: DocumentRow): FolderRecord {
@@ -25,7 +42,15 @@ function toFolder(row: DocumentRow): FolderRecord {
   };
 }
 
+/**
+ * Pipeline state rides on `metadata` (set by the upload and pipeline), so the
+ * wire fields the UI polls (`embeddingStatus`, `pageCount`, `fileSize`) come back
+ * without an extra join.
+ */
 function toDocument(row: DocumentRow): DocumentRecord {
+  const metadata = (row.metadata as Record<string, unknown> | null) ?? null;
+  const pages = (row.pages as unknown[] | null) ?? null;
+
   return {
     id: row.id,
     filename: row.filename ?? row.title ?? '',
@@ -34,7 +59,14 @@ function toDocument(row: DocumentRow): DocumentRecord {
     description: row.description,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
-    metadata: (row.metadata as Record<string, unknown> | null) ?? null,
+    metadata,
+    fileSize: asNumber(metadata?.fileSize),
+    pageCount: pages === null ? null : pages.length,
+    chunkCount: asNumber(metadata?.chunkCount),
+    embeddingStatus: asString(metadata?.embeddingStatus),
+    embeddingError: asString(metadata?.embeddingError),
+    ocrStatus: asString(metadata?.ocrStatus),
+    isScanned: metadata?.isScanned === true,
   };
 }
 
@@ -179,3 +211,286 @@ export async function deleteMany(ids: string[], userId: string): Promise<void> {
   if (ids.length === 0) return;
   await db.delete(documents).where(and(eq(documents.userId, userId), inArray(documents.id, ids)));
 }
+
+/** Storage key and file hash for a document, so its object can be reclaimed on delete. */
+export interface DocumentAssets {
+  fileHash: string | null;
+  fileId: string | null;
+  fileType: string;
+  filename: string | null;
+  source: string;
+}
+
+export async function findAssets(
+  documentIds: string[],
+  userId: string,
+): Promise<DocumentAssets[]> {
+  if (documentIds.length === 0) return [];
+  return db
+    .select({
+      source: documents.source,
+      fileId: documents.fileId,
+      fileHash: files.fileHash,
+      fileType: documents.fileType,
+      filename: documents.filename,
+    })
+    .from(documents)
+    .leftJoin(files, eq(files.id, documents.fileId))
+    .where(and(eq(documents.userId, userId), inArray(documents.id, documentIds)));
+}
+
+export async function listChunkIds(documentIds: string[], userId: string): Promise<string[]> {
+  if (documentIds.length === 0) return [];
+  const rows = await db
+    .select({ chunkId: documentChunks.chunkId })
+    .from(documentChunks)
+    .where(and(eq(documentChunks.userId, userId), inArray(documentChunks.documentId, documentIds)));
+  return rows.map((row) => row.chunkId);
+}
+
+export async function deleteChunks(ids: string[], userId: string): Promise<void> {
+  if (ids.length === 0) return;
+  // Embeddings and document_chunks cascade from the chunk rows.
+  await db.delete(chunks).where(and(eq(chunks.userId, userId), inArray(chunks.id, ids)));
+}
+
+export async function deleteFileRows(fileIds: string[], userId: string): Promise<void> {
+  if (fileIds.length === 0) return;
+  await db.delete(files).where(and(eq(files.userId, userId), inArray(files.id, fileIds)));
+}
+
+export interface GlobalFileRecord {
+  fileType: string;
+  hashId: string;
+  size: number;
+  url: string;
+}
+
+export async function findGlobalFile(hashId: string): Promise<GlobalFileRecord | null> {
+  const rows = await db
+    .select({
+      hashId: globalFiles.hashId,
+      fileType: globalFiles.fileType,
+      size: globalFiles.size,
+      url: globalFiles.url,
+    })
+    .from(globalFiles)
+    .where(eq(globalFiles.hashId, hashId))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export interface UpsertGlobalFileInput {
+  creator: string;
+  fileType: string;
+  hashId: string;
+  size: number;
+  url: string;
+}
+
+export async function upsertGlobalFile(input: UpsertGlobalFileInput): Promise<void> {
+  await db
+    .insert(globalFiles)
+    .values(input)
+    .onConflictDoUpdate({
+      target: globalFiles.hashId,
+      set: { accessedAt: new Date(), url: input.url, size: input.size, fileType: input.fileType },
+    });
+}
+
+export interface StoredFileInput {
+  fileHash: string;
+  fileType: string;
+  name: string;
+  parentId: string | null;
+  size: number;
+  url: string;
+  userId: string;
+}
+
+export async function createFile(input: StoredFileInput): Promise<string> {
+  const rows = await db.insert(files).values(input).returning({ id: files.id });
+  const row = rows[0];
+  if (row === undefined) throw new Error('file insert returned no row');
+  return row.id;
+}
+
+export async function countFilesByHash(fileHash: string): Promise<number> {
+  const rows = await db
+    .select({ total: sql<number>`count(*)::int` })
+    .from(files)
+    .where(eq(files.fileHash, fileHash));
+  return rows[0]?.total ?? 0;
+}
+
+export interface FileInfo {
+  fileType: string;
+  id: string;
+  name: string;
+  size: number;
+  url: string;
+}
+
+export async function findFileById(id: string, userId: string): Promise<FileInfo | null> {
+  const rows = await db
+    .select({
+      id: files.id,
+      name: files.name,
+      url: files.url,
+      size: files.size,
+      fileType: files.fileType,
+    })
+    .from(files)
+    .where(and(eq(files.id, id), eq(files.userId, userId)))
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function deleteGlobalFile(hashId: string): Promise<void> {
+  await db.delete(globalFiles).where(eq(globalFiles.hashId, hashId));
+}
+
+export interface NewDocumentInput {
+  fileId: string;
+  fileType: string;
+  filename: string;
+  metadata: Record<string, unknown>;
+  parentId: string | null;
+  source: string;
+  title: string;
+  userId: string;
+}
+
+export async function createDocument(input: NewDocumentInput): Promise<DocumentRecord> {
+  const rows = await db
+    .insert(documents)
+    .values({
+      userId: input.userId,
+      parentId: input.parentId,
+      title: input.title,
+      filename: input.filename,
+      fileType: input.fileType,
+      sourceType: 'file',
+      source: input.source,
+      fileId: input.fileId,
+      metadata: input.metadata,
+      pages: [],
+      totalCharCount: 0,
+      totalLineCount: 0,
+    })
+    .returning();
+
+  const row = rows[0];
+  if (row === undefined) throw new Error('document insert returned no row');
+  return toDocument(row);
+}
+
+export async function saveParsedContent(
+  documentId: string,
+  userId: string,
+  data: { content: string; pages: unknown[]; totalCharCount: number; totalLineCount: number },
+): Promise<void> {
+  await db
+    .update(documents)
+    .set({ ...data, updatedAt: new Date() })
+    .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+}
+
+/** Read-modify-write of `documents.metadata`, used to track pipeline status. */
+export async function mergeDocumentMetadata(
+  documentId: string,
+  userId: string,
+  patch: Record<string, unknown>,
+): Promise<void> {
+  const rows = await db
+    .select({ metadata: documents.metadata })
+    .from(documents)
+    .where(and(eq(documents.id, documentId), eq(documents.userId, userId)))
+    .limit(1);
+
+  const current = (rows[0]?.metadata as Record<string, unknown> | null) ?? {};
+  await db
+    .update(documents)
+    .set({ metadata: { ...current, ...patch }, updatedAt: new Date() })
+    .where(and(eq(documents.id, documentId), eq(documents.userId, userId)));
+}
+
+export async function insertChunks(
+  userId: string,
+  documentId: string,
+  items: { index: number; text: string }[],
+): Promise<{ id: string; text: string | null }[]> {
+  if (items.length === 0) return [];
+
+  const rows = await db
+    .insert(chunks)
+    .values(
+      items.map((item) => ({
+        userId,
+        text: item.text,
+        index: item.index,
+        type: 'DocumentChunk',
+      })),
+    )
+    .returning({ id: chunks.id, text: chunks.text });
+
+  await db
+    .insert(documentChunks)
+    .values(rows.map((row) => ({ documentId, chunkId: row.id, userId })));
+
+  return rows;
+}
+
+export async function listChunkTexts(
+  documentId: string,
+  userId: string,
+): Promise<{ id: string; text: string | null }[]> {
+  return db
+    .select({ id: chunks.id, text: chunks.text })
+    .from(chunks)
+    .innerJoin(documentChunks, eq(documentChunks.chunkId, chunks.id))
+    .where(and(eq(documentChunks.documentId, documentId), eq(chunks.userId, userId)))
+    .orderBy(chunks.index);
+}
+
+export async function insertEmbeddings(
+  userId: string,
+  model: string,
+  rows: { chunkId: string; vector: number[] }[],
+): Promise<void> {
+  if (rows.length === 0) return;
+  await db.insert(embeddings).values(
+    rows.map((row) => ({
+      userId,
+      model,
+      chunkId: row.chunkId,
+      embeddings: row.vector,
+    })),
+  );
+}
+
+export async function createTask(userId: string, type: string, status: string): Promise<string> {
+  const rows = await db
+    .insert(asyncTasks)
+    .values({ userId, type, status })
+    .returning({ id: asyncTasks.id });
+  const row = rows[0];
+  if (row === undefined) throw new Error('task insert returned no row');
+  return row.id;
+}
+
+export async function updateTask(
+  taskId: string,
+  patch: { duration?: number; error?: unknown; status?: string },
+): Promise<void> {
+  await db.update(asyncTasks).set(patch).where(eq(asyncTasks.id, taskId));
+}
+
+export async function setFileTasks(
+  fileId: string,
+  patch: { chunkTaskId?: string; embeddingTaskId?: string },
+): Promise<void> {
+  await db.update(files).set(patch).where(eq(files.id, fileId));
+}
+
+export type { FileRow };

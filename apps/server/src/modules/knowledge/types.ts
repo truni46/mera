@@ -17,6 +17,12 @@ export const listQuery = z.object({
   parentId: z.string().optional(),
 });
 
+/** Query for the multipart upload route; `scope` is accepted for wire compatibility. */
+export const uploadQuery = z.object({
+  scope: z.string().optional(),
+  parentId: z.string().optional(),
+});
+
 /** Document fields a PATCH may change; every other key is dropped. */
 export const updateBody = z.object({
   title: z.string().optional(),

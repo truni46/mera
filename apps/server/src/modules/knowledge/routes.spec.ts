@@ -12,6 +12,24 @@ vi.mock('./repository', () => ({
   remove: vi.fn(),
   getSubtreeIds: vi.fn(),
   deleteMany: vi.fn(),
+  findAssets: vi.fn(),
+  listChunkIds: vi.fn(),
+  deleteChunks: vi.fn(),
+  deleteFileRows: vi.fn(),
+  countFilesByHash: vi.fn(),
+  deleteGlobalFile: vi.fn(),
+  findGlobalFile: vi.fn(),
+  upsertGlobalFile: vi.fn(),
+  createFile: vi.fn(),
+  createDocument: vi.fn(),
+  saveParsedContent: vi.fn(),
+  mergeDocumentMetadata: vi.fn(),
+  insertChunks: vi.fn(),
+  listChunkTexts: vi.fn(),
+  insertEmbeddings: vi.fn(),
+  createTask: vi.fn(),
+  updateTask: vi.fn(),
+  setFileTasks: vi.fn(),
 }));
 
 vi.mock('../../auth', () => ({
@@ -51,6 +69,10 @@ beforeEach(() => {
   vi.resetAllMocks();
   mockSession();
   mocked.listChildren.mockResolvedValue({ folders: [], documents: [] });
+  // Delete paths gather assets/chunks before removing a row.
+  mocked.findAssets.mockResolvedValue([]);
+  mocked.listChunkIds.mockResolvedValue([]);
+  mocked.countFilesByHash.mockResolvedValue(0);
 });
 
 describe('POST /api/v1/knowledge/folders', () => {

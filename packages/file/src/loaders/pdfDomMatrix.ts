@@ -8,7 +8,7 @@ function readInit(init?: MatrixInit | null): Matrix2D {
   if (Array.isArray(init) || ArrayBuffer.isView(init)) {
     const values = Array.from(init as ArrayLike<number>);
     if (values.length === 6) return values as Matrix2D;
-    if (values.length === 16) return [values[0], values[1], values[4], values[5], values[12], values[13]];
+    if (values.length === 16) return [values[0]!, values[1]!, values[4]!, values[5]!, values[12]!, values[13]!];
     throw new TypeError(`Expected 6 or 16 matrix values, received ${values.length}`);
   }
   const { a, b, c, d, e, f } = init as Exclude<MatrixInit, ArrayLike<number>>;

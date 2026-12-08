@@ -2592,13 +2592,13 @@
         },
         "chunkTaskId": {
           "name": "chunkTaskId",
-          "type": "text",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },
         "embeddingTaskId": {
           "name": "embeddingTaskId",
-          "type": "text",
+          "type": "uuid",
           "primaryKey": false,
           "notNull": false
         },

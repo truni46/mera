@@ -2,17 +2,19 @@ import type { Request, Response } from 'express';
 import { ApiError } from '../../common/errors';
 import { currentUser } from '../../common/deps';
 import { pathParam } from '../../common/params';
-import { createFolderBody, listQuery, renameBody, updateBody } from './types';
+import { createFolderBody, listQuery, renameBody, updateBody, uploadQuery } from './types';
 import {
   createFolder,
   deleteDocument,
   deleteFolder,
   getContents,
   getDocument,
+  getDocumentFile,
   getFolder,
   listDocuments,
   renameFolder,
   updateDocument,
+  uploadDocuments,
 } from './service';
 
 export async function folderCreate(req: Request, res: Response): Promise<void> {
@@ -120,4 +122,56 @@ export async function documentRemove(req: Request, res: Response): Promise<void>
     throw new ApiError(404, 'Document not found');
   }
   res.json({ status: 'success' });
+}
+
+export async function documentUpload(req: Request, res: Response): Promise<void> {
+  const parsed = uploadQuery.safeParse(req.query);
+  if (!parsed.success) {
+    throw new ApiError(422, 'Invalid query');
+  }
+
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
+  if (files.length === 0) {
+    throw new ApiError(400, 'No files uploaded');
+  }
+
+  const userId = currentUser(req).id;
+  const parentId = parsed.data.parentId ?? null;
+  if (parentId !== null) {
+    const folder = await getFolder(parentId, userId);
+    if (folder === null) {
+      throw new ApiError(400, 'Parent folder not found');
+    }
+  }
+
+  const documents = await uploadDocuments(
+    userId,
+    files.map((file) => ({
+      buffer: file.buffer,
+      mimetype: file.mimetype,
+      originalname: file.originalname,
+      size: file.size,
+    })),
+    { parentId },
+  );
+
+  res.json(documents);
+}
+
+export async function documentFile(req: Request, res: Response): Promise<void> {
+  const file = await getDocumentFile(pathParam(req, 'documentId'), currentUser(req).id);
+  if (file === null) {
+    throw new ApiError(404, 'Document not found');
+  }
+
+  res.setHeader('Content-Type', file.contentType);
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="${encodeURIComponent(file.filename)}"`,
+  );
+  res.send(file.buffer);
+}
+
+export async function documentOcr(_req: Request, _res: Response): Promise<void> {
+  throw new ApiError(404, 'OCR text is not available for this document');
 }

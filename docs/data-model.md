@@ -104,7 +104,9 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 **`knowledgeBaseFiles`** — n-n: `knowledgeBaseId`+`fileId` (PK), `userId`.
 
 **`documents`** — nội dung đã parse (file hoặc web/agent):
-`id` (varchar PK), `title`, `description`, `content` (text), `fileType` (notNull), `filename`, `totalCharCount`/`totalLineCount` (int, notNull), `metadata` (jsonb), `pages` (jsonb `LobeDocumentPage[]`), `sourceType` (enum `file|web|api|topic|agent`), `source` (notNull), `fileId` (FK), `knowledgeBaseId` (FK), `parentId` (FK self, cây folder), `editorData` (jsonb), `slug`, `userId` (notNull) + timestamps/soft-delete.
+`id` (varchar PK), `title`, `description`, `content` (text), `fileType` (notNull; mime cho file, `custom/folder` cho folder), `filename`, `totalCharCount`/`totalLineCount` (int, notNull), `metadata` (jsonb), `pages` (jsonb `LobeDocumentPage[]`), `sourceType` (enum `file|web|api|topic|agent`), `source` (notNull; key object storage cho file), `fileId` (FK), `knowledgeBaseId` (FK), `parentId` (FK self, cây folder), `editorData` (jsonb), `slug`, `userId` (notNull) + timestamps/soft-delete.
+
+> Trạng thái pipeline nằm trong `documents.metadata`: `embeddingStatus` (`pending|processing|completed|failed`), `embeddingError`, `chunkCount`, `fileSize`, `mimeType`. Frontend poll qua `GET /documents/:id`.
 
 **`chunks`**: `id` (uuid PK), `text`, `abstract`, `metadata` (jsonb), `index` (int), `type` (varchar), `userId` + timestamps.
 
@@ -129,7 +131,7 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 | `topic` (+`topicDocuments`) | `conversations` (+`conversationDocuments`) | `topics`→`conversations`; `sessions` legacy bỏ |
 | `message` (+`messagePlugins`,`messagesFiles`,`messageTranslates`) | như trên | bỏ `messageGroups`/`threads` v1 |
 | `file`/`globalFiles`/`knowledgeBases`/`knowledgeBaseFiles`/`documents` | như trên | giữ |
-| `rag` (`chunks`/`embeddings`/`documentChunks`) | như trên | pgvector; sau này `@mera/rag` |
+| `rag` (`chunks`/`embeddings`/`documentChunks`) | như trên | pgvector; chunking ở `@mera/rag` |
 | `asyncTask` | `asyncTasks` | giữ |
 
 **Không mang sang v1**: `workspace`, `chatGroup`, `thread` (hoãn), `project`, `goal*`, `task*`, `channel`, `connector`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, `userMemories` (thêm khi có tính năng), marketplace.

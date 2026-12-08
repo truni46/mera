@@ -53,8 +53,30 @@ const schema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().default(''),
   R2_REGION: z.string().default('auto'),
 
+  // Embedding provider. `generic` speaks the OpenAI `/embeddings` contract, so it
+  // also covers OpenRouter, vLLM, Ollama's OpenAI shim and most self-hosted servers.
+  EMBEDDING_PROVIDER: z.string().default('generic'),
+  EMBEDDING_BASE_URL: z.string().default(''),
+  EMBEDDING_API_KEY: z.string().default(''),
+  EMBEDDING_MODEL: z.string().default(''),
+  EMBEDDING_DIM: z.coerce.number().default(1024),
+  EMBEDDING_BATCH_SIZE: z.coerce.number().default(8),
+  EMBEDDING_CONCURRENCY: z.coerce.number().default(2),
+
+  // Knowledge chunking (characters) and the hard cap for a single parsed file.
+  FILE_CHUNK_SIZE: z.coerce.number().default(1200),
+  FILE_CHUNK_OVERLAP: z.coerce.number().default(100),
+  MAX_FILE_PARSE_SIZE: z.coerce.number().default(50 * 1024 * 1024),
+  UPLOAD_MAX_FILE_SIZE: z.coerce.number().default(50 * 1024 * 1024),
+  UPLOAD_MAX_FILES: z.coerce.number().default(20),
+
   AUTH_SECRET: z.string().default('super-secret-key-change-this'),
   AUTH_BASE_URL: z.string().default('http://localhost:3001'),
+
+  // Server-to-server calls to the internal async router. The token defaults to
+  // AUTH_SECRET; the URL defaults to AUTH_BASE_URL.
+  INTERNAL_API_TOKEN: z.string().default(''),
+  INTERNAL_APP_URL: z.string().default(''),
 });
 
 const raw = schema.parse(process.env);
@@ -97,8 +119,30 @@ export const env = {
     secretAccessKey: raw.R2_SECRET_ACCESS_KEY,
     region: raw.R2_REGION,
   },
+  embedding: {
+    provider: raw.EMBEDDING_PROVIDER,
+    baseUrl: raw.EMBEDDING_BASE_URL,
+    apiKey: raw.EMBEDDING_API_KEY,
+    model: raw.EMBEDDING_MODEL,
+    dim: raw.EMBEDDING_DIM,
+    batchSize: raw.EMBEDDING_BATCH_SIZE,
+    concurrency: raw.EMBEDDING_CONCURRENCY,
+  },
+  chunk: {
+    size: raw.FILE_CHUNK_SIZE,
+    overlap: raw.FILE_CHUNK_OVERLAP,
+  },
+  uploads: {
+    maxFileSize: raw.UPLOAD_MAX_FILE_SIZE,
+    maxFiles: raw.UPLOAD_MAX_FILES,
+    maxParseSize: raw.MAX_FILE_PARSE_SIZE,
+  },
   auth: {
     secret: raw.AUTH_SECRET,
     baseUrl: raw.AUTH_BASE_URL,
+  },
+  internal: {
+    appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
+    token: raw.INTERNAL_API_TOKEN || raw.AUTH_SECRET,
   },
 } as const;

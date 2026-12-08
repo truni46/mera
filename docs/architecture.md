@@ -66,11 +66,11 @@ mera/
 │   ├── trpc/                    # @mera/trpc        — init, context, middleware, client
 │   ├── ai/                      # @mera/ai          — hạ tầng model (xem §11): providers, models, streaming, tokens, embeddings
 │   ├── context/                 # @mera/context     — pipeline ngữ cảnh (chọn/nén lịch sử, ghép prompt)
-│   ├── file/                    # @mera/file        — parser tài liệu (pdf/docx/xlsx)
+│   ├── file/                    # @mera/file        — parser tài liệu (pdf/docx/xlsx/pptx/text)
+│   ├── rag/                     # @mera/rag         — chunking + vector store + retrieval
 │   ├── prompts/                 # @mera/prompts     — template prompt
 │   ├── agent-runtime/           # @mera/agent-runtime — agent orchestration engine (không DB)
 │   └── openapi/                 # @mera/openapi     — Public REST: routes/ controllers/ middleware/ spec.ts
-│   # (sau này) rag/            # @mera/rag         — chunking + vector store + retrieval
 │
 ├── e2e/
 └── docs/
@@ -216,9 +216,21 @@ Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) �
 
 ### Khác
 
-- `@mera/file`: parser tài liệu (pdf/docx/xlsx) cho knowledge.
-- **`@mera/rag` (sau này)**: chunking + vector store (pgvector) + retrieval. **Dùng `@mera/ai/embeddings`** để sinh vector, `@mera/ai` để gọi model. RAG **không** tự gọi model — embedding adapter ở `ai`, logic RAG ở `rag`.
+- `@mera/file`: parser tài liệu (pdf/docx/xlsx/pptx + text) cho knowledge.
+- **`@mera/rag`**: chunking + vector store (pgvector) + retrieval. **Dùng `@mera/ai/embeddings`** để sinh vector, `@mera/ai` để gọi model. RAG **không** tự gọi model — embedding adapter ở `ai`, logic RAG ở `rag`.
 - RAG/embedding/OCR: tự xây (parser + pgvector) — xem §15.
+
+### Pipeline knowledge (upload → parse → chunk → embed)
+
+Giống LobeHub nhưng gọn cho một process:
+
+1. **Upload** (`POST /api/v1/knowledge/documents/upload`, multipart field `files`) → ghi bytes vào object storage (local `data/uploads` hoặc R2), dedupe theo sha256 qua `globalFiles`, rồi tạo `files` + `documents` (`sourceType='file'`).
+2. **Chạy nền** (`modules/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/ai/embeddings`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
+3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `GET /documents/:id`.
+
+Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng `x-internal-token` (`INTERNAL_API_TOKEN`, mặc định = `AUTH_SECRET`). Phía server gọi nó qua `modules/knowledge/trigger.ts` tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
+
+Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/src/common/storage/`.
 
 ## 12. Mapping directory Lobehub → Mera
 
@@ -234,6 +246,8 @@ Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) �
 | `packages/const` | `packages/const` | giữ |
 | `packages/utils` | `packages/utils` | giữ |
 | `packages/file-loaders` | `packages/file` | parser tài liệu |
+| `server/modules/ContentChunk` (+`services/chunk`) | `packages/rag` + `modules/knowledge/pipeline.ts` | chunking + pipeline |
+| `server/modules/S3` | `apps/server/src/common/storage` | adapter object storage (local + R2) |
 | `packages/prompts` | `packages/prompts` | giữ |
 | `packages/model-runtime` (+`model-bank`,`fetch-sse`,`token-estimator`) | `packages/ai` | gom vào một package |
 | `packages/context-engine` | `packages/context` | tách riêng khỏi `ai` |

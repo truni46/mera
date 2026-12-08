@@ -25,6 +25,12 @@ export const errorHandler: ErrorRequestHandler = (error, req, res, _next) => {
     return;
   }
 
+  // Upload limit breaches surface from multer; they are client errors, not 500s.
+  if (error instanceof Error && error.name === 'MulterError') {
+    res.status(400).json({ detail: error.message });
+    return;
+  }
+
   logger.error({ err: error, method: req.method, path: req.originalUrl }, 'unhandled error');
   res.status(500).json({ detail: 'Internal server error' });
 };

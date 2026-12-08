@@ -8,6 +8,7 @@ import {
   pgTable,
   primaryKey,
   text,
+  uuid,
   varchar,
 } from 'drizzle-orm/pg-core';
 import { createInsertSchema } from 'drizzle-zod';
@@ -84,8 +85,8 @@ export const files = pgTable(
       onDelete: 'set null',
     }),
     metadata: jsonb('metadata').$type<Record<string, unknown>>(),
-    chunkTaskId: text('chunkTaskId').references(() => asyncTasks.id, { onDelete: 'set null' }),
-    embeddingTaskId: text('embeddingTaskId').references(() => asyncTasks.id, {
+    chunkTaskId: uuid('chunkTaskId').references(() => asyncTasks.id, { onDelete: 'set null' }),
+    embeddingTaskId: uuid('embeddingTaskId').references(() => asyncTasks.id, {
       onDelete: 'set null',
     }),
     visibility: text('visibility', { enum: ['private', 'public'] }).default('public').notNull(),
