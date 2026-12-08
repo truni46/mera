@@ -164,7 +164,7 @@ Cả ba mount trong một app Hono ở `apps/server/src/app.ts`. Ngoài ba bề 
 
 ## 10. Config / env / logger
 
-- `@mera/config`: parse env bằng zod (fail fast), logger có cấu trúc, class `AppError` + `notFound`/`errorHandler`; gồm env cho Better Auth (`BETTER_AUTH_SECRET`, base URL, provider key).
+- `@mera/config`: parse env bằng zod (fail fast), logger có cấu trúc, class `AppError` + `notFound`/`errorHandler`; expand `${VAR}` trong `.env` (dotenv-expand); gồm env cho Better Auth (`AUTH_SECRET` — optional, Better Auth tự fallback ở dev), `JWKS_KEY`/`INTERNAL_JWT_EXPIRATION` cho JWT nội bộ, base URL, key provider.
 - Không đọc `process.env` rải rác; mọi nơi import từ `@mera/config`.
 
 ## 11. AI runtime (TypeScript)
@@ -228,7 +228,7 @@ Giống LobeHub nhưng gọn cho một process:
 2. **Chạy nền** (`modules/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/ai/embeddings`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
 3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `GET /documents/:id`.
 
-Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng `x-internal-token` (`INTERNAL_API_TOKEN`, mặc định = `AUTH_SECRET`). Phía server gọi nó qua `modules/knowledge/trigger.ts` tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
+Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng **JWT nội bộ RS256** (`Authorization: Bearer`, ký từ `JWKS_KEY`, hạn `INTERNAL_JWT_EXPIRATION` mặc định `30s`) — tách hẳn khỏi `AUTH_SECRET` giống LobeHub. Phía server ký token trong `modules/knowledge/trigger.ts` và gọi tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
 
 Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/src/common/storage/`.
 

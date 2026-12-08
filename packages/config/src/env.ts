@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
+import { expand } from 'dotenv-expand';
 import { z } from 'zod';
 
 function findRepoRoot(): string {
@@ -19,9 +20,27 @@ const repoRoot = findRepoRoot();
 const appEnv = process.env.APP_ENV ?? 'local';
 
 // Loading order: base, then env override, then local. Later files win.
-loadEnv({ path: resolve(repoRoot, '.env') });
-loadEnv({ path: resolve(repoRoot, `.env.${appEnv}`), override: true });
-loadEnv({ path: resolve(repoRoot, '.env.local'), override: true });
+const parsed: Record<string, string> = {};
+function loadFile(path: string, override: boolean): void {
+  const result = loadEnv({ path, override });
+  if (result.parsed) Object.assign(parsed, result.parsed);
+}
+
+loadFile(resolve(repoRoot, '.env'), false);
+loadFile(resolve(repoRoot, `.env.${appEnv}`), true);
+loadFile(resolve(repoRoot, '.env.local'), true);
+
+// Expand `${VAR}` / `$VAR` references (e.g. `http://${DOMAIN}:5173`). Only keys that
+// dotenv actually applied are expanded, so a real shell variable keeps precedence
+// over the same key in `.env`.
+const applied = Object.fromEntries(
+  Object.entries(parsed).filter(([key, value]) => process.env[key] === value),
+);
+expand({ parsed: applied });
+
+/** Positive relative duration jose's `setExpirationTime` accepts (e.g. `30s`, `5m`). */
+const INTERNAL_JWT_EXPIRATION_PATTERN =
+  /^\d+(?:\.\d+)? ?(?:seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h|days?|d|weeks?|w|years?|yrs?|y)$/i;
 
 const schema = z.object({
   APP_ENV: z.string().default('local'),
@@ -70,12 +89,23 @@ const schema = z.object({
   UPLOAD_MAX_FILE_SIZE: z.coerce.number().default(50 * 1024 * 1024),
   UPLOAD_MAX_FILES: z.coerce.number().default(20),
 
-  AUTH_SECRET: z.string().default('super-secret-key-change-this'),
+  // Optional: Better Auth falls back to BETTER_AUTH_SECRET or a generated dev
+  // secret when it is unset, mirroring LobeHub. Set a strong value in production.
+  AUTH_SECRET: z.string().optional(),
   AUTH_BASE_URL: z.string().default('http://localhost:3001'),
 
-  // Server-to-server calls to the internal async router. The token defaults to
-  // AUTH_SECRET; the URL defaults to AUTH_BASE_URL.
-  INTERNAL_API_TOKEN: z.string().default(''),
+  // Internal service JWT (RS256 JWKS) used to authenticate the async router, kept
+  // separate from the session secret. Generate a key with `pnpm gen:jwk`.
+  JWKS_KEY: z.string().optional(),
+  INTERNAL_JWT_EXPIRATION: z
+    .string()
+    .regex(
+      INTERNAL_JWT_EXPIRATION_PATTERN,
+      'INTERNAL_JWT_EXPIRATION needs a positive duration with a unit, e.g. "15s" or "1m"',
+    )
+    .default('30s'),
+
+  // Base URL the server uses to call its own async router; defaults to AUTH_BASE_URL.
   INTERNAL_APP_URL: z.string().default(''),
 });
 
@@ -140,9 +170,10 @@ export const env = {
   auth: {
     secret: raw.AUTH_SECRET,
     baseUrl: raw.AUTH_BASE_URL,
+    jwksKey: raw.JWKS_KEY,
+    internalJwtExpiration: raw.INTERNAL_JWT_EXPIRATION,
   },
   internal: {
     appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
-    token: raw.INTERNAL_API_TOKEN || raw.AUTH_SECRET,
   },
 } as const;

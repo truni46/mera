@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { env } from '@mera/config';
+import { verifyInternalJwt } from '../../common/internalJwt';
 import { runChunking, runEmbedding } from '../../modules/knowledge/pipeline';
 
 const jobSchema = z.object({
@@ -18,7 +18,9 @@ const jobSchema = z.object({
 export const asyncApi = new Hono();
 
 asyncApi.use('*', async (c, next) => {
-  if (c.req.header('x-internal-token') !== env.internal.token) {
+  const header = c.req.header('authorization') ?? '';
+  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : '';
+  if (token.length === 0 || !(await verifyInternalJwt(token))) {
     return c.json({ detail: 'Unauthorized' }, 401);
   }
   await next();

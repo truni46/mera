@@ -7,6 +7,10 @@ vi.mock('./repository', () => ({
   mergeDocumentMetadata: vi.fn(),
 }));
 
+vi.mock('../../common/internalJwt', () => ({
+  signInternalJwt: vi.fn(async () => 'signed-jwt'),
+}));
+
 import { env } from '@mera/config';
 import * as repository from './repository';
 import { triggerChunking, triggerEmbedding } from './trigger';
@@ -40,7 +44,7 @@ describe('triggerChunking', () => {
 
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(url).toBe(`${env.internal.appUrl}/webapi/async/knowledge/chunk`);
-    expect(init.headers['x-internal-token']).toBe(env.internal.token);
+    expect(init.headers.Authorization).toBe('Bearer signed-jwt');
     expect(JSON.parse(init.body)).toEqual({ ...job, taskId: 'task-1' });
   });
 

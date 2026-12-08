@@ -3,7 +3,7 @@ import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 
 export interface AuthOptions {
-  secret: string;
+  secret?: string;
   baseUrl: string;
   trustedOrigins: string[];
 }

@@ -1,4 +1,5 @@
 import { env, logger } from '@mera/config';
+import { signInternalJwt } from '../../common/internalJwt';
 import * as repository from './repository';
 
 export interface PipelineJob {
@@ -14,9 +15,10 @@ function errorPayload(error: unknown): { message: string; name: string } {
 }
 
 async function callAsyncRouter(path: string, body: unknown): Promise<void> {
+  const token = await signInternalJwt();
   const response = await fetch(`${env.internal.appUrl}/webapi/async/knowledge/${path}`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-internal-token': env.internal.token },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
   });
 
