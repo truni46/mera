@@ -32,13 +32,6 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 | Method | Path | File |
 |---|---|---|
 | GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
-| GET | `/api/v1/conversations` | `modules/conversation/routes.ts` |
-| POST | `/api/v1/conversations` | `modules/conversation/routes.ts` |
-| GET | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
-| PATCH | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
-| DELETE | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
-| POST | `/api/v1/messages/chat/completions` | `modules/message/routes.ts` (SSE) |
-| GET | `/api/v1/messages/:conversationId` | `modules/message/routes.ts` |
 | POST | `/api/v1/knowledge/folders` | `modules/knowledge/routes.ts` |
 | GET | `/api/v1/knowledge/folders/contents` | `modules/knowledge/routes.ts` |
 | PATCH | `/api/v1/knowledge/folders/:folderId` | `modules/knowledge/routes.ts` |
@@ -64,6 +57,7 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 | Method | Path | Auth | File |
 |---|---|---|---|
 | GET | `/webapi/health` | công khai | `api/webapi/index.ts` |
+| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE) |
 | POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 
@@ -83,6 +77,12 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | `user.me` | query | session (`authedProcedure`) | `api/trpc/user/index.ts` |
 | `user.getSettings` | query | session (`authedProcedure`) | `api/trpc/user/index.ts` |
 | `user.updateSettings` | mutation | session (`authedProcedure`) | `api/trpc/user/index.ts` |
+| `chat.listConversations` | query | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `chat.getConversation` | query | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `chat.createConversation` | mutation | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `chat.updateConversation` | mutation | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `chat.deleteConversation` | mutation | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
+| `chat.history` | query | session (`authedProcedure`) | `api/trpc/chat/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 
