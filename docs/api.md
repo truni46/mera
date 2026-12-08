@@ -87,5 +87,5 @@ nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`
 
 ## Khoảng trống đã biết
 
-- Frontend gọi `GET /api/v1/quota/status` nhưng server **không có route** này
-  (`apps/web/src/hooks/useChatMessaging.ts`) → `404`.
+- `GET /api/v1/quota/status` không tồn tại trên server → `404`. UI quota tạm ẩn;
+  component `QuotaWidget` giữ lại cho sau, hook `useChatMessaging` không còn gọi.

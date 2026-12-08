@@ -8,7 +8,6 @@ import {
 } from 'react';
 import { ArrowUp, FileText, Mic, Plus, Square, X } from 'lucide-react';
 import SlashCommandMenu from './SlashCommandMenu';
-import QuotaWidget from '../QuotaWidget';
 import { DocumentPickerModal } from '@/modules/knowledge';
 import {
   Attachment,
@@ -19,7 +18,7 @@ import {
   AttachmentTitle,
 } from '@/components/ui/attachment';
 import { InputGroup, InputGroupButton } from '@/components/ui/input-group';
-import type { DocumentItem, QuotaStatus } from '../../types';
+import type { DocumentItem } from '../../types';
 
 interface SlashCommand {
   [key: string]: unknown;
@@ -105,9 +104,6 @@ interface ChatInputProps {
   conversationId: string | null;
   onSend: (message: string) => void;
   disabled?: boolean;
-  quotaBlocked?: boolean;
-  quota?: QuotaStatus | null;
-  quotaWarning?: boolean;
   selectedDocs?: AttachedDoc[];
   onDocumentsConfirm: (docs: DocumentItem[]) => void;
   onDocumentRemove: (docId: string) => void;
@@ -119,9 +115,6 @@ export default function ChatInput({
   conversationId,
   onSend,
   disabled = false,
-  quotaBlocked = false,
-  quota = null,
-  quotaWarning = false,
   selectedDocs = [],
   onDocumentsConfirm,
   onDocumentRemove,
@@ -325,7 +318,6 @@ export default function ChatInput({
               >
                 <Plus />
               </InputGroupButton>
-              {quota && <QuotaWidget quota={quota} warning={quotaWarning} inline />}
             </div>
 
             <div className="relative min-w-0 flex-1 pt-2">
@@ -384,14 +376,6 @@ export default function ChatInput({
               </InputGroupButton>
             )}
           </div>
-
-          {quotaBlocked && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center rounded-3xl bg-white/80">
-              <span className="text-destructive text-sm font-medium">
-                Quota exceeded. Please wait for reset.
-              </span>
-            </div>
-          )}
         </InputGroup>
 
         <div className="text-text-muted mt-3 text-center text-xs font-medium opacity-80 md:text-sm">

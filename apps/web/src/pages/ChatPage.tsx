@@ -26,9 +26,6 @@ export default function ChatPage() {
     streamingThinking,
     thinkingDuration,
     agentGroups,
-    quotaStatus,
-    quotaWarning,
-    quotaBlocked,
     selectedDocs,
     viewingDocument,
     setViewingDocument,
@@ -129,10 +126,7 @@ export default function ChatPage() {
             <ChatInput
               conversationId={activeConversationId}
               onSend={handleSendMessage}
-              disabled={(isTyping && !isStreaming) || quotaBlocked}
-              quotaBlocked={quotaBlocked}
-              quota={quotaStatus}
-              quotaWarning={quotaWarning}
+              disabled={isTyping && !isStreaming}
               selectedDocs={selectedDocs}
               onDocumentsConfirm={handleDocumentsConfirm}
               onDocumentRemove={handleDocumentRemove}

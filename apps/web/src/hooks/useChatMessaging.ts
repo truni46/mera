@@ -1,6 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import conversationService from '../services/conversationService';
-import apiService from '../services/apiService';
 import streamingService from '../services/streamingService';
 import agentStreamService from '../services/agentStreamService';
 import { documentService } from '@/modules/knowledge';
@@ -53,6 +52,7 @@ export default function useChatMessaging({
   const [streamingThinking, setStreamingThinking] = useState<string | null>(null);
   const [thinkingDuration, setThinkingDuration] = useState<number | null>(null);
   const [agentGroups, setAgentGroups] = useState<AgentGroup[] | null>(null);
+  // Kept for the upcoming quota service; not surfaced in the UI yet (docs/api.md).
   const [quotaStatus, setQuotaStatus] = useState<QuotaStatus | null>(null);
   const [quotaWarning, setQuotaWarning] = useState(false);
   const [quotaBlocked, setQuotaBlocked] = useState(false);
@@ -103,22 +103,6 @@ export default function useChatMessaging({
     }
     setAgentGroups(null);
     setViewingDocument(null);
-  }, [activeConversationId]);
-
-  useEffect(() => {
-    const fetchQuota = async () => {
-      try {
-        const status = await apiService.get<QuotaStatus>(
-          `/quota/status?conversationId=${activeConversationId || ''}`,
-        );
-        setQuotaStatus(status);
-        setQuotaBlocked(!status.allowed);
-        setQuotaWarning(status.warning);
-      } catch (error) {
-        logger.error('Error fetching quota:', error);
-      }
-    };
-    fetchQuota();
   }, [activeConversationId]);
 
   // Save/restore doc selection per conversation
