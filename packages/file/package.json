@@ -7,9 +7,21 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
-    "typescript": "^7.0.2"
+    "@types/adm-zip": "^0.6.0",
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vite": "^6.4.0",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@xmldom/xmldom": "^0.9.12",
+    "adm-zip": "^0.6.1",
+    "mammoth": "^1.12.0",
+    "pdfjs-dist": "^5.4.530",
+    "xlsx": "^0.18.5"
   }
 }
