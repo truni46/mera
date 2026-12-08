@@ -3,12 +3,10 @@ import conversationService from '../services/conversationService';
 import apiService from '../services/apiService';
 import streamingService from '../services/streamingService';
 import agentStreamService from '../services/agentStreamService';
-import websocketService from '../services/websocketService';
 import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
 import type { ChatMessage as ChatMessageType, DocumentItem, QuotaStatus } from '../types';
 import type { AgentRunEvent, AgentDoneEvent } from '../services/agentStreamService';
-import type { AppSettings } from '../layouts/ChatLayout';
 import type { AgentStep } from '../components/chat/AgentTaskList';
 
 const AGENT_NAME_MAP: Record<string, string> = {
@@ -39,14 +37,12 @@ export type SelectedDoc = DocumentItem & { active?: boolean };
 interface UseChatMessagingParams {
   activeConversationId: string | null;
   setActiveConversationId: (id: string | null) => void;
-  settings: AppSettings;
   loadConversations: () => Promise<void>;
 }
 
 export default function useChatMessaging({
   activeConversationId,
   setActiveConversationId,
-  settings,
   loadConversations,
 }: UseChatMessagingParams) {
   const [messages, setMessages] = useState<ChatMessageType[]>([]);
@@ -93,15 +89,6 @@ export default function useChatMessaging({
   useEffect(() => {
     return () => agentStreamService.cancel();
   }, []);
-
-  useEffect(() => {
-    if (settings.communication_mode === 'websocket') {
-      connectWebSocket();
-    } else {
-      disconnectWebSocket();
-    }
-    return () => disconnectWebSocket();
-  }, [settings.communication_mode]);
 
   useEffect(() => {
     if (activeConversationId) {
@@ -153,49 +140,6 @@ export default function useChatMessaging({
     } finally {
       setMessagesLoading(false);
     }
-  };
-
-  const connectWebSocket = () => {
-    websocketService.connect(
-      () => {},
-      () => {},
-      (error) => logger.error('WebSocket error:', error),
-    );
-
-    websocketService.onMessageChunk((data) => {
-      const chunk = (data as { chunk: string }).chunk;
-      setStreamingMessage((prev) => prev + chunk);
-    });
-
-    websocketService.onMessageComplete((data) => {
-      const fullResponse = (data as { fullResponse: string }).fullResponse;
-      const newMessage: ChatMessageType = {
-        role: 'assistant',
-        content: fullResponse,
-        createdAt: new Date().toISOString(),
-      };
-      setMessages((prev) => [...prev, newMessage]);
-      setStreamingMessage('');
-      setIsTyping(false);
-      scrollToBottom();
-
-      if (activeConversationId) {
-        setTimeout(() => loadConversations(), 2500);
-      }
-    });
-
-    websocketService.onTyping((data) => {
-      setIsTyping((data as { isTyping: boolean }).isTyping);
-    });
-
-    websocketService.onError((error) => {
-      logger.error('WebSocket message error:', error);
-      setIsTyping(false);
-    });
-  };
-
-  const disconnectWebSocket = () => {
-    websocketService.disconnect();
   };
 
   const handleStop = () => {

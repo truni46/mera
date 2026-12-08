@@ -8,7 +8,6 @@ import logger from '../utils/logger';
 import type { ConversationSummary } from '../types';
 
 export interface AppSettings {
-  communication_mode: string;
   show_timestamps: boolean;
   theme: string;
   welcome_message: string;
@@ -36,7 +35,6 @@ export default function ChatLayout() {
   // Lifted State
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [settings, setSettings] = useState<AppSettings>({
-    communication_mode: 'streaming',
     show_timestamps: true,
     theme: 'light-green',
     welcome_message: '',

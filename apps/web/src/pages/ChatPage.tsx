@@ -44,7 +44,6 @@ export default function ChatPage() {
   } = useChatMessaging({
     activeConversationId,
     setActiveConversationId,
-    settings,
     loadConversations,
   });
 

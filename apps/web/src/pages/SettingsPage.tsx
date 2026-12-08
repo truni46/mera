@@ -4,7 +4,6 @@ import apiService from '../services/apiService';
 import memoryService from '../services/memoryService';
 import SimpleMDE from 'react-simplemde-editor';
 import 'easymde/dist/easymde.min.css';
-import ModeSelector from '../components/chat/ModeSelector';
 import ConnectionStatus from '../components/ConnectionStatus';
 import logger from '../utils/logger';
 import type { AppSettings } from '../layouts/ChatLayout';
@@ -38,7 +37,6 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('general');
   const [settings, setSettings] = useState<AppSettings>({
-    communication_mode: 'websocket',
     show_timestamps: true,
     theme: 'light-green',
     welcome_message: '',
@@ -202,19 +200,6 @@ export default function SettingsPage() {
           <div className="min-w-0 flex-1">
             {activeTab === 'general' && (
               <div className="space-y-8">
-                <Section
-                  title="Communication Mode"
-                  desc="Choose how the app communicates with the AI backend."
-                >
-                  <ModeSelector
-                    mode={settings.communication_mode}
-                    onChange={(mode) => setSettings({ ...settings, communication_mode: mode })}
-                  />
-                  <p className="text-text-muted mt-2 text-xs">
-                    Streaming: SSE-based (default) &bull; WebSocket: Real-time bidirectional
-                  </p>
-                </Section>
-
                 <Section title="Show Timestamps" desc="Display timestamps on chat messages.">
                   <Toggle
                     checked={settings.show_timestamps}

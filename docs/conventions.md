@@ -103,7 +103,7 @@ Package kỹ thuật (`@mera/types|const|utils|db|config|auth|trpc|ai|context|fi
 - Theme qua CSS variable/design token; không hex trực tiếp trong component.
 - Gọi server qua tRPC client + React Query; một hook một truy vấn/mutation, invalidate khi mutate. (Lobehub dùng SWR; Mera chọn React Query vì tRPC hỗ trợ first-class — ghi rõ ở `REPO-RULES`.)
 - Transport (trpc client, auth-client, base URL, chuẩn hoá lỗi) ở `src/libs/`; module gọi qua `modules/<cap>/api/`. Không state UI trong transport.
-- SSE/WebSocket ở `src/libs/`, expose qua hook.
+- SSE ở `src/libs/`, expose qua hook.
 - Props là interface tường minh; không `React.FC`.
 - Form: React Hook Form + zod resolver.
 - i18n: chưa có; giữ copy ở module component, dành biên giới hook cho sau (Lobehub dùng `react-i18next`).
