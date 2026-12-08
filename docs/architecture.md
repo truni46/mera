@@ -107,7 +107,7 @@ Một capability = một lát cắt dọc trải trên các thư mục chuẩn t
 |---|---|---|---|
 | `user` | `api/trpc/user/` | `services/user/` | `users`*, `userSettings` |
 | `chat` | `api/trpc/chat/` | `services/chat/` | `conversations`, `messages` |
-| `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents`, `folders` (+ chunk/embedding) |
+| `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents` (cây folder qua `fileType='custom/folder'`), `files`/`globalFiles` (+ `chunks`/`embeddings`) |
 | `agent` | `api/trpc/agent/` | `services/agent/` | `agents` (+ bảng runtime) |
 
 \* `users` do domain `user` sở hữu; Better Auth ghi/đọc cùng bảng qua schema chung.

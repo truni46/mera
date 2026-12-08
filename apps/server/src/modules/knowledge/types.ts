@@ -1,0 +1,37 @@
+import { z } from 'zod';
+import type { DocumentItem, Folder, FolderContents } from '@mera/types';
+
+/** `documents.fileType` value that marks a folder node in the tree. */
+export const FOLDER_FILE_TYPE = 'custom/folder';
+
+export const createFolderBody = z.object({
+  name: z.string(),
+  parentId: z.string().nullable().optional(),
+});
+
+export const renameBody = z.object({
+  name: z.string(),
+});
+
+export const listQuery = z.object({
+  parentId: z.string().optional(),
+});
+
+/** Document fields a PATCH may change; every other key is dropped. */
+export const updateBody = z.object({
+  title: z.string().optional(),
+  filename: z.string().optional(),
+  description: z.string().optional(),
+});
+
+export const UPDATE_ALLOWED_FIELDS = ['title', 'filename', 'description'] as const;
+
+export interface DocumentUpdates {
+  title?: string;
+  filename?: string;
+  description?: string;
+}
+
+export type FolderRecord = Folder;
+export type DocumentRecord = DocumentItem;
+export type ContentsRecord = FolderContents;
