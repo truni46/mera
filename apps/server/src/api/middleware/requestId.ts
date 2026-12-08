@@ -7,7 +7,7 @@ declare module 'hono' {
   }
 }
 
-/** Gắn `x-request-id` (dùng lại từ client nếu có) để log/trace xuyên suốt. */
+// Attaches `x-request-id` (reusing the inbound one when present) for tracing.
 export const requestId = () =>
   createMiddleware(async (c, next) => {
     const id = c.req.header('x-request-id') ?? randomUUID();

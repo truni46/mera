@@ -5,13 +5,8 @@ import { auth } from './auth';
 import { trpc } from './trpc';
 import { webapi } from './webapi';
 
-/**
- * Vỏ Hono cho các bề mặt API mới. Ba bề mặt theo transport:
- * - `/trpc`   — tRPC nội bộ
- * - `/webapi` — REST đặc thù (SSE/file/health/webhook)
- * - `/api/auth/*` — Better Auth
- * Public REST (`/api/v1`) chưa mount: Express legacy còn giữ đường dẫn đó.
- */
+// Hono shell for the new API surfaces. Public REST (`/api/v1`) stays on the
+// legacy Express app during the migration and is not mounted here.
 export function buildApi(): Hono {
   const api = new Hono();
 

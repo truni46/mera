@@ -106,9 +106,10 @@ Capability khác muốn đọc dữ liệu → gọi hàm public ở `services/<
 
 ## Comments
 
-- Không kẻ phân cách trang trí (`// ----`, `// ====`, `// ****`).
-- Chỉ comment khi code chưa tự giải thích; ưu tiên docstring cho hàm/class.
-- Một dòng, format `// <nội dung>`.
+- **Write comments in English** (code, config, SQL — all of it).
+- Only comment when code can't explain itself; prefer docstrings for functions/classes.
+- No decorative separator lines (`// ----`, `// ====`, `// ****`).
+- One line, `// <content>`.
 
 ## Frontend Conventions
 

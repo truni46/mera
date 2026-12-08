@@ -1,2 +1,2 @@
-// Loaded before any test module, so `config/logger.ts` picks it up.
+// Loaded before any test module, so the logger picks up a silent level.
 process.env.LOG_LEVEL = 'silent';
