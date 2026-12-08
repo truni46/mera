@@ -49,6 +49,10 @@ Bias về cẩn trọng hơn tốc độ; task nhỏ thì dùng phán đoán.
 - Gỡ lỗi env chỉ đọc **tên biến + có giá trị hay không** (vd `!!process.env.R2_ACCESS_KEY_ID`), không in giá trị.
 - Không commit secret; không đưa giá trị nhạy cảm vào commit message, comment hay output.
 
+### 6. Commits Need Approval
+- **Không tự commit.** Chỉ *gợi ý* commit: tóm tắt thay đổi + message conventional đề xuất, rồi **chờ người dùng đồng ý** mới chạy `git commit`.
+- Chỉ commit đúng phần người dùng đã duyệt; không gộp thay đổi ngoài phạm vi.
+
 ---
 
 ## Naming
