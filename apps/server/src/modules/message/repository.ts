@@ -31,3 +31,33 @@ export async function listByConversation(
 
   return rows.map(toWire);
 }
+
+export interface NewMessageInput {
+  userId: string;
+  conversationId: string;
+  role: string;
+  content: string;
+  model?: string;
+  metadata?: Record<string, unknown>;
+  parentId?: string | null;
+}
+
+/** Persists one turn of the conversation and returns it in wire shape. */
+export async function createMessage(input: NewMessageInput): Promise<Message> {
+  const rows = await db
+    .insert(messages)
+    .values({
+      userId: input.userId,
+      conversationId: input.conversationId,
+      role: input.role,
+      content: input.content,
+      model: input.model ?? null,
+      metadata: input.metadata ?? {},
+      parentId: input.parentId ?? null,
+    })
+    .returning();
+
+  const row = rows[0];
+  if (row === undefined) throw new Error('message insert returned no row');
+  return toWire(row);
+}
