@@ -83,7 +83,7 @@ Package kỹ thuật (`@mera/types|const|utils|db|config|auth|trpc|ai|context|fi
 ## tRPC
 
 - `initTRPC` gọi **một lần** ở `@mera/trpc`; transformer `superjson`.
-- Context: `{ db, user, services }`. Procedure công khai dùng `publicProcedure`, cần đăng nhập dùng `protectedProcedure` (đã gắn `userAuth`).
+- Context: `{ db, user, services }`. Procedure công khai dùng `publicProcedure`, cần đăng nhập dùng `authedProcedure` (đã gắn `userAuth`).
 - Lỗi qua `TRPCError` với `code` chuẩn; error formatter gắn `errorData` khi cause có `data`.
 - Router ở `apps/server/src/api/trpc/<cap>/`, merge vào root router. Mount tại `/trpc` bằng `@hono/trpc-server`.
 - Client ở `@mera/trpc/client`, dùng với React Query trong `apps/web`.

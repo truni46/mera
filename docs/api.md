@@ -32,8 +32,6 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 | Method | Path | File |
 |---|---|---|
 | GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
-| GET | `/api/v1/settings` | `modules/settings/routes.ts` |
-| PUT | `/api/v1/settings` | `modules/settings/routes.ts` |
 | GET | `/api/v1/conversations` | `modules/conversation/routes.ts` |
 | POST | `/api/v1/conversations` | `modules/conversation/routes.ts` |
 | GET | `/api/v1/conversations/:conversationId` | `modules/conversation/routes.ts` |
@@ -83,6 +81,8 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | Procedure | Type | Auth | File |
 |---|---|---|---|
 | `user.me` | query | session (`authedProcedure`) | `api/trpc/user/index.ts` |
+| `user.getSettings` | query | session (`authedProcedure`) | `api/trpc/user/index.ts` |
+| `user.updateSettings` | mutation | session (`authedProcedure`) | `api/trpc/user/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 
