@@ -275,7 +275,7 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | 1 | Viết lại `docs/conventions.md` + `REPO-RULES.md` theo Lobehub; thống nhất tài liệu này | docs nhất quán |
 | 2 | ✅ Scaffold pnpm workspaces + tsconfig aliases; chuyển `src/`→`apps/web`, `backend/`→`apps/server`, `shared/`→`packages/types`; đổi host sang Hono | `pnpm -r typecheck` + build web/server xanh |
 | 3 | `packages/db` + `packages/config`; rút schema/model/repository khỏi module vào package | test DB hiện có pass |
-| 4 | `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*` | router `user` chạy end-to-end qua client |
+| 4 | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*` | router `user` chạy end-to-end qua client |
 | 5 | Migrate từng capability: user → chat → knowledge → agent (routers + services) | spec của capability xanh sau mỗi lần |
 | 6 | `packages/openapi`: Public REST `/api/v1` cho tập con public | spec OpenAPI hợp lệ + 1 call thật |
 | 7 | Dọn controller/Express cũ | full test suite xanh |

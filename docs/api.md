@@ -15,13 +15,13 @@ Một host Hono/Node (`apps/server`) phục vụ ba bề mặt, chia theo prefix
 | Legacy Express | `/api/v1/*` | Express (đang migrate) | Session cookie (`requireAuth`) |
 | WebAPI | `/webapi/*` | Hono | Công khai / internal JWT cho `/async` |
 | Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6) |
-| tRPC | `/trpc/*` | Hono (`@mera/trpc`) | **chưa mount** (Phase 5) |
+| tRPC | `/trpc/*` | Hono (`@hono/trpc-server` + `@mera/trpc`) | Session cookie → `ctx.user` |
 | Better Auth | `/api/auth/*` | Hono | Hạ tầng xác thực |
 
 URL cơ sở:
 
 - **Dev**: web `http://localhost:5173`, server `http://localhost:3001`. Vite proxy
-  `/api/v1` → `3001`; frontend gọi đường dẫn tương đối `/api/v1`.
+  `/api/v1` và `/trpc` → `3001`; frontend gọi đường dẫn tương đối (`/api/v1`, `/trpc`).
 - **Prod**: nginx (cổng 80) proxy `/api/` → `server:3001`.
 
 ## `/api/v1` — Express legacy
@@ -73,6 +73,17 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 nội bộ qua `modules/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
 `JWKS_KEY`.
 
+## `/trpc` — tRPC nội bộ
+
+Mount trong `api/trpc/index.ts` (`@hono/trpc-server`). Context phân giải Better Auth
+session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, merge vào
+`api/trpc/router.ts`. Transformer: superjson. Client: `@mera/trpc/client`
+(`createClient<AppRouter>`) + React Query, transport ở `apps/web/src/lib/trpc.ts`.
+
+| Procedure | Type | Auth | File |
+|---|---|---|---|
+| `user.me` | query | session (`authedProcedure`) | `api/trpc/user/index.ts` |
+
 ## `/api/auth/*` — Better Auth
 
 Toàn bộ do `auth.handler` xử lý (`api/auth.ts`). Endpoint do Better Auth định
@@ -81,7 +92,6 @@ nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`
 
 ## Chưa mount
 
-- `/trpc/*` → trả `501` (placeholder, chờ Phase 5).
 - Public REST trên Hono (`packages/openapi`) → chờ Phase 6; hiện `/api/v1` vẫn do
   Express legacy sở hữu.
 
