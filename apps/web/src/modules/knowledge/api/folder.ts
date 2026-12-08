@@ -1,22 +1,21 @@
-import apiService from '@/services/apiService';
+import { trpcClient } from '@/lib/trpc';
 import type { Folder, FolderContents } from '@mera/types';
 
 class FolderService {
   async createFolder(parentId: string | null, name: string): Promise<Folder> {
-    return apiService.post<Folder>('/knowledge/folders', { parentId, name });
+    return trpcClient.knowledge.folderCreate.mutate({ parentId, name });
   }
 
   async getFolderContents(parentId: string | null): Promise<FolderContents> {
-    const suffix = parentId ? `?parentId=${encodeURIComponent(parentId)}` : '';
-    return apiService.get<FolderContents>(`/knowledge/folders/contents${suffix}`);
+    return trpcClient.knowledge.folderContents.query({ parentId });
   }
 
   async renameFolder(folderId: string, name: string): Promise<Folder> {
-    return apiService.patch<Folder>(`/knowledge/folders/${folderId}`, { name });
+    return trpcClient.knowledge.folderRename.mutate({ folderId, name });
   }
 
   async deleteFolder(folderId: string): Promise<void> {
-    return apiService.delete(`/knowledge/folders/${folderId}`);
+    await trpcClient.knowledge.folderDelete.mutate({ folderId });
   }
 }
 

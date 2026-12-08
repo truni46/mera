@@ -1,4 +1,4 @@
-import apiService from '@/services/apiService';
+import { trpcClient } from '@/lib/trpc';
 import type { DocumentItem } from '@mera/types';
 
 type ProgressCallback = (percent: number) => void;
@@ -11,6 +11,8 @@ interface ApiError extends Error {
 interface OcrTextResponse {
   text?: string;
 }
+
+const WEBAPI_BASE_URL: string = import.meta.env.VITE_WEBAPI_URL || '/webapi';
 
 class DocumentService {
   uploadDocuments(
@@ -50,25 +52,24 @@ class DocumentService {
       xhr.onerror = () => reject(new Error('Network error during upload'));
       xhr.onabort = () => reject(new Error('Upload aborted'));
 
-      const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
-      const parentParam = parentId ? `&parentId=${encodeURIComponent(parentId)}` : '';
-      xhr.open('POST', `${baseUrl}/knowledge/documents/upload?scope=${scope}${parentParam}`);
+      // `scope` is kept for wire compatibility; the server scopes by session.
+      void scope;
+      const parentParam = parentId ? `?parentId=${encodeURIComponent(parentId)}` : '';
+      xhr.open('POST', `${WEBAPI_BASE_URL}/knowledge/documents/upload${parentParam}`);
       xhr.send(formData);
     });
   }
 
-  async getDocuments(scope: string | null = null): Promise<DocumentItem[]> {
-    const params = scope ? `?scope=${scope}` : '';
-    return apiService.get<DocumentItem[]>(`/knowledge/documents${params}`);
+  async getDocuments(): Promise<DocumentItem[]> {
+    return trpcClient.knowledge.documentList.query({});
   }
 
   async getDocument(documentId: string): Promise<DocumentItem> {
-    return apiService.get<DocumentItem>(`/knowledge/documents/${documentId}`);
+    return trpcClient.knowledge.documentGet.query({ documentId });
   }
 
   async getDocumentFileUrl(documentId: string): Promise<string> {
-    const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:3001/api/v1';
-    const response = await fetch(`${baseUrl}/knowledge/documents/${documentId}/file`, {
+    const response = await fetch(`${WEBAPI_BASE_URL}/knowledge/documents/${documentId}/file`, {
       credentials: 'include',
     });
     if (response.status === 404) {
@@ -82,11 +83,15 @@ class DocumentService {
   }
 
   async getDocumentOcrText(documentId: string): Promise<OcrTextResponse> {
-    return apiService.get<OcrTextResponse>(`/knowledge/documents/${documentId}/ocr`);
+    const response = await fetch(`${WEBAPI_BASE_URL}/knowledge/documents/${documentId}/ocr`, {
+      credentials: 'include',
+    });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return (await response.json()) as OcrTextResponse;
   }
 
   async deleteDocument(documentId: string): Promise<void> {
-    return apiService.delete(`/knowledge/documents/${documentId}`);
+    await trpcClient.knowledge.documentDelete.mutate({ documentId });
   }
 }
 
