@@ -30,7 +30,6 @@ const AUTH_HEADER = `Bearer ${createAccessToken('user-1')}`;
 const CONVERSATION = {
   id: 'conv-1',
   title: 'Quarterly report',
-  projectId: null,
   userId: 'user-1',
   createdAt: '2026-12-03T00:00:00.000Z',
   updatedAt: '2026-12-03T00:00:00.000Z',
@@ -65,7 +64,7 @@ describe('conversation routes', () => {
     expect(mocked.listByUser).toHaveBeenCalledWith('user-1');
   });
 
-  it('creates a conversation with 201 and the Python default title', async () => {
+  it('creates a conversation with 201 and the default title', async () => {
     mocked.create.mockResolvedValue(CONVERSATION);
 
     const res = await request(app)
@@ -74,19 +73,19 @@ describe('conversation routes', () => {
       .send({});
 
     expect(res.status).toBe(201);
-    expect(mocked.create).toHaveBeenCalledWith('user-1', undefined, undefined);
+    expect(mocked.create).toHaveBeenCalledWith('user-1', undefined);
     expect(res.body).toEqual(CONVERSATION);
   });
 
-  it('passes a projectId through on create', async () => {
-    mocked.create.mockResolvedValue({ ...CONVERSATION, projectId: 'proj-1' });
+  it('passes a title through on create', async () => {
+    mocked.create.mockResolvedValue({ ...CONVERSATION, title: 'Scoped' });
 
     await request(app)
       .post('/api/v1/conversations')
       .set('Authorization', AUTH_HEADER)
-      .send({ title: 'Scoped', projectId: 'proj-1' });
+      .send({ title: 'Scoped' });
 
-    expect(mocked.create).toHaveBeenCalledWith('user-1', 'Scoped', 'proj-1');
+    expect(mocked.create).toHaveBeenCalledWith('user-1', 'Scoped');
   });
 
   it('returns 404 for a conversation the user does not own', async () => {

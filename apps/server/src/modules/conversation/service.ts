@@ -13,21 +13,13 @@ export async function getConversation(
   return repository.findById(conversationId, userId);
 }
 
-export async function createConversation(
-  userId: string,
-  title?: string,
-  projectId?: string,
-): Promise<Conversation> {
-  const created = await repository.create(userId, title, projectId);
+export async function createConversation(userId: string, title?: string): Promise<Conversation> {
+  const created = await repository.create(userId, title);
   logger.info({ userId, conversationId: created.id }, 'created conversation');
   return created;
 }
 
-/**
- * Drops `undefined` fields so a partial PATCH does not blank out the rest.
- * Python also drops explicit `null`, so a conversation cannot be detached from
- * its project through this endpoint yet.
- */
+/** Drops `undefined` fields so a partial PATCH cannot blank the rest. */
 export async function updateConversation(
   conversationId: string,
   userId: string,
@@ -35,7 +27,6 @@ export async function updateConversation(
 ): Promise<Conversation | null> {
   const defined: ConversationUpdates = {};
   if (updates.title !== undefined) defined.title = updates.title;
-  if (updates.projectId !== undefined) defined.projectId = updates.projectId;
 
   if (Object.keys(defined).length === 0) {
     return repository.findById(conversationId, userId);

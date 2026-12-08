@@ -21,11 +21,7 @@ export async function create(req: Request, res: Response): Promise<void> {
     throw new ApiError(422, parsed.error.issues[0]?.message ?? 'Invalid payload');
   }
 
-  const created = await createConversation(
-    currentUser(req).id,
-    parsed.data.title,
-    parsed.data.projectId,
-  );
+  const created = await createConversation(currentUser(req).id, parsed.data.title);
   res.status(201).json(created);
 }
 

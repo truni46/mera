@@ -4,8 +4,7 @@ import type { Message } from './types';
 
 /**
  * Returns `null` when the conversation does not exist or belongs to someone
- * else. The Python service skipped the ownership check entirely, which let any
- * authenticated user read any conversation by id.
+ * else, so history reads are always scoped to the owner.
  */
 export async function getHistory(
   conversationId: string,

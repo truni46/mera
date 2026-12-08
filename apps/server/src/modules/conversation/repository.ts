@@ -1,40 +1,23 @@
-import { randomUUID } from 'node:crypto';
 import { and, desc, eq } from 'drizzle-orm';
+import { conversations, messages } from '@mera/db';
 import { db } from '../../db/client';
-import { messages } from '../message/model';
-import { conversations } from './model';
-import type { ConversationRow } from './model';
 import type { Conversation, ConversationUpdates } from './types';
 
-function toWire(row: ConversationRow): Conversation {
+function toWire(row: typeof conversations.$inferSelect): Conversation {
   return {
     id: row.id,
     title: row.title ?? '',
-    projectId: row.projectId,
     userId: row.userId,
-    createdAt: row.createdAt === null ? null : row.createdAt.toISOString(),
-    updatedAt: row.updatedAt === null ? null : row.updatedAt.toISOString(),
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
     metadata: (row.metadata as Record<string, unknown> | null) ?? null,
   };
 }
 
-export async function create(
-  userId: string,
-  title?: string,
-  projectId?: string,
-): Promise<Conversation> {
-  const now = new Date();
+export async function create(userId: string, title?: string): Promise<Conversation> {
   const rows = await db
     .insert(conversations)
-    .values({
-      id: randomUUID(),
-      userId,
-      projectId: projectId ?? null,
-      title: title ?? 'New Conversation',
-      metadata: {},
-      createdAt: now,
-      updatedAt: now,
-    })
+    .values({ userId, title: title ?? 'New Conversation', metadata: {} })
     .returning();
 
   const row = rows[0];
@@ -76,7 +59,7 @@ export async function update(
   return row === undefined ? null : toWire(row);
 }
 
-/** Removes the conversation and its messages, in that order, like Python does. */
+/** Deletes the conversation's messages first, then the conversation. */
 export async function remove(id: string, userId: string): Promise<boolean> {
   const owned = await db
     .select({ id: conversations.id })
