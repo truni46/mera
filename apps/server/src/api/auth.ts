@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
+import { auth } from '../auth';
 
-// Better Auth mounts `auth.handler` here in Phase 4 — cross-cutting infra, not a
-// capability.
-export const auth = new Hono();
+// Better Auth handler — cross-cutting infra, not a capability.
+export const authApi = new Hono();
 
-auth.all('/*', (c) => c.json({ detail: 'auth not mounted yet' }, 501));
+authApi.all('/*', (c) => auth.handler(c.req.raw));

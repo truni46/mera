@@ -9,6 +9,7 @@ export default defineConfig({
       '@mera/types': fileURLToPath(new URL('../../packages/types/src', import.meta.url)),
       '@mera/config': fileURLToPath(new URL('../../packages/config/src', import.meta.url)),
       '@mera/db': fileURLToPath(new URL('../../packages/db/src', import.meta.url)),
+      '@mera/auth': fileURLToPath(new URL('../../packages/auth/src', import.meta.url)),
     },
   },
   test: {

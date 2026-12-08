@@ -5,7 +5,6 @@ import { API_PREFIX } from '@mera/types';
 import { env } from '@mera/config';
 import { errorHandler, notFoundHandler } from './common/errors';
 import { agentRoutes } from './modules/agent/routes';
-import { authRoutes } from './modules/auth/routes';
 import { conversationRoutes } from './modules/conversation/routes';
 import { documentRoutes } from './modules/document/routes';
 import { folderRoutes } from './modules/folder/routes';
@@ -47,7 +46,6 @@ export function buildApp(options: AppOptions = {}): Express {
     });
   });
 
-  app.use(`${API_PREFIX}/auth`, authRoutes);
   app.use(`${API_PREFIX}/settings`, settingsRoutes);
   app.use(`${API_PREFIX}/conversations`, conversationRoutes);
   app.use(`${API_PREFIX}/messages`, messageRoutes);

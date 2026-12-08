@@ -2,7 +2,7 @@ import { logger } from '@mera/config';
 import { findPreferences, savePreferences } from './repository';
 import { DEFAULT_SETTINGS } from './types';
 
-/** Falls back to the defaults on any read failure, like the Python service does. */
+/** Falls back to the defaults on any read failure. */
 export async function getSettings(userId: string): Promise<Record<string, unknown>> {
   try {
     const preferences = await findPreferences(userId);

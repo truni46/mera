@@ -2,7 +2,6 @@ import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { config as loadEnv } from 'dotenv';
-import type { Algorithm } from 'jsonwebtoken';
 import { z } from 'zod';
 
 function findRepoRoot(): string {
@@ -54,9 +53,8 @@ const schema = z.object({
   R2_SECRET_ACCESS_KEY: z.string().default(''),
   R2_REGION: z.string().default('auto'),
 
-  JWT_SECRET: z.string().default('super-secret-key-change-this'),
-  JWT_ALGORITHM: z.string().default('HS256'),
-  ACCESS_TOKEN_EXPIRE_MINUTES: z.coerce.number().default(1440),
+  AUTH_SECRET: z.string().default('super-secret-key-change-this'),
+  AUTH_BASE_URL: z.string().default('http://localhost:3001'),
 });
 
 const raw = schema.parse(process.env);
@@ -99,9 +97,8 @@ export const env = {
     secretAccessKey: raw.R2_SECRET_ACCESS_KEY,
     region: raw.R2_REGION,
   },
-  jwt: {
-    secret: raw.JWT_SECRET,
-    algorithm: raw.JWT_ALGORITHM as Algorithm,
-    expiresMinutes: raw.ACCESS_TOKEN_EXPIRE_MINUTES,
+  auth: {
+    secret: raw.AUTH_SECRET,
+    baseUrl: raw.AUTH_BASE_URL,
   },
 } as const;

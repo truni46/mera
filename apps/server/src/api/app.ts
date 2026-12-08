@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { onError } from './middleware/error';
 import { requestId } from './middleware/requestId';
-import { auth } from './auth';
+import { authApi } from './auth';
 import { trpc } from './trpc';
 import { webapi } from './webapi';
 
@@ -16,7 +16,7 @@ export function buildApi(): Hono {
 
   api.route('/trpc', trpc);
   api.route('/webapi', webapi);
-  api.route('/api/auth', auth);
+  api.route('/api/auth', authApi);
 
   return api;
 }

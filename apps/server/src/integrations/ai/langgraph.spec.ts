@@ -54,6 +54,6 @@ describe('langgraph runtime', () => {
   });
 
   it('has the LLM provider settings the model factory will read', () => {
-    expect(typeof env.jwt.secret).toBe('string');
+    expect(typeof env.llm.provider).toBe('string');
   });
 });

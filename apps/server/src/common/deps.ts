@@ -1,10 +1,7 @@
 import type { NextFunction, Request, Response } from 'express';
-import jwt from 'jsonwebtoken';
-import { env } from '@mera/config';
-import { logger } from '@mera/config';
+import { fromNodeHeaders } from '@mera/auth';
 import { ApiError } from './errors';
-import { findById } from '../modules/auth/repository';
-import type { CurrentUser } from '../modules/auth/types';
+import { auth } from '../auth';
 
 declare global {
   namespace Express {
@@ -14,41 +11,38 @@ declare global {
   }
 }
 
+export interface CurrentUser {
+  id: string;
+  email: string;
+  username: string | null;
+  fullName: string | null;
+  role: string | null;
+}
+
 function unauthorized(): ApiError {
   return new ApiError(401, 'Could not validate credentials', { 'WWW-Authenticate': 'Bearer' });
 }
 
+/** Resolves the Better Auth session and attaches the current user. */
 export async function requireAuth(req: Request, _res: Response, next: NextFunction): Promise<void> {
-  const header = req.headers.authorization;
-  if (!header?.startsWith('Bearer ')) {
-    next(unauthorized());
-    return;
-  }
-
-  let userId: string;
   try {
-    const payload = jwt.verify(header.slice('Bearer '.length).trim(), env.jwt.secret, {
-      algorithms: [env.jwt.algorithm],
-    });
-    if (typeof payload === 'string' || typeof payload.sub !== 'string') {
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(req.headers) });
+    if (session === null) {
       next(unauthorized());
       return;
     }
-    userId = payload.sub;
+
+    req.currentUser = {
+      id: session.user.id,
+      email: session.user.email,
+      username: (session.user.username as string | null | undefined) ?? null,
+      fullName: session.user.name ?? null,
+      role: (session.user.role as string | null | undefined) ?? null,
+    };
+    next();
   } catch (error) {
-    logger.warn({ err: error }, 'jwt verification failed');
-    next(unauthorized());
-    return;
+    next(error);
   }
-
-  const user = await findById(userId);
-  if (user === null) {
-    next(unauthorized());
-    return;
-  }
-
-  req.currentUser = user;
-  next();
 }
 
 /** Reads the user attached by `requireAuth`. Throws if the route forgot the middleware. */

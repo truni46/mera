@@ -9,36 +9,24 @@ vi.mock('./repository', () => ({
   listByConversation: vi.fn(),
 }));
 
-vi.mock('../auth/repository', () => ({
-  findIdByEmail: vi.fn(),
-  findByEmailWithHash: vi.fn(),
-  findById: vi.fn(),
-  insertUser: vi.fn(),
+vi.mock('../../auth', () => ({
+  auth: { api: { getSession: vi.fn() } },
 }));
 
 import { buildApp } from '../../app';
-import * as authRepository from '../auth/repository';
 import * as conversationService from '../conversation/service';
 import * as repository from './repository';
-import { createAccessToken } from '../auth/service';
+import { mockSession } from '../../test/auth';
 
 const app = buildApp({ checkDb: async () => true });
 const mocked = vi.mocked(repository);
 const mockedConversations = vi.mocked(conversationService);
-const mockedAuth = vi.mocked(authRepository);
 
-const AUTH_HEADER = `Bearer ${createAccessToken('user-1')}`;
+const AUTH_HEADER = 'Bearer test-session';
 
 beforeEach(() => {
   vi.resetAllMocks();
-  mockedAuth.findById.mockResolvedValue({
-    id: 'user-1',
-    email: 'demo@mera.app',
-    username: 'demo',
-    fullName: 'Demo User',
-    role: 'user',
-    preferences: null,
-  });
+  mockSession();
 });
 
 describe('GET /api/v1/messages/:conversationId', () => {
