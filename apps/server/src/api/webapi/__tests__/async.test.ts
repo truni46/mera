@@ -4,14 +4,14 @@ vi.mock('../../../common/internalJwt', () => ({
   verifyInternalJwt: vi.fn(),
 }));
 
-vi.mock('../../../modules/knowledge/pipeline', () => ({
+vi.mock('../../../services/knowledge/pipeline', () => ({
   runChunking: vi.fn(),
   runEmbedding: vi.fn(),
 }));
 
 import { verifyInternalJwt } from '../../../common/internalJwt';
 import { buildApi } from '../../app';
-import * as pipeline from '../../../modules/knowledge/pipeline';
+import * as pipeline from '../../../services/knowledge/pipeline';
 
 const app = buildApi();
 const verify = vi.mocked(verifyInternalJwt);
@@ -66,7 +66,7 @@ describe('POST /webapi/async/knowledge/chunk', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
-    expect(mocked.runChunking).toHaveBeenCalledWith(job);
+    expect(mocked.runChunking).toHaveBeenCalledWith(expect.anything(), job);
   });
 
   it('reports a business failure as success:false', async () => {
@@ -87,6 +87,6 @@ describe('POST /webapi/async/knowledge/embed', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
-    expect(mocked.runEmbedding).toHaveBeenCalledWith(job);
+    expect(mocked.runEmbedding).toHaveBeenCalledWith(expect.anything(), job);
   });
 });

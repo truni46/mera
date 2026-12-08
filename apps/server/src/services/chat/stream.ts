@@ -10,7 +10,7 @@ import {
 } from '@mera/db';
 import { createChatModel } from '../../integrations/ai/model';
 import { streamAgent, type AgentMessage } from '../../modules/agent/runtime';
-import { retrieveKnowledge } from '../../modules/knowledge/retrieval';
+import { retrieveKnowledge } from '../knowledge/retrieval';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
@@ -49,13 +49,14 @@ function toHistory(rows: MessageRow[]): AgentMessage[] {
 
 /** Retrieves attached documents' chunks and renders them for the system prompt. */
 async function knowledgeFor(
+  db: Database,
   userId: string,
   query: string,
   documentIds?: string[],
 ): Promise<{ context?: string; sources: ChatSource[] }> {
   if (documentIds === undefined || documentIds.length === 0) return { sources: [] };
 
-  const chunks = await retrieveKnowledge(userId, query, { documentIds });
+  const chunks = await retrieveKnowledge(db, userId, query, { documentIds });
   if (chunks.length === 0) return { sources: [] };
 
   return {
@@ -102,7 +103,7 @@ export async function* streamChat(
     }
   }
 
-  const { context, sources } = await knowledgeFor(userId, request.input, request.documentIds);
+  const { context, sources } = await knowledgeFor(db, userId, request.input, request.documentIds);
   if (sources.length > 0) yield { sources };
 
   const model = createChatModel(env.llm.provider, env.llm.model);

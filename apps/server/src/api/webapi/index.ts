@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { asyncApi } from './async';
 import { chatWebapi } from './chat';
+import { knowledgeWebapi } from './knowledge';
 
 // REST surface for things that do not fit tRPC: SSE chat streaming, file
 // upload/download, health, webhooks.
@@ -10,6 +11,9 @@ webapi.get('/health', (c) => c.json({ status: 'ok', surface: 'webapi' }));
 
 // SSE chat turn (`api/webapi/chat/index.ts`).
 webapi.route('/chat', chatWebapi);
+
+// Multipart upload + document download (`api/webapi/knowledge/index.ts`).
+webapi.route('/knowledge', knowledgeWebapi);
 
 // Server-to-server async router for the knowledge pipeline. See `async.ts`.
 webapi.route('/async', asyncApi);

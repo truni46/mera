@@ -5,7 +5,6 @@ import { API_PREFIX } from '@mera/types';
 import { env } from '@mera/config';
 import { errorHandler, notFoundHandler } from './common/errors';
 import { agentRoutes } from './modules/agent/routes';
-import { knowledgeRoutes } from './modules/knowledge/routes';
 import { checkDatabase } from './modules/system/service';
 
 export interface AppOptions {
@@ -42,7 +41,6 @@ export function buildApp(options: AppOptions = {}): Express {
     });
   });
 
-  app.use(`${API_PREFIX}/knowledge`, knowledgeRoutes);
   app.use(`${API_PREFIX}/agents`, agentRoutes);
 
   app.use(notFoundHandler);

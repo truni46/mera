@@ -9,7 +9,8 @@ import {
   type KnowledgeSource,
 } from './runtime';
 import { ApiError } from '../../common/errors';
-import { retrieveKnowledge } from '../knowledge/retrieval';
+import { db } from '../../db/client';
+import { retrieveKnowledge } from '../../services/knowledge/retrieval';
 import * as repository from './repository';
 import type { AgentRecord, CreateAgentInput, UpdateAgentInput } from './types';
 
@@ -66,7 +67,7 @@ async function knowledgeFor(
     return { sources: [] };
   }
 
-  const chunks = await retrieveKnowledge(userId, request.input, {
+  const chunks = await retrieveKnowledge(db, userId, request.input, {
     documentIds: request.documentIds,
   });
   if (chunks.length === 0) return { sources: [] };

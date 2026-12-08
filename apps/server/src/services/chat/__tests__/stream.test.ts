@@ -15,7 +15,7 @@ vi.mock('../../../modules/agent/runtime', () => ({
   streamAgent: vi.fn(),
 }));
 
-vi.mock('../../../modules/knowledge/retrieval', () => ({
+vi.mock('../../knowledge/retrieval', () => ({
   retrieveKnowledge: vi.fn(),
 }));
 
@@ -29,7 +29,7 @@ import {
   type MessageRow,
 } from '@mera/db';
 import * as runtime from '../../../modules/agent/runtime';
-import * as retrieval from '../../../modules/knowledge/retrieval';
+import * as retrieval from '../../knowledge/retrieval';
 import { streamChat, type ChatEvent } from '../stream';
 
 const db = {} as Database;
@@ -92,7 +92,7 @@ describe('streamChat', () => {
       streamChat(db, 'user-1', { input: 'q', conversationId: 'conv-1', documentIds: ['d1'] }),
     );
 
-    expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith('user-1', 'q', {
+    expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith(db, 'user-1', 'q', {
       documentIds: ['d1'],
     });
     expect(events).toContainEqual({ sources: [{ filename: 'notes.md', pageNumber: 1 }] });

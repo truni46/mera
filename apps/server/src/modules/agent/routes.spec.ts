@@ -20,7 +20,7 @@ vi.mock('./runtime/graph', () => ({
   streamAgent: vi.fn(),
 }));
 
-vi.mock('../knowledge/retrieval', () => ({
+vi.mock('../../services/knowledge/retrieval', () => ({
   retrieveKnowledge: vi.fn(),
 }));
 
@@ -31,7 +31,7 @@ vi.mock('../../auth', () => ({
 import { buildApp } from '../../app';
 import * as runtime from './runtime/graph';
 import * as repository from './repository';
-import * as retrieval from '../knowledge/retrieval';
+import * as retrieval from '../../services/knowledge/retrieval';
 import { mockSession } from '../../test/auth';
 
 const app = buildApp({ checkDb: async () => true });
@@ -178,9 +178,14 @@ describe('agent run', () => {
       .send({ input: 'What is 2+2?', documentIds: ['d1'] });
 
     expect(res.status).toBe(200);
-    expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith('user-1', 'What is 2+2?', {
-      documentIds: ['d1'],
-    });
+    expect(mockedRetrieval.retrieveKnowledge).toHaveBeenCalledWith(
+      expect.anything(),
+      'user-1',
+      'What is 2+2?',
+      {
+        documentIds: ['d1'],
+      },
+    );
     expect(res.body.sources).toEqual([{ filename: 'notes.md', pageIndex: 0, score: 0.8 }]);
     const config = mockedRuntime.runAgent.mock.calls[0]?.[1];
     expect(config?.knowledgeContext).toContain('notes.md');

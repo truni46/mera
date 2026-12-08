@@ -1,7 +1,7 @@
 import { logger } from '@mera/config';
+import { searchChunks, type Database } from '@mera/db';
 import { rankCandidates, type RetrievedChunk } from '@mera/rag';
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
-import * as repository from './repository';
 
 const DEFAULT_TOP_K = 6;
 
@@ -19,6 +19,7 @@ export interface RetrieveOptions {
  * and trims them (`@mera/rag`). A blank query or an empty index yields no chunks.
  */
 export async function retrieveKnowledge(
+  db: Database,
   userId: string,
   query: string,
   options: RetrieveOptions = {},
@@ -32,7 +33,7 @@ export async function retrieveKnowledge(
   if (vector === undefined || vector.length === 0) return [];
 
   const topK = options.topK ?? DEFAULT_TOP_K;
-  const candidates = await repository.searchChunks(userId, vector, {
+  const candidates = await searchChunks(db, userId, vector, {
     documentIds: options.documentIds,
     topK,
   });

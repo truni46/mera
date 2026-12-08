@@ -3,11 +3,20 @@ import { rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 import { env, logger } from '@mera/config';
+import {
+  findFileById,
+  insertChunks,
+  insertEmbeddings,
+  listChunkTexts,
+  mergeDocumentMetadata,
+  saveParsedContent,
+  updateTask,
+  type Database,
+} from '@mera/db';
 import { loadFile } from '@mera/file';
 import { chunkText } from '@mera/rag';
 import { getStorage } from '../../common/storage';
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
-import * as repository from './repository';
 import { triggerEmbedding } from './trigger';
 
 /** A unit of work handed to the async router, tied to a pre-created `async_tasks` row. */
@@ -33,13 +42,13 @@ function toBatches<T>(items: T[], batchSize: number): T[][] {
   return batches;
 }
 
-async function failTask(input: JobInput, startedAt: number, error: unknown): Promise<void> {
-  await repository.updateTask(input.taskId, {
+async function failTask(db: Database, input: JobInput, startedAt: number, error: unknown): Promise<void> {
+  await updateTask(db, input.taskId, {
     status: 'error',
     error: errorPayload(error),
     duration: Date.now() - startedAt,
   });
-  await repository.mergeDocumentMetadata(input.documentId, input.userId, {
+  await mergeDocumentMetadata(db, input.documentId, input.userId, {
     embeddingStatus: 'failed',
     embeddingError: errorPayload(error).message,
   });
@@ -50,15 +59,15 @@ async function failTask(input: JobInput, startedAt: number, error: unknown): Pro
  * then triggers the embedding stage. Runs inside the HTTP async router, so the file
  * bytes come from object storage rather than the upload request.
  */
-export async function runChunking(input: JobInput): Promise<void> {
+export async function runChunking(db: Database, input: JobInput): Promise<void> {
   const startedAt = Date.now();
 
   try {
-    await repository.mergeDocumentMetadata(input.documentId, input.userId, {
+    await mergeDocumentMetadata(db, input.documentId, input.userId, {
       embeddingStatus: 'processing',
     });
 
-    const file = await repository.findFileById(input.fileId, input.userId);
+    const file = await findFileById(db, input.fileId, input.userId);
     if (file === null) throw new Error('File not found');
     if (file.size > env.uploads.maxParseSize) {
       throw new Error(`File exceeds the parse limit of ${env.uploads.maxParseSize} bytes`);
@@ -79,7 +88,7 @@ export async function runChunking(input: JobInput): Promise<void> {
       throw new Error(loadError);
     }
 
-    await repository.saveParsedContent(input.documentId, input.userId, {
+    await saveParsedContent(db, input.documentId, input.userId, {
       content: loaded.content,
       pages: loaded.pages,
       totalCharCount: loaded.totalCharCount,
@@ -89,19 +98,19 @@ export async function runChunking(input: JobInput): Promise<void> {
     const parts = chunkText(loaded.content, { size: env.chunk.size, overlap: env.chunk.overlap });
     if (parts.length === 0) throw new Error('No chunk found in this file.');
 
-    await repository.insertChunks(input.userId, input.documentId, parts);
-    await repository.mergeDocumentMetadata(input.documentId, input.userId, {
+    await insertChunks(db, input.userId, input.documentId, parts);
+    await mergeDocumentMetadata(db, input.documentId, input.userId, {
       chunkCount: parts.length,
     });
 
-    await repository.updateTask(input.taskId, { status: 'success', duration: Date.now() - startedAt });
+    await updateTask(db, input.taskId, { status: 'success', duration: Date.now() - startedAt });
   } catch (error) {
-    await failTask(input, startedAt, error);
+    await failTask(db, input, startedAt, error);
     throw error;
   }
 
   try {
-    await triggerEmbedding({
+    await triggerEmbedding(db, {
       documentId: input.documentId,
       fileId: input.fileId,
       userId: input.userId,
@@ -116,28 +125,29 @@ export async function runChunking(input: JobInput): Promise<void> {
 }
 
 /** Embeds every chunk of the document, reading the texts back from `chunks`. */
-export async function runEmbedding(input: JobInput): Promise<void> {
+export async function runEmbedding(db: Database, input: JobInput): Promise<void> {
   const startedAt = Date.now();
 
   try {
     const client = getEmbeddingClient();
-    const stored = await repository.listChunkTexts(input.documentId, input.userId);
+    const stored = await listChunkTexts(db, input.documentId, input.userId);
 
     for (const batch of toBatches(stored, env.embedding.batchSize)) {
       const vectors = await client.embed(batch.map((row) => row.text ?? ''));
-      await repository.insertEmbeddings(
+      await insertEmbeddings(
+        db,
         input.userId,
         client.model,
         batch.map((row, index) => ({ chunkId: row.id, vector: vectors[index] ?? [] })),
       );
     }
 
-    await repository.mergeDocumentMetadata(input.documentId, input.userId, {
+    await mergeDocumentMetadata(db, input.documentId, input.userId, {
       embeddingStatus: 'completed',
     });
-    await repository.updateTask(input.taskId, { status: 'success', duration: Date.now() - startedAt });
+    await updateTask(db, input.taskId, { status: 'success', duration: Date.now() - startedAt });
   } catch (error) {
-    await failTask(input, startedAt, error);
+    await failTask(db, input, startedAt, error);
     throw error;
   }
 }

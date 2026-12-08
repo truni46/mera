@@ -1,5 +1,7 @@
 import { and, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { SQL } from 'drizzle-orm';
+import type { DocumentItem, Folder, FolderContents } from '@mera/types';
+import type { Database } from '../client';
 import {
   asyncTasks,
   chunks,
@@ -8,13 +10,13 @@ import {
   embeddings,
   files,
   globalFiles,
-} from '@mera/db';
-import { db } from '../../db/client';
-import { FOLDER_FILE_TYPE } from './types';
-import type { ContentsRecord, DocumentRecord, DocumentUpdates, FolderRecord } from './types';
+} from '../schemas';
 
 type DocumentRow = typeof documents.$inferSelect;
 type FileRow = typeof files.$inferSelect;
+
+/** `documents.fileType` value that marks a folder node in the tree. */
+export const FOLDER_FILE_TYPE = 'custom/folder';
 
 /** Soft-deleted rows are treated as gone; a NULL `isDeleted` counts as live. */
 const live = sql`${documents.isDeleted} IS NOT TRUE`;
@@ -32,7 +34,7 @@ function asNumber(value: unknown): number | null {
   return typeof value === 'number' ? value : null;
 }
 
-function toFolder(row: DocumentRow): FolderRecord {
+function toFolder(row: DocumentRow): Folder {
   return {
     id: row.id,
     userId: row.userId,
@@ -48,7 +50,7 @@ function toFolder(row: DocumentRow): FolderRecord {
  * wire fields the UI polls (`embeddingStatus`, `pageCount`, `fileSize`) come back
  * without an extra join.
  */
-function toDocument(row: DocumentRow): DocumentRecord {
+function toDocument(row: DocumentRow): DocumentItem {
   const metadata = (row.metadata as Record<string, unknown> | null) ?? null;
   const pages = (row.pages as unknown[] | null) ?? null;
 
@@ -71,11 +73,19 @@ function toDocument(row: DocumentRow): DocumentRecord {
   };
 }
 
+/** Document fields a PATCH may change. */
+export interface DocumentUpdates {
+  title?: string;
+  filename?: string;
+  description?: string;
+}
+
 export async function createFolder(
+  db: Database,
   userId: string,
   name: string,
   parentId: string | null,
-): Promise<FolderRecord> {
+): Promise<Folder> {
   const rows = await db
     .insert(documents)
     .values({
@@ -97,18 +107,28 @@ export async function createFolder(
 }
 
 /** A folder owned by `userId`, or null when it is missing, foreign, or not a folder. */
-export async function findFolder(id: string, userId: string): Promise<FolderRecord | null> {
+export async function findFolder(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<Folder | null> {
   const rows = await db
     .select()
     .from(documents)
-    .where(and(live, eq(documents.id, id), eq(documents.userId, userId), eq(documents.fileType, FOLDER_FILE_TYPE)))
+    .where(
+      and(live, eq(documents.id, id), eq(documents.userId, userId), eq(documents.fileType, FOLDER_FILE_TYPE)),
+    )
     .limit(1);
 
   const row = rows[0];
   return row === undefined ? null : toFolder(row);
 }
 
-export async function listChildren(userId: string, parentId: string | null): Promise<ContentsRecord> {
+export async function listChildren(
+  db: Database,
+  userId: string,
+  parentId: string | null,
+): Promise<FolderContents> {
   const rows = await db
     .select()
     .from(documents)
@@ -121,8 +141,8 @@ export async function listChildren(userId: string, parentId: string | null): Pro
     )
     .orderBy(desc(documents.createdAt));
 
-  const folders: FolderRecord[] = [];
-  const docs: DocumentRecord[] = [];
+  const folders: Folder[] = [];
+  const docs: DocumentItem[] = [];
   for (const row of rows) {
     if (row.fileType === FOLDER_FILE_TYPE) folders.push(toFolder(row));
     else docs.push(toDocument(row));
@@ -131,7 +151,7 @@ export async function listChildren(userId: string, parentId: string | null): Pro
 }
 
 /** Every non-folder document the user owns, newest first. */
-export async function listDocuments(userId: string): Promise<DocumentRecord[]> {
+export async function listDocuments(db: Database, userId: string): Promise<DocumentItem[]> {
   const rows = await db
     .select()
     .from(documents)
@@ -141,7 +161,11 @@ export async function listDocuments(userId: string): Promise<DocumentRecord[]> {
 }
 
 /** A document owned by `userId`, or null when it is missing, foreign, or a folder. */
-export async function findDocument(id: string, userId: string): Promise<DocumentRecord | null> {
+export async function findDocument(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<DocumentItem | null> {
   const rows = await db
     .select()
     .from(documents)
@@ -153,10 +177,11 @@ export async function findDocument(id: string, userId: string): Promise<Document
 }
 
 export async function renameFolder(
+  db: Database,
   id: string,
   userId: string,
   name: string,
-): Promise<FolderRecord | null> {
+): Promise<Folder | null> {
   const rows = await db
     .update(documents)
     .set({ title: name, filename: name, updatedAt: new Date() })
@@ -167,11 +192,12 @@ export async function renameFolder(
   return row === undefined ? null : toFolder(row);
 }
 
-export async function update(
+export async function updateDocument(
+  db: Database,
   id: string,
   userId: string,
   fields: DocumentUpdates,
-): Promise<DocumentRecord | null> {
+): Promise<DocumentItem | null> {
   const rows = await db
     .update(documents)
     .set({ ...fields, updatedAt: new Date() })
@@ -182,7 +208,11 @@ export async function update(
   return row === undefined ? null : toDocument(row);
 }
 
-export async function remove(id: string, userId: string): Promise<boolean> {
+export async function removeDocument(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<boolean> {
   const rows = await db
     .delete(documents)
     .where(and(eq(documents.id, id), eq(documents.userId, userId)))
@@ -191,7 +221,11 @@ export async function remove(id: string, userId: string): Promise<boolean> {
 }
 
 /** `folderId` plus every descendant id (folders and documents), breadth-first. */
-export async function getSubtreeIds(folderId: string, userId: string): Promise<string[]> {
+export async function getSubtreeIds(
+  db: Database,
+  folderId: string,
+  userId: string,
+): Promise<string[]> {
   const result: string[] = [folderId];
   let frontier: string[] = [folderId];
 
@@ -208,7 +242,7 @@ export async function getSubtreeIds(folderId: string, userId: string): Promise<s
   return result;
 }
 
-export async function deleteMany(ids: string[], userId: string): Promise<void> {
+export async function deleteMany(db: Database, ids: string[], userId: string): Promise<void> {
   if (ids.length === 0) return;
   await db.delete(documents).where(and(eq(documents.userId, userId), inArray(documents.id, ids)));
 }
@@ -223,6 +257,7 @@ export interface DocumentAssets {
 }
 
 export async function findAssets(
+  db: Database,
   documentIds: string[],
   userId: string,
 ): Promise<DocumentAssets[]> {
@@ -240,7 +275,11 @@ export async function findAssets(
     .where(and(eq(documents.userId, userId), inArray(documents.id, documentIds)));
 }
 
-export async function listChunkIds(documentIds: string[], userId: string): Promise<string[]> {
+export async function listChunkIds(
+  db: Database,
+  documentIds: string[],
+  userId: string,
+): Promise<string[]> {
   if (documentIds.length === 0) return [];
   const rows = await db
     .select({ chunkId: documentChunks.chunkId })
@@ -249,13 +288,17 @@ export async function listChunkIds(documentIds: string[], userId: string): Promi
   return rows.map((row) => row.chunkId);
 }
 
-export async function deleteChunks(ids: string[], userId: string): Promise<void> {
+export async function deleteChunks(db: Database, ids: string[], userId: string): Promise<void> {
   if (ids.length === 0) return;
   // Embeddings and document_chunks cascade from the chunk rows.
   await db.delete(chunks).where(and(eq(chunks.userId, userId), inArray(chunks.id, ids)));
 }
 
-export async function deleteFileRows(fileIds: string[], userId: string): Promise<void> {
+export async function deleteFileRows(
+  db: Database,
+  fileIds: string[],
+  userId: string,
+): Promise<void> {
   if (fileIds.length === 0) return;
   await db.delete(files).where(and(eq(files.userId, userId), inArray(files.id, fileIds)));
 }
@@ -267,7 +310,10 @@ export interface GlobalFileRecord {
   url: string;
 }
 
-export async function findGlobalFile(hashId: string): Promise<GlobalFileRecord | null> {
+export async function findGlobalFile(
+  db: Database,
+  hashId: string,
+): Promise<GlobalFileRecord | null> {
   const rows = await db
     .select({
       hashId: globalFiles.hashId,
@@ -289,7 +335,10 @@ export interface UpsertGlobalFileInput {
   url: string;
 }
 
-export async function upsertGlobalFile(input: UpsertGlobalFileInput): Promise<void> {
+export async function upsertGlobalFile(
+  db: Database,
+  input: UpsertGlobalFileInput,
+): Promise<void> {
   await db
     .insert(globalFiles)
     .values(input)
@@ -309,14 +358,14 @@ export interface StoredFileInput {
   userId: string;
 }
 
-export async function createFile(input: StoredFileInput): Promise<string> {
+export async function createFile(db: Database, input: StoredFileInput): Promise<string> {
   const rows = await db.insert(files).values(input).returning({ id: files.id });
   const row = rows[0];
   if (row === undefined) throw new Error('file insert returned no row');
   return row.id;
 }
 
-export async function countFilesByHash(fileHash: string): Promise<number> {
+export async function countFilesByHash(db: Database, fileHash: string): Promise<number> {
   const rows = await db
     .select({ total: sql<number>`count(*)::int` })
     .from(files)
@@ -332,7 +381,11 @@ export interface FileInfo {
   url: string;
 }
 
-export async function findFileById(id: string, userId: string): Promise<FileInfo | null> {
+export async function findFileById(
+  db: Database,
+  id: string,
+  userId: string,
+): Promise<FileInfo | null> {
   const rows = await db
     .select({
       id: files.id,
@@ -347,7 +400,7 @@ export async function findFileById(id: string, userId: string): Promise<FileInfo
   return rows[0] ?? null;
 }
 
-export async function deleteGlobalFile(hashId: string): Promise<void> {
+export async function deleteGlobalFile(db: Database, hashId: string): Promise<void> {
   await db.delete(globalFiles).where(eq(globalFiles.hashId, hashId));
 }
 
@@ -362,7 +415,10 @@ export interface NewDocumentInput {
   userId: string;
 }
 
-export async function createDocument(input: NewDocumentInput): Promise<DocumentRecord> {
+export async function createDocument(
+  db: Database,
+  input: NewDocumentInput,
+): Promise<DocumentItem> {
   const rows = await db
     .insert(documents)
     .values({
@@ -387,6 +443,7 @@ export async function createDocument(input: NewDocumentInput): Promise<DocumentR
 }
 
 export async function saveParsedContent(
+  db: Database,
   documentId: string,
   userId: string,
   data: { content: string; pages: unknown[]; totalCharCount: number; totalLineCount: number },
@@ -399,6 +456,7 @@ export async function saveParsedContent(
 
 /** Read-modify-write of `documents.metadata`, used to track pipeline status. */
 export async function mergeDocumentMetadata(
+  db: Database,
   documentId: string,
   userId: string,
   patch: Record<string, unknown>,
@@ -417,6 +475,7 @@ export async function mergeDocumentMetadata(
 }
 
 export async function insertChunks(
+  db: Database,
   userId: string,
   documentId: string,
   items: { index: number; text: string }[],
@@ -443,6 +502,7 @@ export async function insertChunks(
 }
 
 export async function listChunkTexts(
+  db: Database,
   documentId: string,
   userId: string,
 ): Promise<{ id: string; text: string | null }[]> {
@@ -455,6 +515,7 @@ export async function listChunkTexts(
 }
 
 export async function insertEmbeddings(
+  db: Database,
   userId: string,
   model: string,
   rows: { chunkId: string; vector: number[] }[],
@@ -490,6 +551,7 @@ export interface ChunkSearchOptions {
  * closer), which is what the query orders by.
  */
 export async function searchChunks(
+  db: Database,
   userId: string,
   embedding: number[],
   options: ChunkSearchOptions,
@@ -536,7 +598,12 @@ export async function searchChunks(
     }));
 }
 
-export async function createTask(userId: string, type: string, status: string): Promise<string> {
+export async function createTask(
+  db: Database,
+  userId: string,
+  type: string,
+  status: string,
+): Promise<string> {
   const rows = await db
     .insert(asyncTasks)
     .values({ userId, type, status })
@@ -547,6 +614,7 @@ export async function createTask(userId: string, type: string, status: string): 
 }
 
 export async function updateTask(
+  db: Database,
   taskId: string,
   patch: { duration?: number; error?: unknown; status?: string },
 ): Promise<void> {
@@ -554,6 +622,7 @@ export async function updateTask(
 }
 
 export async function setFileTasks(
+  db: Database,
   fileId: string,
   patch: { chunkTaskId?: string; embeddingTaskId?: string },
 ): Promise<void> {

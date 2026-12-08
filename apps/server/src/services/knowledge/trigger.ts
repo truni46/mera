@@ -1,6 +1,12 @@
 import { env, logger } from '@mera/config';
+import {
+  createTask,
+  mergeDocumentMetadata,
+  setFileTasks,
+  updateTask,
+  type Database,
+} from '@mera/db';
 import { signInternalJwt } from '../../common/internalJwt';
-import * as repository from './repository';
 
 export interface PipelineJob {
   documentId: string;
@@ -33,16 +39,16 @@ async function callAsyncRouter(path: string, body: unknown): Promise<void> {
  * parses and chunks the file and then triggers embedding. The work happens in a
  * server-to-server request, so the upload response never waits on the pipeline.
  */
-export async function triggerChunking(job: PipelineJob): Promise<string> {
-  const taskId = await repository.createTask(job.userId, 'chunking', 'processing');
-  await repository.setFileTasks(job.fileId, { chunkTaskId: taskId });
+export async function triggerChunking(db: Database, job: PipelineJob): Promise<string> {
+  const taskId = await createTask(db, job.userId, 'chunking', 'processing');
+  await setFileTasks(db, job.fileId, { chunkTaskId: taskId });
 
   try {
     await callAsyncRouter('chunk', { ...job, taskId });
   } catch (error) {
     logger.error({ err: error, ...job }, 'failed to start chunk task');
-    await repository.updateTask(taskId, { status: 'error', error: errorPayload(error) });
-    await repository.mergeDocumentMetadata(job.documentId, job.userId, {
+    await updateTask(db, taskId, { status: 'error', error: errorPayload(error) });
+    await mergeDocumentMetadata(db, job.documentId, job.userId, {
       embeddingStatus: 'failed',
       embeddingError: 'Could not reach the internal async router',
     });
@@ -53,16 +59,16 @@ export async function triggerChunking(job: PipelineJob): Promise<string> {
 }
 
 /** Same handoff for the embedding stage; normally called by the chunk endpoint. */
-export async function triggerEmbedding(job: PipelineJob): Promise<string> {
-  const taskId = await repository.createTask(job.userId, 'embedding', 'processing');
-  await repository.setFileTasks(job.fileId, { embeddingTaskId: taskId });
+export async function triggerEmbedding(db: Database, job: PipelineJob): Promise<string> {
+  const taskId = await createTask(db, job.userId, 'embedding', 'processing');
+  await setFileTasks(db, job.fileId, { embeddingTaskId: taskId });
 
   try {
     await callAsyncRouter('embed', { ...job, taskId });
   } catch (error) {
     logger.error({ err: error, ...job }, 'failed to start embedding task');
-    await repository.updateTask(taskId, { status: 'error', error: errorPayload(error) });
-    await repository.mergeDocumentMetadata(job.documentId, job.userId, {
+    await updateTask(db, taskId, { status: 'error', error: errorPayload(error) });
+    await mergeDocumentMetadata(db, job.documentId, job.userId, {
       embeddingStatus: 'failed',
       embeddingError: 'Could not reach the internal async router',
     });
