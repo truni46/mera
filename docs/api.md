@@ -26,19 +26,13 @@ URL cơ sở:
 
 ## `/api/v1` — Express legacy
 
-Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
-`requireAuth` (session cookie).
+Chỉ còn `/health` (kiểm tra DB). Mọi capability của Phase 5 đã chuyển sang
+`/trpc` và `/webapi`; app Express giữ lại tạm để phục vụ `host.ts` cho tới khi
+gỡ hẳn.
 
 | Method | Path | File |
 |---|---|---|
 | GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
-| GET | `/api/v1/agents` | `modules/agent/routes.ts` |
-| POST | `/api/v1/agents` | `modules/agent/routes.ts` |
-| GET | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
-| PATCH | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
-| DELETE | `/api/v1/agents/:agentId` | `modules/agent/routes.ts` |
-| POST | `/api/v1/agents/:agentId/run` | `modules/agent/routes.ts` |
-| POST | `/api/v1/agents/:agentId/stream` | `modules/agent/routes.ts` |
 
 ## `/webapi` — Hono
 
@@ -49,6 +43,8 @@ Mount trong `apps/server/src/app.ts`. Mọi route (trừ `health`) đều qua
 | POST | `/webapi/knowledge/documents/upload` | session cookie | `api/webapi/knowledge/index.ts` (multipart) |
 | GET | `/webapi/knowledge/documents/:documentId/file` | session cookie | `api/webapi/knowledge/index.ts` |
 | GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |
+| POST | `/webapi/agents/:agentId/run` | session cookie | `api/webapi/agent/index.ts` |
+| POST | `/webapi/agents/:agentId/stream` | session cookie | `api/webapi/agent/index.ts` (SSE) |
 | POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 
@@ -83,6 +79,11 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | `knowledge.documentUpdate` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
 | `knowledge.documentDelete` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
 | `knowledge.search` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
+| `agent.list` | query | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `agent.get` | query | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `agent.create` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `agent.update` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `agent.delete` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 

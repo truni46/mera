@@ -65,6 +65,7 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 **`agents`** — object trung tâm (config agent tái dùng):
 `id` (text PK), `slug`, `title`, `name`, `description`, `tags` (jsonb string[]), `avatar`, `backgroundColor`, `metadata` (jsonb), `profile` (jsonb `AgentProfile`), `plugins` (jsonb `AgentPluginEntry[]`), `agencyConfig` (jsonb), `chatConfig` (jsonb, `AgentChatConfigSchema`), `fewShots` (jsonb), `model` (text), `provider` (text), `params` (jsonb), `systemRole` (text), `tts` (jsonb), `virtual` (bool), `pinned` (bool), `openingMessage` (text), `openingQuestions` (text[]), `sessionGroupId` (FK), `visibility` (`private|public`) + timestamps/soft-delete/`userId`.
 > Bỏ: `marketIdentifier`, `societyId` (marketplace/org). `model/provider/systemRole/params/chatConfig` là các field cần cho chat turn.
+> Domain agent của API map lên bảng này: `userId` = author, `systemRole` = instructions, `params` = modelParameters, `plugins` = tools, `metadata` giữ accessLevel/recursionLimit (xem `packages/db/src/models/agent.ts`).
 
 **`agentsKnowledgeBases`** — n-n agent ↔ knowledge base: `agentId`+`knowledgeBaseId` (PK), `enabled` (bool) + userId/timestamps.
 
