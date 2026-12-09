@@ -13,10 +13,49 @@ export interface OpenApiUser {
   fullName: string | null;
 }
 
+export interface PublicConversation {
+  id: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PublicMessage {
+  id: string;
+  role: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface Page<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface PageParams {
+  limit?: number;
+  cursor?: string;
+}
+
 /** Everything the REST app needs from the host, so the package stays DB-free. */
 export interface OpenApiDeps {
   checkDatabase: () => Promise<boolean>;
   resolveApiKey: (rawKey: string) => Promise<OpenApiUser | null>;
+  listConversations: (userId: string, page: PageParams) => Promise<Page<PublicConversation>>;
+  getConversation: (userId: string, id: string) => Promise<PublicConversation | null>;
+  listMessages: (
+    userId: string,
+    conversationId: string,
+    page: PageParams,
+  ) => Promise<Page<PublicMessage> | null>;
+}
+
+function readPage(limit: string | undefined, cursor: string | undefined): PageParams {
+  const parsed = limit === undefined ? undefined : Number(limit);
+  return {
+    ...(parsed === undefined || Number.isNaN(parsed) ? {} : { limit: parsed }),
+    ...(cursor === undefined || cursor === '' ? {} : { cursor }),
+  };
 }
 
 export interface OpenApiEnv {
@@ -74,6 +113,34 @@ export function createRestApp(deps: OpenApiDeps): Hono<OpenApiEnv> {
   app.get('/docs', (c) => c.html(scalarHtml('/api/v1/openapi.json')));
 
   app.get('/me', requireApiKey, (c) => c.json(ok(c.get('user'))));
+
+  app.get('/conversations', requireApiKey, async (c) => {
+    const page = await deps.listConversations(
+      c.get('user').id,
+      readPage(c.req.query('limit'), c.req.query('cursor')),
+    );
+    return c.json(ok(page));
+  });
+
+  app.get('/conversations/:id', requireApiKey, async (c) => {
+    const conversation = await deps.getConversation(c.get('user').id, c.req.param('id'));
+    if (conversation === null) {
+      throw new RestError(REST_ERROR.NOT_FOUND, 'Conversation not found');
+    }
+    return c.json(ok(conversation));
+  });
+
+  app.get('/conversations/:id/messages', requireApiKey, async (c) => {
+    const page = await deps.listMessages(
+      c.get('user').id,
+      c.req.param('id'),
+      readPage(c.req.query('limit'), c.req.query('cursor')),
+    );
+    if (page === null) {
+      throw new RestError(REST_ERROR.NOT_FOUND, 'Conversation not found');
+    }
+    return c.json(ok(page));
+  });
 
   return app;
 }

@@ -6,6 +6,9 @@ function deps(overrides: Partial<OpenApiDeps> = {}): OpenApiDeps {
   return {
     checkDatabase: vi.fn(async () => true),
     resolveApiKey: vi.fn(async () => null),
+    listConversations: vi.fn(async () => ({ items: [], nextCursor: null })),
+    getConversation: vi.fn(async () => null),
+    listMessages: vi.fn(async () => null),
     ...overrides,
   };
 }
@@ -73,5 +76,46 @@ describe('public REST', () => {
 
     expect(res.status).toBe(404);
     expect(await res.json()).toMatchObject({ success: false, code: 'NOT_FOUND' });
+  });
+});
+
+const authUser = { id: 'u1', email: 'a@b.c', fullName: 'A' };
+
+describe('public REST conversations', () => {
+  it('lists conversations for the key owner', async () => {
+    const app = createRestApp(
+      deps({
+        resolveApiKey: vi.fn(async () => authUser),
+        listConversations: vi.fn(async () => ({
+          items: [{ id: 'c1', title: 'Hi', createdAt: 't', updatedAt: 't' }],
+          nextCursor: 'cursor-1',
+        })),
+      }),
+    );
+
+    const res = await app.request('/api/v1/conversations', { headers: { 'x-api-key': 'k' } });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { data: { nextCursor: string | null } };
+    expect(body.data.nextCursor).toBe('cursor-1');
+  });
+
+  it('maps a missing conversation to 404', async () => {
+    const app = createRestApp(deps({ resolveApiKey: vi.fn(async () => authUser) }));
+
+    const res = await app.request('/api/v1/conversations/c1', { headers: { 'x-api-key': 'k' } });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchObject({ success: false, code: 'NOT_FOUND' });
+  });
+
+  it('maps missing messages to 404', async () => {
+    const app = createRestApp(deps({ resolveApiKey: vi.fn(async () => authUser) }));
+
+    const res = await app.request('/api/v1/conversations/c1/messages', {
+      headers: { 'x-api-key': 'k' },
+    });
+
+    expect(res.status).toBe(404);
   });
 });

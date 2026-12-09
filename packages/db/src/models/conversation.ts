@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, desc, eq, lt } from 'drizzle-orm';
 import type { Database } from '../client';
 import { conversations, messages } from '../schemas';
 
@@ -33,6 +33,29 @@ export async function listConversationsByUser(
     .from(conversations)
     .where(eq(conversations.userId, userId))
     .orderBy(desc(conversations.updatedAt));
+}
+
+export interface ConversationPageOptions {
+  limit: number;
+  /** Cursor: return rows updated strictly before this instant. */
+  before?: Date;
+}
+
+/** One page of conversations, newest first, for cursor pagination. */
+export async function pageConversationsByUser(
+  db: Database,
+  userId: string,
+  options: ConversationPageOptions,
+): Promise<ConversationRow[]> {
+  const conditions = [eq(conversations.userId, userId)];
+  if (options.before !== undefined) conditions.push(lt(conversations.updatedAt, options.before));
+
+  return db
+    .select()
+    .from(conversations)
+    .where(and(...conditions))
+    .orderBy(desc(conversations.updatedAt))
+    .limit(options.limit);
 }
 
 export async function findConversationById(

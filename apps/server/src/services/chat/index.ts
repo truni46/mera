@@ -5,6 +5,8 @@ import {
   insertConversation,
   listConversationsByUser,
   listMessagesByConversation,
+  pageConversationsByUser,
+  pageMessagesByConversation,
   updateConversationById,
   type ConversationRow,
   type Database,
@@ -102,4 +104,75 @@ export async function getHistory(
 
   const rows = await listMessagesByConversation(db, conversationId, HISTORY_LIMIT, HISTORY_OFFSET);
   return rows.map(toMessage);
+}
+
+/** A page of results for the public REST surface. */
+export interface CursorPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface PageParams {
+  limit?: number;
+  cursor?: string;
+}
+
+const PAGE_DEFAULT = 50;
+const PAGE_MAX = 200;
+
+function pageLimit(requested: number | undefined): number {
+  if (requested === undefined || Number.isNaN(requested)) return PAGE_DEFAULT;
+  return Math.min(Math.max(1, Math.trunc(requested)), PAGE_MAX);
+}
+
+function cursorDate(cursor: string | undefined): Date | undefined {
+  if (cursor === undefined || cursor === '') return undefined;
+  const date = new Date(cursor);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/** Cursor-paginated conversations, newest first. */
+export async function pageConversations(
+  db: Database,
+  userId: string,
+  params: PageParams,
+): Promise<CursorPage<ConversationSummary>> {
+  const limit = pageLimit(params.limit);
+  const rows = await pageConversationsByUser(db, userId, {
+    limit: limit + 1,
+    ...(cursorDate(params.cursor) === undefined ? {} : { before: cursorDate(params.cursor) }),
+  });
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page.at(-1);
+  return {
+    items: page.map(toSummary),
+    nextCursor: hasMore && last !== undefined ? last.updatedAt.toISOString() : null,
+  };
+}
+
+/** Cursor-paginated messages of a conversation, newest first; null when not owned. */
+export async function pageMessages(
+  db: Database,
+  userId: string,
+  conversationId: string,
+  params: PageParams,
+): Promise<CursorPage<ChatMessage> | null> {
+  const conversation = await findConversationById(db, conversationId, userId);
+  if (conversation === null) return null;
+
+  const limit = pageLimit(params.limit);
+  const rows = await pageMessagesByConversation(db, conversationId, {
+    limit: limit + 1,
+    ...(cursorDate(params.cursor) === undefined ? {} : { before: cursorDate(params.cursor) }),
+  });
+
+  const hasMore = rows.length > limit;
+  const page = hasMore ? rows.slice(0, limit) : rows;
+  const last = page.at(-1);
+  return {
+    items: page.map(toMessage),
+    nextCursor: hasMore && last !== undefined ? last.createdAt.toISOString() : null,
+  };
 }
