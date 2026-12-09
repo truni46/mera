@@ -2,6 +2,7 @@ import { useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCurrentUser, useSettings, useUpdateSettings } from '@/modules/user';
 import {
+  MemoryAgentChat,
   useDeleteMemory,
   useMemories,
   useMemoryOperations,
@@ -391,6 +392,12 @@ export default function SettingsPage() {
                     </div>
                   </Section>
                 )}
+                <Section
+                  title="Ask about your memories"
+                  desc="Chat with the Memory Agent to see, add, edit or forget what is remembered."
+                >
+                  <MemoryAgentChat />
+                </Section>
               </div>
             )}
 

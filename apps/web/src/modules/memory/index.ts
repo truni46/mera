@@ -1,3 +1,5 @@
+export * from './api/agentChat';
+export { default as MemoryAgentChat } from './components/MemoryAgentChat';
 export * from './hooks/useDeleteMemory';
 export * from './hooks/useMemories';
 export * from './hooks/useMemoryOperations';
