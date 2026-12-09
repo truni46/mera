@@ -23,6 +23,7 @@
     "@mera/context": "workspace:*",
     "@mera/db": "workspace:*",
     "@mera/file": "workspace:^",
+    "@mera/prompts": "workspace:^",
     "@mera/rag": "workspace:^",
     "@mera/trpc": "workspace:*",
     "@mera/types": "workspace:*",

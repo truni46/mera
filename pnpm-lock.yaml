@@ -53,6 +53,9 @@ importers:
       '@mera/file':
         specifier: workspace:^
         version: link:../../packages/file
+      '@mera/prompts':
+        specifier: workspace:^
+        version: link:../../packages/prompts
       '@mera/rag':
         specifier: workspace:^
         version: link:../../packages/rag

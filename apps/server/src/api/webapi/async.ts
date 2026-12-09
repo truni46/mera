@@ -3,10 +3,17 @@ import { z } from 'zod';
 import { db } from '../../db/client';
 import { verifyInternalJwt } from '../../common/internalJwt';
 import { runChunking, runEmbedding } from '../../services/knowledge/pipeline';
+import { runMemoryExtraction } from '../../services/memory/pipeline';
 
 const jobSchema = z.object({
   documentId: z.string(),
   fileId: z.string(),
+  taskId: z.string(),
+  userId: z.string(),
+});
+
+const memoryJobSchema = z.object({
+  conversationId: z.string(),
   taskId: z.string(),
   userId: z.string(),
 });
@@ -46,6 +53,18 @@ asyncApi.post('/knowledge/embed', async (c) => {
   try {
     await runEmbedding(db, parsed.data);
     return c.json({ success: true });
+  } catch (error) {
+    return c.json({ success: false, message: error instanceof Error ? error.message : String(error) });
+  }
+});
+
+asyncApi.post('/memory/extract', async (c) => {
+  const parsed = memoryJobSchema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ detail: 'Invalid payload' }, 422);
+
+  try {
+    const result = await runMemoryExtraction(db, parsed.data);
+    return c.json({ success: true, ...result });
   } catch (error) {
     return c.json({ success: false, message: error instanceof Error ? error.message : String(error) });
   }

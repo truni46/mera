@@ -1,1 +1,11 @@
 export { recallMemories, memoryFor, type RecalledMemory, type RecallOptions } from './recall';
+export {
+  extractCandidates,
+  memoryCandidateSchema,
+  type MemoryCandidate,
+  type ExtractionTurn,
+} from './extract';
+export { consolidateCandidates, type ConsolidateResult } from './consolidate';
+export { runMemoryExtraction, type MemoryJob } from './pipeline';
+export { triggerMemoryExtraction, type MemoryTriggerJob } from './trigger';
+export { maybeExtractMemory } from './hook';

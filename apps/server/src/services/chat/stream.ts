@@ -11,7 +11,7 @@ import {
 import { createChatModel } from '../../integrations/ai/model';
 import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
 import { retrieveKnowledge } from '../knowledge/retrieval';
-import { memoryFor } from '../memory';
+import { maybeExtractMemory, memoryFor } from '../memory';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
@@ -142,5 +142,6 @@ export async function* streamChat(
     metadata: { sources, ...(thinking === '' ? {} : { thinking }) },
   });
 
+  void maybeExtractMemory(db, userId, conversationId);
   yield { done: true, fullResponse: content, sources };
 }
