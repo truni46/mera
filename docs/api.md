@@ -1,9 +1,9 @@
 # API
 
-> Trạng thái hiện tại: **chưa có Swagger/OpenAPI UI**. `@mera/openapi` còn rỗng
-> (`packages/openapi/src/index.ts` = `export {};`); Phase 6 mới dựng
-> `hono-openapi` + zod + Scalar. Tài liệu này là danh sách endpoint **thật**,
-> đọc từ route file — cập nhật mỗi khi thêm/đổi route.
+> `@mera/openapi` (Phase 6) mount `/api/v1`. Spec OpenAPI 3.1 ở
+> `GET /api/v1/openapi.json`, UI Scalar ở `GET /api/v1/docs` (Scalar tải qua CDN).
+> Tài liệu này là danh sách endpoint **thật**, đọc từ route file — cập nhật mỗi khi
+> thêm/đổi route.
 
 ## Bề mặt
 
@@ -23,14 +23,24 @@ URL cơ sở:
   `/api/v1` và `/trpc` → `3001`; frontend gọi đường dẫn tương đối (`/api/v1`, `/trpc`).
 - **Prod**: nginx (cổng 80) proxy `/api/` → `server:3001`.
 
-## `/api/v1` — Hono
+## `/api/v1` — Public REST (Hono, `@mera/openapi`)
 
-Hiện chỉ có `/health` (kiểm tra DB); public REST của Phase 6 sẽ mount cùng chỗ.
-Express legacy đã được gỡ hẳn (Phase 7) — Hono phục vụ mọi bề mặt.
+Auth: API key qua header `X-API-Key` (trừ `/health`, `/openapi.json`, `/docs`).
+Envelope thành công `{ success, data, timestamp }`; lỗi
+`{ success:false, code, message, requestId }`. List hỗ trợ `?limit` (1–200, default 50) + `?cursor`.
 
-| Method | Path | File |
-|---|---|---|
-| GET | `/api/v1/health` | `api/rest/health.ts` (kiểm tra DB) |
+| Method | Path | Auth | File |
+|---|---|---|---|
+| GET | `/api/v1/health` | công khai | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/me` | API key | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/conversations` | API key | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/conversations/:id` | API key | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/conversations/:id/messages` | API key | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/openapi.json` | công khai | `@mera/openapi/src/spec.ts` |
+| GET | `/api/v1/docs` | công khai | `@mera/openapi/src/scalar.ts` (Scalar) |
+
+App dựng ở `createRestApp(deps)` (`@mera/openapi/src/app.ts`); service + auth wire ở
+`apps/server/src/api/rest/index.ts`. Quản lý API key qua tRPC (xem bảng `apiKey.*`).
 
 ## `/webapi` — Hono
 
@@ -92,6 +102,9 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | `memory.updateSettings` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
 | `memory.operations` | query | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
 | `memory.resolveOperation` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `apiKey.list` | query | session (`authedProcedure`) | `api/trpc/apiKey/index.ts` |
+| `apiKey.create` | mutation | session (`authedProcedure`) | `api/trpc/apiKey/index.ts` |
+| `apiKey.revoke` | mutation | session (`authedProcedure`) | `api/trpc/apiKey/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 
@@ -101,8 +114,8 @@ nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`
 
 ## Chưa mount
 
-- Public REST trên Hono (`packages/openapi`) → chờ Phase 6; hiện `/api/v1` mới chỉ
-  có `/health`.
+- Chat completions / upload qua public REST, và SDK sinh từ spec (`packages/sdk`) —
+  thêm khi `/api/v1` ổn định.
 
 ## Khoảng trống đã biết
 

@@ -90,7 +90,7 @@ Package kỹ thuật (`@mera/types|const|utils|db|config|auth|trpc|ai|context|fi
 
 ## Public REST API (`/api/v1`)
 
-- App Hono ở `@mera/openapi` (`hono-openapi` + zod) sinh spec OpenAPI 3.1; đổi spec phải regenerate SDK (khi có).
+- App Hono ở `@mera/openapi`; spec OpenAPI 3.1 dựng từ zod (`z.toJSONSchema`) ở `src/spec.ts`; UI Scalar qua CDN. Đổi spec phải regenerate SDK (khi có).
 - Envelope thành công: `{ success: true, data, message?, timestamp }`. DELETE trả `{ deleted, id }`.
 - Lỗi: `{ success: false, code, message, details?, requestId }`; branch theo `code`, không theo `message`.
 - Version trong path `/api/v1`; trong một major chỉ thay đổi tương thích ngược. Code lỗi chỉ thêm, không đổi tên.

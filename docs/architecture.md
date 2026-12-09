@@ -145,11 +145,11 @@ Cả ba mount trong một app Hono ở `apps/server/src/api/app.ts`. Ngoài ba b
 - Chỉ dùng cho thứ không hợp tRPC (transport đặc thù), không có logic — gọi service.
 
 ### 7.3 Public REST — `/api/v1`
-- App Hono riêng ở `@mera/openapi` (`new Hono().basePath('/api/v1')`), mount vào `apps/server`.
-- `hono-openapi` + zod sinh OpenAPI 3.1; Scalar làm tài liệu; sinh SDK khi cần.
-- Auth bằng API key (`X-API-Key`) + scope; version ghi trong path.
-- Chuẩn phản hồi theo Lobehub: envelope `{ success, data, message, timestamp }`, lỗi `{ success:false, code, message, details, requestId }`, cursor pagination (`limit`, `cursor`), `Idempotency-Key`.
-- Error code ổn định, chỉ thêm không đổi tên.
+- App Hono riêng ở `@mera/openapi` (`new Hono().basePath('/api/v1')`), mount vào `apps/server` qua `createRestApp(deps)` — deps inject service + auth, giữ package không đụng DB.
+- Spec OpenAPI 3.1 dựng từ zod (`z.toJSONSchema`) ở `src/spec.ts` → `GET /openapi.json`; UI Scalar ở `/docs` (Scalar tải qua CDN, không thêm dep). Không dùng `hono-openapi` (xem §14).
+- Auth bằng API key `X-API-Key` (service `services/apiKey`, hash sha256). `scopes` chưa enforce. Version ghi trong path.
+- Envelope `{ success, data, timestamp }`, lỗi `{ success:false, code, message, requestId }`, cursor pagination (`limit` ≤200, `cursor` = timestamp). `Idempotency-Key` chưa làm.
+- Error code ổn định, chỉ thêm không đổi tên. Hiện có `/health`, `/me`, `/conversations`, `/conversations/{id}`, `/conversations/{id}/messages`.
 
 ## 8. Database & data access
 
@@ -278,7 +278,7 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | 3 | `packages/db` + `packages/config`; rút schema/model/repository khỏi module vào package | test DB hiện có pass |
 | 4 | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*` | router `user` chạy end-to-end qua client |
 | 5 | ✅ Migrate từng capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services) | spec của capability xanh sau mỗi lần |
-| 6 | `packages/openapi`: Public REST `/api/v1` cho tập con public | spec OpenAPI hợp lệ + 1 call thật |
+| 6 | ✅ `packages/openapi`: Public REST `/api/v1` (health/me/conversations/messages) | spec OpenAPI 3.1 + e2e với API key |
 | 7 | ✅ Dọn controller/Express cũ (Hono giữ toàn bộ) | `pnpm -r typecheck` + test xanh |
 
 ### User Memory (tính năng sau migration — chạy theo stage, xem §3.6 data-model)
@@ -304,6 +304,7 @@ kỳ và persona writer.
 - **pnpm + workspaces**: churn toolchain lớn nhất (bỏ `package-lock.json`, thêm `pnpm-lock.yaml`). Đổi lại: build/typecheck theo package, ranh giới phụ thuộc rõ.
 - **Host Hono thay Express** (và thay Next route handler của Lobehub): một vỏ HTTP cho cả 3 bề mặt, `@hono/trpc-server` + `hono-openapi` dùng đúng tooling public REST của Lobehub. Đổi lại: bỏ Express hiện có (nhỏ, churn thấp).
 - **Tên router theo transport** `api/{trpc,webapi,rest}` thay `routers/` + `router-hono/` của Lobehub — nhìn tên biết ngay cái nào là tRPC / webapi / REST.
+- **Spec OpenAPI**: dựng bằng zod (`z.toJSONSchema`) + Scalar qua CDN thay vì `hono-openapi`/`@scalar/hono-api-reference` — ít dependency hơn, cùng kết quả (spec 3.1 + UI).
 - **Frontend theo module** `apps/web/src/modules/<cap>` thay `src/features/` của Lobehub — tên module khớp capability backend.
 - **Không copy mã Lobehub**: repo là *LobeHub Community License* (Apache 2.0 + điều kiện); phân phối derivative work từ mã của họ cần giấy phép thương mại. Mera **học kiến trúc rồi tự viết**, không vendor → tránh ràng buộc này.
 - **Public REST v1** phải giữ ổn định lâu dài (chỉ thêm, không phá) — cần kỷ luật versioning ngay từ đầu.
