@@ -47,6 +47,7 @@ gỡ hẳn.
 | POST | `/webapi/agents/:agentId/stream` | session cookie | `api/webapi/agent/index.ts` (SSE) |
 | POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
+| POST | `/webapi/async/memory/extract` | internal JWT | `api/webapi/async.ts` |
 
 `/async` là router server-to-server cho pipeline knowledge (upload handler gọi
 nội bộ qua `services/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
@@ -84,6 +85,14 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 | `agent.create` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
 | `agent.update` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
 | `agent.delete` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `memory.list` | query | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.get` | query | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.update` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.delete` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.settings` | query | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.updateSettings` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.operations` | query | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
+| `memory.resolveOperation` | mutation | session (`authedProcedure`) | `api/trpc/memory/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 

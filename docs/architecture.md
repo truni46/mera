@@ -284,16 +284,18 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 
 | Stage | Việc | Cổng verify |
 |---|---|---|
-| M1 | Schema lõi: `userMemories` + `userMemoryOperations` + index HNSW | migration chạy, typecheck xanh |
-| M2 | Lớp cấu trúc: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | migration + typecheck |
-| M3 | Persona: `userMemoryPersonaDocuments` + histories | migration + typecheck |
-| M4 | `services/memory`: extract / consolidate / entity-resolve / recall | test service (mock model) xanh |
-| M5 | Hook recall vào `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn) | e2e: hội thoại dùng được ngữ cảnh |
-| M6 | Router `memory.*` + review queue | e2e CRUD + duyệt op |
-| M7 | Settings (`user_settings.memory` + `agents.chatConfig`) + panel `modules/memory` | UI đọc/sửa/xoá |
-| M8 | Test + e2e + cập nhật docs | full suite xanh |
+| M1 | Schema lõi: `userMemories` + `userMemoryOperations` + index HNSW | ✅ |
+| M2 | Lớp cấu trúc: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅ |
+| M3 | Persona: `userMemoryPersonaDocuments` + histories | ✅ |
+| M4 | `services/memory`: extract / consolidate / recall | ✅ (entity-resolve chưa làm) |
+| M5 | Hook recall vào `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn) | ✅ |
+| M6 | Router `memory.*` + review queue | ✅ |
+| M7 | Settings (`user_settings.memory` + `agents.chatConfig.memoryEnabled`) + panel `modules/memory` | ✅ |
+| M8 | Test + e2e + cập nhật docs | ✅ |
 
-Memory Agent (chat SSE) để sau M8.
+Memory recall chạy khi user bật memory, hoặc agent của hội thoại bật (`chatConfig.memoryEnabled`).
+Extraction chạy nền qua async router sau lượt chat khi user đã bật. Memory Agent (chat SSE) và
+entity resolution/đồ thị để sau.
 
 ## 14. Deviations & tradeoff
 
