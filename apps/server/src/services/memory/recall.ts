@@ -3,6 +3,7 @@ import { buildMemoryContext, type MemoryContextItem } from '@mera/context';
 import { searchMemories, touchMemories, type Database } from '@mera/db';
 
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
+import { getMemorySettings } from './manage';
 
 const DEFAULT_TOP_K = 5;
 const DEFAULT_MIN_SCORE = 0.3;
@@ -53,9 +54,10 @@ export async function recallMemories(
 }
 
 /**
- * Builds the system-prompt memory block for a turn. Recall is best-effort: a
- * failure (an unconfigured embedding provider, a search error) is logged and the
- * turn continues without memories rather than failing.
+ * Builds the system-prompt memory block for a turn, but only when the user
+ * enabled memory. Recall is best-effort: a failure (an unconfigured embedding
+ * provider, a search error) is logged and the turn continues without memories
+ * rather than failing.
  */
 export async function memoryFor(
   db: Database,
@@ -63,6 +65,9 @@ export async function memoryFor(
   query: string,
 ): Promise<string | undefined> {
   try {
+    const settings = await getMemorySettings(db, userId);
+    if (!settings.enabled) return undefined;
+
     const memories = await recallMemories(db, userId, query);
     if (memories.length === 0) return undefined;
     return buildMemoryContext(memories);

@@ -1,14 +1,21 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useCurrentUser, useSettings, useUpdateSettings } from '@/modules/user';
-import memoryService from '../services/memoryService';
+import {
+  useDeleteMemory,
+  useMemories,
+  useMemoryOperations,
+  useMemorySettings,
+  useResolveMemoryOperation,
+  useUpdateMemory,
+  useUpdateMemorySettings,
+} from '@/modules/memory';
 import SimpleMDE from 'react-simplemde-editor';
 import 'easymde/dist/easymde.min.css';
 import ConnectionStatus from '../components/ConnectionStatus';
 import logger from '../utils/logger';
 import { DEFAULT_SETTINGS } from '@mera/types';
 import type { AppSettings } from '@mera/types';
-import type { Memory } from '../types';
 
 const TABS = [
   {
@@ -46,10 +53,17 @@ export default function SettingsPage() {
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [saved, setSaved] = useState(false);
 
-  // Memory state
-  const [memoryEnabled, setMemoryEnabled] = useState(true);
-  const [memories, setMemories] = useState<Memory[]>([]);
-  const [memoriesLoading, setMemoriesLoading] = useState(false);
+  // Memory is read through tRPC; the queries run only while the tab is open.
+  const memoryTab = activeTab === 'memory';
+  const { data: memories = [], isLoading: memoriesLoading } = useMemories(memoryTab);
+  const { data: memorySettings } = useMemorySettings(memoryTab);
+  const { data: operations = [] } = useMemoryOperations(memoryTab);
+  const updateMemorySettings = useUpdateMemorySettings();
+  const updateMemory = useUpdateMemory();
+  const deleteMemory = useDeleteMemory();
+  const resolveOperation = useResolveMemoryOperation();
+  const memoryEnabled = memorySettings?.enabled ?? false;
+
   const [editingMemoryId, setEditingMemoryId] = useState<string | null>(null);
   const [editingContent, setEditingContent] = useState('');
   const [deletingMemoryId, setDeletingMemoryId] = useState<string | null>(null);
@@ -58,47 +72,17 @@ export default function SettingsPage() {
     if (settingsData) setSettings(settingsData);
   }, [settingsData]);
 
-  useEffect(() => {
-    if (activeTab === 'memory') {
-      loadMemories();
-      loadMemorySettings();
-    }
-  }, [activeTab]);
-
-  const loadMemories = async () => {
-    setMemoriesLoading(true);
-    try {
-      const data = await memoryService.getMemories();
-      setMemories(data);
-    } catch (err) {
-      logger.error('Failed to load memories:', err);
-    } finally {
-      setMemoriesLoading(false);
-    }
+  const handleToggleMemory = (enabled: boolean) => {
+    updateMemorySettings.mutate({ enabled });
   };
 
-  const loadMemorySettings = async () => {
-    try {
-      const data = await memoryService.getMemorySettings();
-      setMemoryEnabled(data.enabled);
-    } catch (err) {
-      logger.error('Failed to load memory settings:', err);
-    }
-  };
-
-  const handleToggleMemory = async (enabled: boolean) => {
-    setMemoryEnabled(enabled);
-    try {
-      await memoryService.updateMemorySettings({ enabled });
-    } catch (err) {
-      logger.error('Failed to update memory settings:', err);
-      setMemoryEnabled(!enabled);
-    }
-  };
-
-  const handleStartEdit = (memory: Memory) => {
+  const handleStartEdit = (memory: {
+    id: string;
+    summary: string | null;
+    details: string | null;
+  }) => {
     setEditingMemoryId(memory.id);
-    setEditingContent(memory.content);
+    setEditingContent(memory.summary ?? memory.details ?? '');
   };
 
   const handleCancelEdit = () => {
@@ -106,33 +90,29 @@ export default function SettingsPage() {
     setEditingContent('');
   };
 
-  const handleSaveMemory = async (memoryId: string) => {
-    try {
-      await memoryService.updateMemory(memoryId, editingContent);
-      setMemories((prev) =>
-        prev.map((m) => (m.id === memoryId ? { ...m, content: editingContent } : m)),
-      );
-      setEditingMemoryId(null);
-      setEditingContent('');
-    } catch (err) {
-      logger.error('Failed to update memory:', err);
-    }
+  const handleSaveMemory = (memoryId: string) => {
+    updateMemory.mutate(
+      { memoryId, summary: editingContent },
+      {
+        onSuccess: () => {
+          setEditingMemoryId(null);
+          setEditingContent('');
+        },
+        onError: (err) => logger.error('Failed to update memory:', err),
+      },
+    );
   };
 
-  const handleDeleteMemory = async (memoryId: string) => {
+  const handleDeleteMemory = (memoryId: string) => {
     setDeletingMemoryId(memoryId);
   };
 
-  const confirmDeleteMemory = async () => {
+  const confirmDeleteMemory = () => {
     if (!deletingMemoryId) return;
-    try {
-      await memoryService.deleteMemory(deletingMemoryId);
-      setMemories((prev) => prev.filter((m) => m.id !== deletingMemoryId));
-    } catch (err) {
-      logger.error('Failed to delete memory:', err);
-    } finally {
-      setDeletingMemoryId(null);
-    }
+    deleteMemory.mutate(
+      { memoryId: deletingMemoryId },
+      { onSettled: () => setDeletingMemoryId(null) },
+    );
   };
 
   const handleSave = () => {
@@ -316,7 +296,7 @@ export default function SettingsPage() {
                           ) : (
                             <div className="flex items-start justify-between gap-3">
                               <p className="text-text-primary flex-1 text-sm leading-relaxed">
-                                {memory.content}
+                                {memory.summary ?? memory.details ?? ''}
                               </p>
                               <div className="flex shrink-0 items-center gap-1 opacity-0 transition-opacity group-hover:opacity-100">
                                 <button
@@ -365,6 +345,52 @@ export default function SettingsPage() {
                     </div>
                   )}
                 </Section>
+
+                {operations.length > 0 && (
+                  <Section
+                    title="Pending Review"
+                    desc={`${operations.length} memory update${operations.length !== 1 ? 's' : ''} waiting for your decision.`}
+                  >
+                    <div className="space-y-2">
+                      {operations.map((operation) => (
+                        <div
+                          key={operation.id}
+                          className="border-border flex items-start justify-between gap-3 rounded-lg border bg-white p-3"
+                        >
+                          <p className="text-text-primary flex-1 text-sm">
+                            {typeof operation.after?.summary === 'string'
+                              ? operation.after.summary
+                              : operation.op}
+                          </p>
+                          <div className="flex shrink-0 gap-2">
+                            <button
+                              onClick={() =>
+                                resolveOperation.mutate({
+                                  operationId: operation.id,
+                                  decision: 'apply',
+                                })
+                              }
+                              className="bg-primary hover:bg-primary-dark rounded-md px-3 py-1 text-xs text-white transition-colors"
+                            >
+                              Keep
+                            </button>
+                            <button
+                              onClick={() =>
+                                resolveOperation.mutate({
+                                  operationId: operation.id,
+                                  decision: 'reject',
+                                })
+                              }
+                              className="text-text-secondary border-border hover:bg-bg-tertiary rounded-md border bg-white px-3 py-1 text-xs transition-colors"
+                            >
+                              Discard
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Section>
+                )}
               </div>
             )}
 

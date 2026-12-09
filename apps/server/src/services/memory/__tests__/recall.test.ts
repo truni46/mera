@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@mera/db', () => ({
+  findUserSettings: vi.fn(),
   searchMemories: vi.fn(),
   touchMemories: vi.fn(),
 }));
@@ -17,6 +18,7 @@ const db = {} as never;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(repo.touchMemories).mockResolvedValue(undefined);
+  vi.mocked(repo.findUserSettings).mockResolvedValue({ memory: { enabled: true } } as never);
 });
 
 describe('recallMemories', () => {
@@ -74,5 +76,12 @@ describe('memoryFor', () => {
     vi.mocked(repo.searchMemories).mockRejectedValue(new Error('boom'));
 
     expect(await memoryFor(db, 'user-1', 'q')).toBeUndefined();
+  });
+
+  it('returns undefined when memory is disabled', async () => {
+    vi.mocked(repo.findUserSettings).mockResolvedValue({ memory: { enabled: false } } as never);
+
+    expect(await memoryFor(db, 'user-1', 'q')).toBeUndefined();
+    expect(repo.searchMemories).not.toHaveBeenCalled();
   });
 });
