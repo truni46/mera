@@ -280,6 +280,21 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | 6 | `packages/openapi`: Public REST `/api/v1` cho tập con public | spec OpenAPI hợp lệ + 1 call thật |
 | 7 | Dọn controller/Express cũ | full test suite xanh |
 
+### User Memory (tính năng sau migration — chạy theo stage, xem §3.6 data-model)
+
+| Stage | Việc | Cổng verify |
+|---|---|---|
+| M1 | Schema lõi: `userMemories` + `userMemoryOperations` + index HNSW | migration chạy, typecheck xanh |
+| M2 | Lớp cấu trúc: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | migration + typecheck |
+| M3 | Persona: `userMemoryPersonaDocuments` + histories | migration + typecheck |
+| M4 | `services/memory`: extract / consolidate / entity-resolve / recall | test service (mock model) xanh |
+| M5 | Hook recall vào `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn) | e2e: hội thoại dùng được ngữ cảnh |
+| M6 | Router `memory.*` + review queue | e2e CRUD + duyệt op |
+| M7 | Settings (`user_settings.memory` + `agents.chatConfig`) + panel `modules/memory` | UI đọc/sửa/xoá |
+| M8 | Test + e2e + cập nhật docs | full suite xanh |
+
+Memory Agent (chat SSE) để sau M8.
+
 ## 14. Deviations & tradeoff
 
 - **pnpm + workspaces**: churn toolchain lớn nhất (bỏ `package-lock.json`, thêm `pnpm-lock.yaml`). Đổi lại: build/typecheck theo package, ranh giới phụ thuộc rõ.

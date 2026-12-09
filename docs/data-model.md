@@ -121,6 +121,48 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 
 **`asyncTasks`** — job nền (parse/chunk/embed): `id` (uuid PK), `type`, `status`, `error` (jsonb), `inferenceId`, `duration` (int), `parentId` (uuid), `metadata` (jsonb) + `userId`/timestamps.
 
+### 3.6 Memory (User Memory — học từ LobeHub)
+
+Trích xuất từ hội thoại, lưu có cấu trúc + vector, recall vào ngữ cảnh. **Chiều vector: 1024**
+(khớp `EMBEDDING_DIM` + cột `embeddings` hiện có), index **HNSW `vector_cosine_ops`**.
+Bỏ so với LobeHub: `workspaceId`/`projectId` (Mera chưa có bảng đó) và bảng `experiences`
+(deprecated). Giữ `agentId` cho memory theo agent.
+
+**M1 — lõi.**
+
+**`userMemories`** (base; mọi lớp con đều có FK `userMemoryId` về đây):
+`id` (text PK), `userId` (FK, notNull), `memoryCategory`, `memoryLayer`, `memoryType`,
+`metadata` (jsonb), `tags` (text[]), `title`, `summary` (text) + `summaryVector` (**vector(1024)**),
+`details` (text) + `detailsVector` (**vector(1024)**), `status`, `state` (text — vòng đời),
+`userLocked` (bool — người dùng sửa thì consolidation không ghi đè), `accessedCount` (int),
+`lastAccessedAt`, `capturedAt` + `timestamps`/soft-delete. Index HNSW cho cả 2 vector.
+
+**`userMemoryOperations`** — audit + hàng đợi duyệt/undo: `id` (text PK), `userId` (FK),
+`metadata` (jsonb), `op` (text), `actor` (text `pipeline|user|agent`), `targets` (jsonb),
+`before` (jsonb), `after` (jsonb), `confidence` (real), `reason` (text), `gate` (text),
+`state` (text, `pending` = chờ duyệt), `resolvedAt` + `timestamps`.
+
+**M2 — các lớp cấu trúc** (mỗi bảng có `userMemoryId` FK).
+
+- **`userMemoryIdentities`**: `type`, `description` + `descriptionVector` (1024), `episodicDate`, `relationship`, `role`, `entityId` (FK), `capturedAt`.
+- **`userMemoryPreferences`**: `conclusionDirectives` + `conclusionDirectivesVector` (1024), `type`, `suggestions`, `scorePriority` (numeric), `holderEntityId`/`appliesToEntityId` (FK), `scope`, `evidenceSource`, `evidenceCount`, `lastEvidenceAt`, `capturedAt`.
+- **`userMemoryActivities`**: `type`, `status`, `timezone`, `startsAt`/`endsAt`, `associatedObjects`/`Subjects`/`Locations` (jsonb), `notes`, `narrative` + `narrativeVector` (1024), `feedback` + `feedbackVector` (1024), `dossierId` (FK), `injectable` (bool), `capturedAt`.
+- **`userMemoryContexts`**: `title`, `description` + `descriptionVector` (1024), `type`, `currentStatus`, `scoreImpact`/`scoreUrgency` (numeric), `now`, `nextSteps`/`openQuestions` (jsonb), `firstSeenAt`, `lastEvidenceAt`, `synthesizedAt`, `capturedAt`.
+- **`userMemoryDossiers`**: `contextId` (FK), `agentId` (FK), `title`, `summary` + `summaryVector` (1024), `now`, `decisions` (jsonb), `status`, `firstSeenAt`, `lastEvidenceAt`, `activityCount`, `visibility`, `capturedAt`.
+- **`userMemoryEntities`**: `parentEntityId` (FK self), `agentId` (FK), `name`, `type`, `relationship`, `role`, `description` + `descriptionVector` (1024), `isSelf` (bool, unique theo user), `visibility`.
+- **`userMemoryEntityNames`**: `entityId` (FK), `name`, `normalized`, `kind`, `sourceMemoryId` (FK) — unique(`entityId`,`normalized`).
+- **`userMemoryEdges`**: `sourceMemoryId`/`targetMemoryId` (FK về `userMemories`), `relation`, `evidenceCount` — unique(`source`,`target`,`relation`).
+
+**M3 — persona.**
+
+- **`userMemoryPersonaDocuments`**: `profile` (default `default`), `tagline`, `persona`, `memoryIds`/`sourceIds` (jsonb), `version` (int), `capturedAt` — unique(`userId`,`profile`).
+- **`userMemoryPersonaDocumentHistories`**: `personaId` (FK), `profile`, `snapshotPersona`/`snapshotTagline`, `reasoning`, `diffPersona`/`diffTagline`, `snapshot`, `summary`, `editedBy`, `memoryIds`/`sourceIds`, `previousVersion`/`nextVersion`, `capturedAt`.
+
+> **Settings**: theo user ở **`user_settings.memory`** (cột jsonb **đã có, chưa dùng**); theo agent
+> ở **`agents.chatConfig`** (cột có sẵn) — cần surface qua `models/agent.ts` + `types/agent.ts` +
+> tRPC agent. Lưu thao tác pipeline qua async router nội bộ (`/webapi/async/*`, `async_tasks`,
+> internal JWT) như knowledge.
+
 ## 4. Ánh xạ LobeHub → Mera (tóm tắt)
 
 | LobeHub | Mera | Ghi chú |
@@ -134,8 +176,10 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 | `file`/`globalFiles`/`knowledgeBases`/`knowledgeBaseFiles`/`documents` | như trên | giữ |
 | `rag` (`chunks`/`embeddings`/`documentChunks`) | như trên | pgvector; chunking ở `@mera/rag` |
 | `asyncTask` | `asyncTasks` | giữ |
+| `userMemories*` + `user_memories_operations` | `userMemories*` + `userMemoryOperations` | §3.6; bỏ workspace/project + `experiences`; giữ `agentId`; vector 1024 + HNSW cosine |
 
-**Không mang sang v1**: `workspace`, `chatGroup`, `thread` (hoãn), `project`, `goal*`, `task*`, `channel`, `connector`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, `userMemories` (thêm khi có tính năng), marketplace.
+**Không mang sang v1**: `workspace`, `chatGroup`, `thread` (hoãn), `project`, `goal*`, `task*`, `channel`, `connector`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, marketplace.
+> `userMemories` trước đây hoãn — nay đã đưa vào §3.6 (làm theo stage M1→M3).
 
 ## 5. Chiến lược zod
 
