@@ -484,6 +484,72 @@ export const userMemoryEdges = pgTable(
   ],
 );
 
+/** The synthesized narrative of who the user is, one document per profile. */
+export const userMemoryPersonaDocuments = pgTable(
+  'user_memory_persona_documents',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => randomUUID()),
+    userId: text('userId').references(() => users.id, { onDelete: 'cascade' }),
+    profile: varchar('profile').default(USER_MEMORY_PROFILE).notNull(),
+
+    tagline: text('tagline'),
+    persona: text('persona'),
+    memoryIds: jsonb('memoryIds').$type<string[]>(),
+    sourceIds: jsonb('sourceIds').$type<string[]>(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+
+    version: integer('version').notNull().default(1),
+    capturedAt: timestamptz('capturedAt').notNull().defaultNow(),
+
+    ...timestamps,
+  },
+  (t) => [
+    uniqueIndex('user_memory_persona_documents_user_id_profile_unique').on(t.userId, t.profile),
+    index('user_memory_persona_documents_user_id_idx').on(t.userId),
+  ],
+);
+
+/** One snapshot per persona edit, with the diff and reasoning that produced it. */
+export const userMemoryPersonaDocumentHistories = pgTable(
+  'user_memory_persona_document_histories',
+  {
+    id: text('id')
+      .primaryKey()
+      .$defaultFn(() => randomUUID()),
+    userId: text('userId').references(() => users.id, { onDelete: 'cascade' }),
+    personaId: text('personaId').references(() => userMemoryPersonaDocuments.id, {
+      onDelete: 'cascade',
+    }),
+    profile: varchar('profile').default(USER_MEMORY_PROFILE).notNull(),
+
+    snapshotPersona: text('snapshotPersona'),
+    snapshotTagline: text('snapshotTagline'),
+    reasoning: text('reasoning'),
+    diffPersona: text('diffPersona'),
+    diffTagline: text('diffTagline'),
+    snapshot: text('snapshot'),
+    summary: text('summary'),
+    editedBy: varchar('editedBy').default('agent'),
+
+    memoryIds: jsonb('memoryIds').$type<string[]>(),
+    sourceIds: jsonb('sourceIds').$type<string[]>(),
+    metadata: jsonb('metadata').$type<Record<string, unknown>>(),
+
+    previousVersion: integer('previousVersion'),
+    nextVersion: integer('nextVersion'),
+    capturedAt: timestamptz('capturedAt').notNull().defaultNow(),
+
+    ...timestamps,
+  },
+  (t) => [
+    index('user_memory_persona_document_histories_persona_id_idx').on(t.personaId),
+    index('user_memory_persona_document_histories_user_id_idx').on(t.userId),
+    index('user_memory_persona_document_histories_profile_idx').on(t.profile),
+  ],
+);
+
 export const insertUserMemorySchema = createInsertSchema(userMemories);
 export const insertUserMemoryOperationSchema = createInsertSchema(userMemoryOperations);
 
@@ -508,3 +574,9 @@ export type UserMemoryActivityItem = typeof userMemoryActivities.$inferSelect;
 export type NewUserMemoryActivity = typeof userMemoryActivities.$inferInsert;
 export type UserMemoryEdgeItem = typeof userMemoryEdges.$inferSelect;
 export type NewUserMemoryEdge = typeof userMemoryEdges.$inferInsert;
+export type UserMemoryPersonaDocumentItem = typeof userMemoryPersonaDocuments.$inferSelect;
+export type NewUserMemoryPersonaDocument = typeof userMemoryPersonaDocuments.$inferInsert;
+export type UserMemoryPersonaDocumentHistoryItem =
+  typeof userMemoryPersonaDocumentHistories.$inferSelect;
+export type NewUserMemoryPersonaDocumentHistory =
+  typeof userMemoryPersonaDocumentHistories.$inferInsert;
