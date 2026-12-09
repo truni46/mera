@@ -1,4 +1,4 @@
-export { recallMemories, memoryFor, type RecalledMemory, type RecallOptions } from './recall';
+export { recallMemories, memoryFor, type RecalledMemory, type RecallOptions, type MemoryRecallOptions } from './recall';
 export {
   extractCandidates,
   memoryCandidateSchema,
@@ -20,3 +20,8 @@ export {
   updateMemorySettings,
   type MemoryUpdate,
 } from './manage';
+export {
+  createMemoryToolRegistry,
+  streamMemoryAgent,
+  type MemoryAgentRequest,
+} from './agent';

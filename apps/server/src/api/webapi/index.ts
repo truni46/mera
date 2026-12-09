@@ -3,6 +3,7 @@ import { agentWebapi } from './agent';
 import { asyncApi } from './async';
 import { chatWebapi } from './chat';
 import { knowledgeWebapi } from './knowledge';
+import { memoryWebapi } from './memory';
 
 // REST surface for things that do not fit tRPC: SSE chat streaming, file
 // upload/download, health, webhooks.
@@ -18,6 +19,9 @@ webapi.route('/agents', agentWebapi);
 
 // Multipart upload + document download (`api/webapi/knowledge/index.ts`).
 webapi.route('/knowledge', knowledgeWebapi);
+
+// Memory Agent chat (SSE) (`api/webapi/memory/index.ts`).
+webapi.route('/memory', memoryWebapi);
 
 // Server-to-server async router for the knowledge pipeline. See `async.ts`.
 webapi.route('/async', asyncApi);

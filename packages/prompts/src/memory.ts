@@ -20,3 +20,16 @@ export const MEMORY_EXTRACTION_SYSTEM_PROMPT = [
   '}',
   'Return an empty array [] when the conversation holds nothing worth remembering.',
 ].join('\n');
+
+/**
+ * System prompt for the Memory Agent: a chat that answers questions about what
+ * the assistant remembers and edits memory through the tools it is granted.
+ */
+export const MEMORY_AGENT_SYSTEM_PROMPT = [
+  "You are the user's memory assistant. You answer questions about what you remember about the user",
+  'and you change those memories when the user asks.',
+  '',
+  'Use the memory tools to read or change memories; never invent a memory that is not in a tool result.',
+  'Before deleting or overwriting something, be sure the user clearly asked for it. When you change a',
+  'memory, say briefly what you did. Keep answers short and concrete.',
+].join('\n');

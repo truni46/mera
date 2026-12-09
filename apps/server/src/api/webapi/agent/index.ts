@@ -3,7 +3,8 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
-import { agentMessageSchema, type AgentEvent } from '../../../modules/agent-runtime';
+import { agentMessageSchema } from '../../../modules/agent-runtime';
+import { agentEventFrame as toFrame } from '../frame';
 import { runTurn, streamTurn } from '../../../services/agent';
 
 const turnBody = z.object({
@@ -11,29 +12,6 @@ const turnBody = z.object({
   history: z.array(agentMessageSchema).optional(),
   documentIds: z.array(z.string()).optional(),
 });
-
-/** Maps a runtime event to the SSE payload the client already consumes. */
-function toFrame(event: AgentEvent): Record<string, unknown> {
-  switch (event.type) {
-    case 'text':
-      return { chunk: event.text };
-    case 'step':
-      return { type: 'step', steps: event.steps };
-    case 'reasoning':
-      return { type: 'reasoning', text: event.text };
-    case 'tool_call':
-      return { type: 'tool_call', call: event.call };
-    case 'tool_result':
-      return { type: 'tool_result', call: event.call };
-    case 'done':
-      return {
-        done: true,
-        fullResponse: event.content,
-        steps: event.steps,
-        sources: event.sources ?? [],
-      };
-  }
-}
 
 /**
  * Agent run loop. `run` is a single JSON response, `stream` an SSE stream; both

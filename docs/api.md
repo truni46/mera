@@ -45,6 +45,7 @@ gỡ hẳn.
 | GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |
 | POST | `/webapi/agents/:agentId/run` | session cookie | `api/webapi/agent/index.ts` |
 | POST | `/webapi/agents/:agentId/stream` | session cookie | `api/webapi/agent/index.ts` (SSE) |
+| POST | `/webapi/memory/chat` | session cookie | `api/webapi/memory/index.ts` (SSE) |
 | POST | `/webapi/async/knowledge/chunk` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/memory/extract` | internal JWT | `api/webapi/async.ts` |
