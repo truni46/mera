@@ -2,7 +2,9 @@ export { recallMemories, memoryFor, type RecalledMemory, type RecallOptions, typ
 export {
   extractCandidates,
   memoryCandidateSchema,
+  memoryEntitySchema,
   type MemoryCandidate,
+  type MemoryEntity,
   type ExtractionTurn,
 } from './extract';
 export { consolidateCandidates, type ConsolidateResult } from './consolidate';

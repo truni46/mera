@@ -1,14 +1,18 @@
 import {
   findMemoryById,
+  findMemoryEntityIdByName,
   insertMemory,
+  insertMemoryEntity,
+  insertMemoryEntityName,
   insertMemoryOperation,
   searchMemories,
   updateMemoryById,
+  upsertMemoryEdge,
   type Database,
 } from '@mera/db';
 
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
-import type { MemoryCandidate } from './extract';
+import type { MemoryCandidate, MemoryEntity } from './extract';
 
 /** Cosine similarity at or above which a candidate merges into an existing memory. */
 const DEDUPE_SCORE = 0.9;
@@ -25,6 +29,70 @@ export interface ConsolidateResult {
 async function embed(text: string): Promise<number[] | undefined> {
   const [vector] = await getEmbeddingClient().embed([text]);
   return vector;
+}
+
+function normalizeName(name: string): string {
+  return name.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Resolves the entities a memory mentions: an existing entity (by normalized
+ * name) is reused, otherwise one is created with a parent memory row and a
+ * canonical name. The memory is then linked to the entity with a `mentions` edge.
+ */
+async function resolveEntities(
+  db: Database,
+  userId: string,
+  memoryId: string,
+  entities: MemoryEntity[],
+): Promise<void> {
+  for (const entity of entities) {
+    const name = entity.name.trim();
+    const normalized = normalizeName(name);
+    if (normalized === '') continue;
+
+    const found = await findMemoryEntityIdByName(db, userId, normalized);
+    let entityMemoryId = found?.userMemoryId ?? null;
+
+    if (found === null) {
+      const entityMemory = await insertMemory(db, {
+        userId,
+        title: name,
+        summary: name,
+        memoryType: 'entity',
+        state: 'active',
+        capturedAt: new Date(),
+      });
+      entityMemoryId = entityMemory.id;
+
+      const row = await insertMemoryEntity(db, {
+        userId,
+        userMemoryId: entityMemory.id,
+        name,
+        type: entity.type ?? 'other',
+        relationship: entity.relationship ?? null,
+        role: entity.role ?? null,
+        description: entity.description ?? null,
+      });
+      await insertMemoryEntityName(db, {
+        entityId: row.id,
+        userId,
+        name,
+        normalized,
+        kind: 'canonical',
+        sourceMemoryId: memoryId,
+      });
+    }
+
+    if (entityMemoryId !== null) {
+      await upsertMemoryEdge(db, {
+        userId,
+        sourceMemoryId: memoryId,
+        targetMemoryId: entityMemoryId,
+        relation: 'mentions',
+      });
+    }
+  }
 }
 
 /**
@@ -88,6 +156,7 @@ export async function consolidateCandidates(
         gate: String(DEDUPE_SCORE),
         state: 'applied',
       });
+      await resolveEntities(db, userId, existing.id, candidate.entities ?? []);
       result.updated += 1;
       continue;
     }
@@ -115,6 +184,7 @@ export async function consolidateCandidates(
       gate: String(APPLY_CONFIDENCE),
       state: apply ? 'applied' : 'pending',
     });
+    await resolveEntities(db, userId, memory.id, candidate.entities ?? []);
     if (apply) result.created += 1;
     else result.pending += 1;
   }

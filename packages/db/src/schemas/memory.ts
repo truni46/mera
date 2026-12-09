@@ -41,7 +41,6 @@ export const USER_MEMORY_OPERATION_STATE = ['pending', 'applied', 'rejected'] as
 
 /** The user the memory is about. */
 export const USER_MEMORY_PROFILE = 'default';
-
 const associatedEntries = () => jsonb().$type<
   { extra?: Record<string, unknown>; name?: string; type?: string }[]
 >();

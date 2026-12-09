@@ -3,9 +3,16 @@ import { and, desc, eq, sql } from 'drizzle-orm';
 import type { Database } from '../client';
 import {
   userMemories,
+  userMemoryEdges,
+  userMemoryEntities,
+  userMemoryEntityNames,
   userMemoryOperations,
   type NewUserMemory,
+  type NewUserMemoryEdge,
+  type NewUserMemoryEntity,
+  type NewUserMemoryEntityName,
   type NewUserMemoryOperation,
+  type UserMemoryEntityItem,
   type UserMemoryItem,
   type UserMemoryOperationItem,
 } from '../schemas/memory';
@@ -104,4 +111,57 @@ export async function updateMemoryOperationById(
   patch: Partial<NewUserMemoryOperation>,
 ): Promise<void> {
   await db.update(userMemoryOperations).set(patch).where(eq(userMemoryOperations.id, id));
+}
+
+/** Resolves a normalized entity name to its entity (and its parent memory) for one user. */
+export async function findMemoryEntityIdByName(
+  db: Database,
+  userId: string,
+  normalized: string,
+): Promise<{ entityId: string; userMemoryId: string | null } | null> {
+  const rows = await db
+    .select({
+      entityId: userMemoryEntityNames.entityId,
+      userMemoryId: userMemoryEntities.userMemoryId,
+    })
+    .from(userMemoryEntityNames)
+    .innerJoin(userMemoryEntities, eq(userMemoryEntities.id, userMemoryEntityNames.entityId))
+    .where(
+      and(eq(userMemoryEntityNames.userId, userId), eq(userMemoryEntityNames.normalized, normalized)),
+    )
+    .limit(1);
+  return rows[0] ?? null;
+}
+
+export async function insertMemoryEntity(
+  db: Database,
+  values: NewUserMemoryEntity,
+): Promise<UserMemoryEntityItem> {
+  const rows = await db.insert(userMemoryEntities).values(values).returning();
+  const row = rows[0];
+  if (row === undefined) throw new Error('entity insert returned no row');
+  return row;
+}
+
+/** Records an entity name; a repeat of the same (entity, normalized) is ignored. */
+export async function insertMemoryEntityName(
+  db: Database,
+  values: NewUserMemoryEntityName,
+): Promise<void> {
+  await db.insert(userMemoryEntityNames).values(values).onConflictDoNothing();
+}
+
+/** Adds a graph edge, or bumps its evidence count when the relation already exists. */
+export async function upsertMemoryEdge(db: Database, values: NewUserMemoryEdge): Promise<void> {
+  await db
+    .insert(userMemoryEdges)
+    .values(values)
+    .onConflictDoUpdate({
+      target: [
+        userMemoryEdges.sourceMemoryId,
+        userMemoryEdges.targetMemoryId,
+        userMemoryEdges.relation,
+      ],
+      set: { evidenceCount: sql`${userMemoryEdges.evidenceCount} + 1` },
+    });
 }

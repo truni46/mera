@@ -287,15 +287,16 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | M1 | Schema lõi: `userMemories` + `userMemoryOperations` + index HNSW | ✅ |
 | M2 | Lớp cấu trúc: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅ |
 | M3 | Persona: `userMemoryPersonaDocuments` + histories | ✅ |
-| M4 | `services/memory`: extract / consolidate / recall | ✅ (entity-resolve chưa làm) |
+| M4 | `services/memory`: extract / consolidate / recall / entity-resolve | ✅ |
 | M5 | Hook recall vào `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn) | ✅ |
 | M6 | Router `memory.*` + review queue | ✅ |
 | M7 | Settings (`user_settings.memory` + `agents.chatConfig.memoryEnabled`) + panel `modules/memory` | ✅ |
 | M8 | Test + e2e + cập nhật docs | ✅ |
 
 Memory recall chạy khi user bật memory, hoặc agent của hội thoại bật (`chatConfig.memoryEnabled`).
-Extraction chạy nền qua async router sau lượt chat khi user đã bật. Memory Agent (chat SSE) và
-entity resolution/đồ thị để sau.
+Extraction chạy nền qua async router sau lượt chat khi user đã bật; nó cũng resolve entity và ghi cạnh
+`mentions` vào đồ thị. Memory Agent chat ở `/webapi/memory/chat`. Còn lại: regroup contexts/dossiers định
+kỳ và persona writer.
 
 ## 14. Deviations & tradeoff
 

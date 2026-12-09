@@ -2,6 +2,17 @@ import type { BaseChatModel } from '@langchain/core/language_models/chat_models'
 import { MEMORY_EXTRACTION_SYSTEM_PROMPT } from '@mera/prompts';
 import { z } from 'zod';
 
+/** A person, organization, product or place a memory mentions. */
+export const memoryEntitySchema = z.object({
+  name: z.string().min(1),
+  type: z.string().nullable().optional(),
+  relationship: z.string().nullable().optional(),
+  role: z.string().nullable().optional(),
+  description: z.string().nullable().optional(),
+});
+
+export type MemoryEntity = z.infer<typeof memoryEntitySchema>;
+
 /** One memory the extractor proposes; validated before it reaches consolidation. */
 export const memoryCandidateSchema = z.object({
   title: z.string().nullable().optional(),
@@ -11,6 +22,7 @@ export const memoryCandidateSchema = z.object({
   type: z.string().nullable().optional(),
   tags: z.array(z.string()).optional(),
   confidence: z.number().min(0).max(1).optional(),
+  entities: z.array(memoryEntitySchema).optional(),
 });
 
 export type MemoryCandidate = z.infer<typeof memoryCandidateSchema>;

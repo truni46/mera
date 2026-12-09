@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@mera/db', () => ({
   findMemoryById: vi.fn(),
+  findMemoryEntityIdByName: vi.fn(),
   insertMemory: vi.fn(),
+  insertMemoryEntity: vi.fn(),
+  insertMemoryEntityName: vi.fn(),
   insertMemoryOperation: vi.fn(),
   searchMemories: vi.fn(),
   updateMemoryById: vi.fn(),
+  upsertMemoryEdge: vi.fn(),
 }));
 
 vi.mock('../../../integrations/ai/embeddings', () => ({
@@ -20,6 +24,9 @@ const db = {} as never;
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(repo.insertMemoryOperation).mockResolvedValue(undefined);
+  vi.mocked(repo.insertMemoryEntityName).mockResolvedValue(undefined);
+  vi.mocked(repo.upsertMemoryEdge).mockResolvedValue(undefined);
+  vi.mocked(repo.findMemoryEntityIdByName).mockResolvedValue(null);
 });
 
 describe('consolidateCandidates', () => {
@@ -104,5 +111,62 @@ describe('consolidateCandidates', () => {
     const result = await consolidateCandidates(db, 'u1', [{ summary: '   ' }]);
 
     expect(result.skipped).toBe(1);
+  });
+
+  it('resolves a mentioned entity and links the memory to it', async () => {
+    vi.mocked(repo.searchMemories).mockResolvedValue([]);
+    vi.mocked(repo.insertMemory)
+      .mockResolvedValueOnce({ id: 'fact' } as never)
+      .mockResolvedValueOnce({ id: 'ent-memory' } as never);
+    vi.mocked(repo.insertMemoryEntity).mockResolvedValue({ id: 'ent' } as never);
+
+    await consolidateCandidates(db, 'u1', [
+      {
+        summary: 'Works at Acme',
+        confidence: 0.9,
+        entities: [{ name: 'Acme', type: 'organization' }],
+      },
+    ]);
+
+    expect(repo.insertMemoryEntity).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        userId: 'u1',
+        userMemoryId: 'ent-memory',
+        name: 'Acme',
+        type: 'organization',
+      }),
+    );
+    expect(repo.insertMemoryEntityName).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ entityId: 'ent', normalized: 'acme', sourceMemoryId: 'fact' }),
+    );
+    expect(repo.upsertMemoryEdge).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({
+        sourceMemoryId: 'fact',
+        targetMemoryId: 'ent-memory',
+        relation: 'mentions',
+      }),
+    );
+  });
+
+  it('reuses an existing entity instead of creating a new one', async () => {
+    vi.mocked(repo.searchMemories).mockResolvedValue([]);
+    vi.mocked(repo.insertMemory).mockResolvedValue({ id: 'fact' } as never);
+    vi.mocked(repo.findMemoryEntityIdByName).mockResolvedValue({
+      entityId: 'ent',
+      userMemoryId: 'ent-memory',
+    });
+
+    await consolidateCandidates(db, 'u1', [
+      { summary: 'Acme raised a round', confidence: 0.9, entities: [{ name: 'Acme' }] },
+    ]);
+
+    expect(repo.insertMemoryEntity).not.toHaveBeenCalled();
+    expect(repo.upsertMemoryEdge).toHaveBeenCalledWith(
+      db,
+      expect.objectContaining({ sourceMemoryId: 'fact', targetMemoryId: 'ent-memory' }),
+    );
   });
 });

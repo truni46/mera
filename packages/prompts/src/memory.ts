@@ -16,7 +16,9 @@ export const MEMORY_EXTRACTION_SYSTEM_PROMPT = [
   '  "category": string | null,  // "preference" | "fact" | "context" | "plan" | "identity"',
   '  "type": string | null,      // optional finer type',
   '  "tags": string[],           // a few lowercase keywords',
-  '  "confidence": number        // 0..1, how sure you are this is durable and correct',
+  '  "confidence": number,       // 0..1, how sure you are this is durable and correct',
+  '  "entities": [{ "name": string, "type": string | null, "relationship": string | null, "role": string | null }]',
+  '                              // people, organizations, products or places the memory is about',
   '}',
   'Return an empty array [] when the conversation holds nothing worth remembering.',
 ].join('\n');
