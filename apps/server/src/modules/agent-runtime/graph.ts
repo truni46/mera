@@ -31,6 +31,8 @@ export interface AgentRuntimeConfig {
   registry?: ToolRegistry;
   /** Retrieved knowledge rendered into the system prompt (built by `@mera/context`). */
   knowledgeContext?: string;
+  /** Recalled user memories rendered into the system prompt (built by `@mera/context`). */
+  memoryContext?: string;
 }
 
 export interface AgentRunRequest {
@@ -168,7 +170,7 @@ function prepare(model: BaseChatModel, config: AgentRuntimeConfig, request: Agen
   const tools = registry.resolve(config.tools ?? []);
   const graph = buildAgentGraph(model, tools, registry);
   const messages = formatAgentMessages(
-    buildSystemPrompt(config.instructions, tools, config.knowledgeContext),
+    buildSystemPrompt(config.instructions, tools, config.knowledgeContext, config.memoryContext),
     request.history ?? [],
     request.input,
   );

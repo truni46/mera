@@ -10,6 +10,7 @@ export function buildSystemPrompt(
   instructions: string | null | undefined,
   tools: ToolDefinition[],
   knowledgeContext?: string,
+  memoryContext?: string,
 ): string | undefined {
   const parts: string[] = [];
   const base = (instructions ?? '').trim();
@@ -24,6 +25,9 @@ export function buildSystemPrompt(
 
   const knowledge = (knowledgeContext ?? '').trim();
   if (knowledge !== '') parts.push(knowledge);
+
+  const memory = (memoryContext ?? '').trim();
+  if (memory !== '') parts.push(memory);
 
   return parts.length === 0 ? undefined : parts.join('\n\n');
 }

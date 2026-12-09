@@ -1,2 +1,3 @@
 export { buildKnowledgeContext, withKnowledgeContext } from './knowledge';
-export type { KnowledgeContextChunk } from './types';
+export { buildMemoryContext, withMemoryContext } from './memory';
+export type { KnowledgeContextChunk, MemoryContextItem } from './types';

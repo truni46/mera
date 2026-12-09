@@ -11,6 +11,7 @@ import {
 import { createChatModel } from '../../integrations/ai/model';
 import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
 import { retrieveKnowledge } from '../knowledge/retrieval';
+import { memoryFor } from '../memory';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
@@ -105,6 +106,7 @@ export async function* streamChat(
 
   const { context, sources } = await knowledgeFor(db, userId, request.input, request.documentIds);
   if (sources.length > 0) yield { sources };
+  const memoryContext = await memoryFor(db, userId, request.input);
 
   const model = createChatModel(env.llm.provider, env.llm.model);
   let content = '';
@@ -113,7 +115,7 @@ export async function* streamChat(
   try {
     for await (const event of streamAgent(
       model,
-      { knowledgeContext: context },
+      { knowledgeContext: context, memoryContext },
       { input: request.input, history: toHistory(history) },
     )) {
       if (event.type === 'text') {

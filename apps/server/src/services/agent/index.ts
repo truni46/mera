@@ -21,6 +21,7 @@ import {
   type KnowledgeSource,
 } from '../../modules/agent-runtime';
 import { retrieveKnowledge } from '../knowledge/retrieval';
+import { memoryFor } from '../memory';
 
 export type { CreateAgentInput, UpdateAgentInput };
 
@@ -72,12 +73,17 @@ function modelFor(agent: Agent) {
   return createChatModel(agent.provider, agent.model, agent.modelParameters ?? {});
 }
 
-function runtimeConfig(agent: Agent, knowledgeContext?: string): AgentRuntimeConfig {
+function runtimeConfig(
+  agent: Agent,
+  knowledgeContext?: string,
+  memoryContext?: string,
+): AgentRuntimeConfig {
   return {
     instructions: agent.instructions,
     tools: agent.tools ?? [],
     recursionLimit: agent.recursionLimit ?? undefined,
     knowledgeContext,
+    memoryContext,
   };
 }
 
@@ -122,7 +128,8 @@ export async function runTurn(
 ): Promise<{ content: string; steps: number; sources: KnowledgeSource[] }> {
   const agent = await requireAgent(db, agentId, authorId);
   const { context, sources } = await knowledgeFor(db, authorId, request);
-  const result = await runAgent(modelFor(agent), runtimeConfig(agent, context), {
+  const memoryContext = await memoryFor(db, authorId, request.input);
+  const result = await runAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,
     history: request.history ?? [],
   });
@@ -137,8 +144,9 @@ export async function* streamTurn(
 ): AsyncGenerator<AgentEvent> {
   const agent = await requireAgent(db, agentId, authorId);
   const { context, sources } = await knowledgeFor(db, authorId, request);
+  const memoryContext = await memoryFor(db, authorId, request.input);
 
-  for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context), {
+  for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,
     history: request.history ?? [],
   })) {
