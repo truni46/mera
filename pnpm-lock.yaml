@@ -53,6 +53,9 @@ importers:
       '@mera/file':
         specifier: workspace:^
         version: link:../../packages/file
+      '@mera/openapi':
+        specifier: workspace:^
+        version: link:../../packages/openapi
       '@mera/prompts':
         specifier: workspace:^
         version: link:../../packages/prompts
@@ -382,10 +385,23 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
 
   packages/openapi:
+    dependencies:
+      hono:
+        specifier: ^4.6.14
+        version: 4.13.24
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
+      vite:
+        specifier: ^6.4.0
+        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
 
   packages/prompts:
     devDependencies:

@@ -5,6 +5,12 @@ vi.mock('../../modules/system/service', () => ({ checkDatabase: vi.fn() }));
 import { buildApi } from '../app';
 import * as systemService from '../../modules/system/service';
 
+interface Envelope {
+  success: boolean;
+  data?: unknown;
+  code?: string;
+}
+
 describe('Hono API surface', () => {
   it('serves webapi health with a request id header', async () => {
     const res = await buildApi().request('/webapi/health');
@@ -37,7 +43,8 @@ describe('GET /api/v1/health', () => {
     const res = await buildApi().request('/api/v1/health');
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ status: 'ok', db: 'connected' });
+    const body = (await res.json()) as Envelope;
+    expect(body).toMatchObject({ success: true, data: { status: 'ok', db: 'connected' } });
   });
 
   it('reports 503 when the database does not answer', async () => {
@@ -46,6 +53,17 @@ describe('GET /api/v1/health', () => {
     const res = await buildApi().request('/api/v1/health');
 
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ status: 'degraded', db: 'disconnected' });
+    const body = (await res.json()) as Envelope;
+    expect(body).toMatchObject({ success: true, data: { status: 'degraded', db: 'disconnected' } });
+  });
+});
+
+describe('GET /api/v1/me', () => {
+  it('rejects a request without an API key', async () => {
+    const res = await buildApi().request('/api/v1/me');
+
+    expect(res.status).toBe(401);
+    const body = (await res.json()) as Envelope;
+    expect(body).toMatchObject({ success: false, code: 'UNAUTHORIZED' });
   });
 });

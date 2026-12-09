@@ -1,5 +1,6 @@
 import { router } from '@mera/trpc';
 import { agentRouter } from './agent';
+import { apiKeyRouter } from './apiKey';
 import { chatRouter } from './chat';
 import { knowledgeRouter } from './knowledge';
 import { memoryRouter } from './memory';
@@ -12,6 +13,7 @@ export const appRouter = router({
   knowledge: knowledgeRouter,
   agent: agentRouter,
   memory: memoryRouter,
+  apiKey: apiKeyRouter,
 });
 
 export type AppRouter = typeof appRouter;

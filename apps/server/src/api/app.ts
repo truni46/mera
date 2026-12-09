@@ -4,7 +4,7 @@ import { env } from '@mera/config';
 import { onError } from './middleware/error';
 import { requestId } from './middleware/requestId';
 import { authApi } from './auth';
-import { healthApi } from './rest/health';
+import { restApp } from './rest';
 import { trpc } from './trpc';
 import { webapi } from './webapi';
 
@@ -27,7 +27,7 @@ export function buildApi(): Hono {
   api.route('/trpc', trpc);
   api.route('/webapi', webapi);
   api.route('/api/auth', authApi);
-  api.route('/api/v1/health', healthApi);
+  api.route('/', restApp);
 
   return api;
 }
