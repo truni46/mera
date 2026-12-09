@@ -10,7 +10,6 @@ interface Source {
 type OnChunk = (chunk: string) => void;
 type OnComplete = (fullResponse: string) => void;
 type OnError = (error: Error) => void;
-type OnAgentTask = (taskId: string) => void;
 type OnQuota = (quota: QuotaStatus, isExceeded: boolean) => void;
 type OnSources = (sources: Source[]) => void;
 type OnTitle = (title: string) => void;
@@ -25,7 +24,6 @@ class StreamingService {
     onChunk: OnChunk,
     onComplete: OnComplete,
     onError: OnError,
-    onAgentTask: OnAgentTask,
     onQuota: OnQuota,
     documentIds: string[] | null = null,
     onSources: OnSources | null = null,
@@ -78,11 +76,6 @@ class StreamingService {
 
               if (data.quotaExceeded && onQuota) {
                 onQuota(data.quota, true);
-                return;
-              }
-
-              if (data.agentTask && onAgentTask) {
-                onAgentTask(data.taskId);
                 return;
               }
 

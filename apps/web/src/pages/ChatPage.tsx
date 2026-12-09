@@ -2,7 +2,6 @@ import { useOutletContext } from 'react-router-dom';
 import ChatMessage from '../components/chat/ChatMessage';
 import ChatInput from '../components/chat/ChatInput';
 import TypingIndicator from '../components/chat/TypingIndicator';
-import AgentTaskList from '../components/chat/AgentTaskList';
 import { DocumentListPanel, DocumentSideViewer, useViewer } from '@/modules/knowledge';
 import Topbar from '../components/Topbar';
 import useChatMessaging from '../hooks/useChatMessaging';
@@ -25,7 +24,6 @@ export default function ChatPage() {
     streamingMessage,
     streamingThinking,
     thinkingDuration,
-    agentGroups,
     selectedDocs,
     viewingDocument,
     setViewingDocument,
@@ -72,7 +70,7 @@ export default function ChatPage() {
                     role="status"
                   ></div>
                 </div>
-              ) : messages.length === 0 && !isTyping && !agentGroups ? (
+              ) : messages.length === 0 && !isTyping ? (
                 <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                   <div className="bg-primary mb-3 flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold text-white">
                     AI
@@ -94,17 +92,6 @@ export default function ChatPage() {
                       onDocumentClick={handleCitationClick}
                     />
                   ))}
-                  {agentGroups && agentGroups.length > 0 && (
-                    <div className="mb-6">
-                      {agentGroups.map((group) => (
-                        <AgentTaskList
-                          key={group.id}
-                          steps={group.steps}
-                          agentName={group.agentName}
-                        />
-                      ))}
-                    </div>
-                  )}
                   {isTyping && !streamingMessage && !streamingThinking && <TypingIndicator />}
                   {(streamingMessage || streamingThinking !== null) && (
                     <ChatMessage

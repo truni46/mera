@@ -3,29 +3,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTRPC } from '@/lib/trpc';
 import { useCreateConversation } from '@/modules/chat';
 import streamingService from '../services/streamingService';
-import agentStreamService from '../services/agentStreamService';
 import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
 import type { ChatMessage as ChatMessageType, DocumentItem, QuotaStatus } from '../types';
-import type { AgentRunEvent, AgentDoneEvent } from '../services/agentStreamService';
-import type { AgentStep } from '../components/chat/AgentTaskList';
-
-const AGENT_NAME_MAP: Record<string, string> = {
-  research: 'Research Agent',
-  planner: 'Planning Agent',
-  implement: 'Implementation Agent',
-  testing: 'Testing Agent',
-  report: 'Reporting Agent',
-};
 
 const SCROLL_THRESHOLD = 120;
-
-export interface AgentGroup {
-  id: string;
-  agentType: string;
-  agentName: string;
-  steps: AgentStep[];
-}
 
 export interface ViewingDocument {
   doc: DocumentItem | { filename?: string; id?: string };
@@ -57,7 +39,6 @@ export default function useChatMessaging({
   const [streamingMessage, setStreamingMessage] = useState('');
   const [streamingThinking, setStreamingThinking] = useState<string | null>(null);
   const [thinkingDuration, setThinkingDuration] = useState<number | null>(null);
-  const [agentGroups, setAgentGroups] = useState<AgentGroup[] | null>(null);
   // Kept for the upcoming quota service; not surfaced in the UI yet (docs/api.md).
   const [quotaStatus, setQuotaStatus] = useState<QuotaStatus | null>(null);
   const [quotaWarning, setQuotaWarning] = useState(false);
@@ -90,11 +71,7 @@ export default function useChatMessaging({
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isTyping, streamingMessage, agentGroups, scrollToBottom]);
-
-  useEffect(() => {
-    return () => agentStreamService.cancel();
-  }, []);
+  }, [messages, isTyping, streamingMessage, scrollToBottom]);
 
   useEffect(() => {
     if (activeConversationId) {
@@ -107,7 +84,6 @@ export default function useChatMessaging({
       setMessages([]);
       setMessagesLoading(false);
     }
-    setAgentGroups(null);
     setViewingDocument(null);
   }, [activeConversationId]);
 
@@ -151,112 +127,6 @@ export default function useChatMessaging({
     setIsStreaming(false);
   };
 
-  const handleAgentTask = async (taskId: string, conversationId: string | null) => {
-    setIsStreaming(false);
-    setAgentGroups([]);
-
-    const findGroupByAgent = (groups: AgentGroup[], agentType: string) => {
-      for (let i = groups.length - 1; i >= 0; i--) {
-        if (groups[i].agentType === agentType) return i;
-      }
-      return -1;
-    };
-
-    try {
-      await agentStreamService.streamTask(
-        taskId,
-        (event: AgentRunEvent) => {
-          const output = event.output || {};
-          const agentType = event.agentType;
-
-          if (output.event === 'tasks_generated') {
-            const tasks: AgentStep[] = (output.tasks || []).map((t, idx) => ({
-              id: `task_${idx}`,
-              label: t.description || `Task ${idx + 1}`,
-              status: 'pending',
-            }));
-            const agentName = AGENT_NAME_MAP[agentType] || agentType;
-
-            setAgentGroups((prev) => [
-              ...(prev || []),
-              { id: `${agentType}_${Date.now()}`, agentType, agentName, steps: tasks },
-            ]);
-          } else if (output.event === 'task_started') {
-            setAgentGroups((prev) => {
-              if (!prev) return prev;
-              const groups = [...prev];
-              const gi = findGroupByAgent(groups, agentType);
-              if (gi === -1) return prev;
-              groups[gi] = {
-                ...groups[gi],
-                steps: groups[gi].steps.map((s, idx) =>
-                  idx === output.taskIndex ? { ...s, status: 'processing' } : s,
-                ),
-              };
-              return groups;
-            });
-          } else if (output.event === 'task_completed') {
-            setAgentGroups((prev) => {
-              if (!prev) return prev;
-              const groups = [...prev];
-              const gi = findGroupByAgent(groups, agentType);
-              if (gi === -1) return prev;
-              groups[gi] = {
-                ...groups[gi],
-                steps: groups[gi].steps.map((s, idx) =>
-                  idx === output.taskIndex ? { ...s, status: 'completed' } : s,
-                ),
-              };
-              return groups;
-            });
-          }
-        },
-        (event: AgentDoneEvent) => {
-          setAgentGroups((prev) =>
-            prev
-              ? prev.map((g) => ({
-                  ...g,
-                  steps: g.steps.map((s) => ({ ...s, status: 'completed' as const })),
-                }))
-              : prev,
-          );
-
-          if (event.finalReport) {
-            const aiMessage: ChatMessageType = {
-              role: 'assistant',
-              content: event.finalReport,
-              createdAt: new Date().toISOString(),
-            };
-            setMessages((prev) => [...prev, aiMessage]);
-          }
-
-          setIsTyping(false);
-
-          if (conversationId) {
-            setTimeout(() => loadConversations(), 2500);
-          }
-        },
-        (error: Error) => {
-          logger.error('Agent stream error:', error);
-          setAgentGroups((prev) =>
-            prev
-              ? prev.map((g) => ({
-                  ...g,
-                  steps: g.steps.map((s) =>
-                    s.status === 'processing' ? { ...s, status: 'failed' as const } : s,
-                  ),
-                }))
-              : prev,
-          );
-          setIsTyping(false);
-        },
-      );
-    } catch (error) {
-      logger.error('Agent stream failed:', error);
-      setIsTyping(false);
-    }
-  };
-
   const handleSendMessage = async (messageText: string) => {
     let currentId = activeConversationId;
 
@@ -280,8 +150,6 @@ export default function useChatMessaging({
       content: messageText,
       createdAt: new Date().toISOString(),
     };
-
-    setAgentGroups(null);
 
     setMessages((prev) => [...prev, userMessage]);
     setIsTyping(true);
@@ -336,9 +204,6 @@ export default function useChatMessaging({
           setThinkingDuration(null);
           setIsTyping(false);
           setIsStreaming(false);
-        },
-        (taskId) => {
-          handleAgentTask(taskId, currentId);
         },
         (quota, exceeded) => {
           setQuotaStatus(quota);
@@ -437,7 +302,6 @@ export default function useChatMessaging({
     streamingMessage,
     streamingThinking,
     thinkingDuration,
-    agentGroups,
     quotaStatus,
     quotaWarning,
     quotaBlocked,
