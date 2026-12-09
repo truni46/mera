@@ -6,4 +6,5 @@ export * from './conversation';
 export * from './message';
 export * from './file';
 export * from './rag';
+export * from './memory';
 export * from './task';
