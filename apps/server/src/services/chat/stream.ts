@@ -1,6 +1,7 @@
 import { env, logger } from '@mera/config';
 import { buildKnowledgeContext } from '@mera/context';
 import {
+  findAgentById,
   findConversationById,
   insertMessage,
   listMessagesByConversation,
@@ -106,7 +107,14 @@ export async function* streamChat(
 
   const { context, sources } = await knowledgeFor(db, userId, request.input, request.documentIds);
   if (sources.length > 0) yield { sources };
-  const memoryContext = await memoryFor(db, userId, request.input);
+
+  // Memory follows the conversation's agent when it has one, else the user setting.
+  let agentMemoryEnabled: boolean | null = null;
+  if (conversation.agentId) {
+    const agent = await findAgentById(db, conversation.agentId, userId);
+    agentMemoryEnabled = agent?.memoryEnabled ?? null;
+  }
+  const memoryContext = await memoryFor(db, userId, request.input, { agentMemoryEnabled });
 
   const model = createChatModel(env.llm.provider, env.llm.model);
   let content = '';

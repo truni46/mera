@@ -128,7 +128,9 @@ export async function runTurn(
 ): Promise<{ content: string; steps: number; sources: KnowledgeSource[] }> {
   const agent = await requireAgent(db, agentId, authorId);
   const { context, sources } = await knowledgeFor(db, authorId, request);
-  const memoryContext = await memoryFor(db, authorId, request.input);
+  const memoryContext = await memoryFor(db, authorId, request.input, {
+    agentMemoryEnabled: agent.memoryEnabled ?? null,
+  });
   const result = await runAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,
     history: request.history ?? [],
@@ -144,7 +146,9 @@ export async function* streamTurn(
 ): AsyncGenerator<AgentEvent> {
   const agent = await requireAgent(db, agentId, authorId);
   const { context, sources } = await knowledgeFor(db, authorId, request);
-  const memoryContext = await memoryFor(db, authorId, request.input);
+  const memoryContext = await memoryFor(db, authorId, request.input, {
+    agentMemoryEnabled: agent.memoryEnabled ?? null,
+  });
 
   for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,

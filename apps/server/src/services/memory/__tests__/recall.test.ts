@@ -84,4 +84,15 @@ describe('memoryFor', () => {
     expect(await memoryFor(db, 'user-1', 'q')).toBeUndefined();
     expect(repo.searchMemories).not.toHaveBeenCalled();
   });
+
+  it('lets an agent turn recall even when the user default is off', async () => {
+    vi.mocked(repo.findUserSettings).mockResolvedValue({ memory: { enabled: false } } as never);
+    vi.mocked(repo.searchMemories).mockResolvedValue([
+      { id: 'm1', title: null, summary: 'Likes brevity', details: null, distance: 0.2 },
+    ]);
+
+    const context = await memoryFor(db, 'user-1', 'q', { agentMemoryEnabled: true });
+
+    expect(context).toContain('Likes brevity');
+  });
 });

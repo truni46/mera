@@ -17,6 +17,11 @@ export interface RecallOptions {
   minScore?: number;
 }
 
+export interface MemoryRecallOptions {
+  /** The agent's own toggle; null or undefined falls back to the user's setting. */
+  agentMemoryEnabled?: boolean | null;
+}
+
 /**
  * Embeds the query and returns the memories whose vectors are nearest, scored by
  * cosine similarity (1 - distance) and filtered by `minScore`. Recalled memories
@@ -63,10 +68,14 @@ export async function memoryFor(
   db: Database,
   userId: string,
   query: string,
+  options: MemoryRecallOptions = {},
 ): Promise<string | undefined> {
   try {
-    const settings = await getMemorySettings(db, userId);
-    if (!settings.enabled) return undefined;
+    const enabled =
+      options.agentMemoryEnabled === undefined || options.agentMemoryEnabled === null
+        ? (await getMemorySettings(db, userId)).enabled
+        : options.agentMemoryEnabled;
+    if (!enabled) return undefined;
 
     const memories = await recallMemories(db, userId, query);
     if (memories.length === 0) return undefined;

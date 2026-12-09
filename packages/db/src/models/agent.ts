@@ -15,6 +15,7 @@ export interface CreateAgentInput {
   tools?: string[];
   accessLevel?: number;
   recursionLimit?: number;
+  memoryEnabled?: boolean;
 }
 
 export type UpdateAgentInput = Partial<CreateAgentInput>;
@@ -25,6 +26,13 @@ function iso(value: Date | null): string | null {
 
 function asNumber(value: unknown): number | null {
   return typeof value === 'number' ? value : null;
+}
+
+/** Reads the per-agent memory toggle out of `chatConfig`, or null when unset. */
+function chatConfigMemory(chatConfig: unknown): boolean | null {
+  if (chatConfig === null || typeof chatConfig !== 'object') return null;
+  const value = (chatConfig as Record<string, unknown>).memoryEnabled;
+  return typeof value === 'boolean' ? value : null;
 }
 
 /**
@@ -46,6 +54,7 @@ function toWire(row: AgentRow): Agent {
     tools: Array.isArray(row.plugins) ? (row.plugins as string[]) : null,
     accessLevel: asNumber(metadata.accessLevel),
     recursionLimit: asNumber(metadata.recursionLimit),
+    memoryEnabled: chatConfigMemory(row.chatConfig),
     authorId: row.userId,
     createdAt: iso(row.createdAt),
     updatedAt: iso(row.updatedAt),
@@ -66,6 +75,7 @@ function toColumns(input: CreateAgentInput) {
       accessLevel: input.accessLevel ?? 0,
       recursionLimit: input.recursionLimit ?? null,
     },
+    chatConfig: input.memoryEnabled === undefined ? null : { memoryEnabled: input.memoryEnabled },
   };
 }
 
@@ -127,18 +137,30 @@ export async function updateAgentById(
   if (input.modelParameters !== undefined) patch.params = input.modelParameters;
   if (input.tools !== undefined) patch.plugins = input.tools;
 
-  if (input.accessLevel !== undefined || input.recursionLimit !== undefined) {
+  if (
+    input.accessLevel !== undefined ||
+    input.recursionLimit !== undefined ||
+    input.memoryEnabled !== undefined
+  ) {
     const rows = await db
-      .select({ metadata: agents.metadata })
+      .select({ metadata: agents.metadata, chatConfig: agents.chatConfig })
       .from(agents)
       .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
       .limit(1);
-    const current = (rows[0]?.metadata as Record<string, unknown> | null) ?? {};
-    patch.metadata = {
-      ...current,
-      ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
-      ...(input.recursionLimit === undefined ? {} : { recursionLimit: input.recursionLimit }),
-    };
+
+    if (input.accessLevel !== undefined || input.recursionLimit !== undefined) {
+      const current = (rows[0]?.metadata as Record<string, unknown> | null) ?? {};
+      patch.metadata = {
+        ...current,
+        ...(input.accessLevel === undefined ? {} : { accessLevel: input.accessLevel }),
+        ...(input.recursionLimit === undefined ? {} : { recursionLimit: input.recursionLimit }),
+      };
+    }
+
+    if (input.memoryEnabled !== undefined) {
+      const current = (rows[0]?.chatConfig as Record<string, unknown> | null) ?? {};
+      patch.chatConfig = { ...current, memoryEnabled: input.memoryEnabled };
+    }
   }
 
   const rows = await db

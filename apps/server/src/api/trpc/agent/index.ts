@@ -18,6 +18,7 @@ const createBody = z.object({
   tools: z.array(z.string()).optional(),
   accessLevel: z.number().int().optional(),
   recursionLimit: z.number().int().positive().optional(),
+  memoryEnabled: z.boolean().optional(),
 });
 
 const agentId = z.object({ agentId: z.string() });

@@ -9,6 +9,8 @@ export interface Agent {
   tools?: string[] | null;
   accessLevel?: number | null;
   recursionLimit?: number | null;
+  /** Per-agent memory toggle; null falls back to the user's setting. */
+  memoryEnabled?: boolean | null;
   authorId?: string | null;
   createdAt?: string | null;
   updatedAt?: string | null;
