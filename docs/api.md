@@ -12,9 +12,8 @@ Một host Hono/Node (`apps/server`) phục vụ ba bề mặt, chia theo prefix
 
 | Bề mặt | Prefix | Transport | Auth |
 |---|---|---|---|
-| Legacy Express | `/api/v1/*` | Express (chỉ còn `/health`) | Session cookie (`requireAuth`) |
 | WebAPI | `/webapi/*` | Hono | Công khai / internal JWT cho `/async` |
-| Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6) |
+| Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6); `/health` đã có |
 | tRPC | `/trpc/*` | Hono (`@hono/trpc-server` + `@mera/trpc`) | Session cookie → `ctx.user` |
 | Better Auth | `/api/auth/*` | Hono | Hạ tầng xác thực |
 
@@ -24,15 +23,14 @@ URL cơ sở:
   `/api/v1` và `/trpc` → `3001`; frontend gọi đường dẫn tương đối (`/api/v1`, `/trpc`).
 - **Prod**: nginx (cổng 80) proxy `/api/` → `server:3001`.
 
-## `/api/v1` — Express legacy
+## `/api/v1` — Hono
 
-Chỉ còn `/health` (kiểm tra DB). Mọi capability của Phase 5 đã chuyển sang
-`/trpc` và `/webapi`; app Express giữ lại tạm để phục vụ `host.ts` cho tới khi
-gỡ hẳn.
+Hiện chỉ có `/health` (kiểm tra DB); public REST của Phase 6 sẽ mount cùng chỗ.
+Express legacy đã được gỡ hẳn (Phase 7) — Hono phục vụ mọi bề mặt.
 
 | Method | Path | File |
 |---|---|---|
-| GET | `/api/v1/health` | `app.ts` (kiểm tra DB) |
+| GET | `/api/v1/health` | `api/rest/health.ts` (kiểm tra DB) |
 
 ## `/webapi` — Hono
 
@@ -103,8 +101,8 @@ nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`
 
 ## Chưa mount
 
-- Public REST trên Hono (`packages/openapi`) → chờ Phase 6; hiện `/api/v1` vẫn do
-  Express legacy sở hữu.
+- Public REST trên Hono (`packages/openapi`) → chờ Phase 6; hiện `/api/v1` mới chỉ
+  có `/health`.
 
 ## Khoảng trống đã biết
 

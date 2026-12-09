@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+vi.mock('../../modules/system/service', () => ({ checkDatabase: vi.fn() }));
+
 import { buildApi } from '../app';
+import * as systemService from '../../modules/system/service';
 
 describe('Hono API surface', () => {
   it('serves webapi health with a request id header', async () => {
@@ -23,5 +27,25 @@ describe('Hono API surface', () => {
 
     expect(res.status).toBe(404);
     expect(await res.json()).toEqual({ detail: 'Not found' });
+  });
+});
+
+describe('GET /api/v1/health', () => {
+  it('reports healthy when the database answers', async () => {
+    vi.mocked(systemService.checkDatabase).mockResolvedValue(true);
+
+    const res = await buildApi().request('/api/v1/health');
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ status: 'ok', db: 'connected' });
+  });
+
+  it('reports 503 when the database does not answer', async () => {
+    vi.mocked(systemService.checkDatabase).mockResolvedValue(false);
+
+    const res = await buildApi().request('/api/v1/health');
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ status: 'degraded', db: 'disconnected' });
   });
 });

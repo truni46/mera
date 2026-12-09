@@ -71,7 +71,7 @@ Package kỹ thuật (`@mera/types|const|utils|db|config|auth|trpc|ai|context|fi
 
 - **Router mỏng**: validate input bằng zod, kiểm tra quyền, gọi service. Không logic nghiệp vụ trong router.
 - Middleware tách khỏi handler: HTTP middleware ở `api/middleware/` (Hono: requestId/cors/error/rate-limit/session); tRPC middleware ở `@mera/trpc`; REST middleware ở `@mera/openapi/src/middleware/`.
-- Host HTTP là **Hono** (`apps/server/src/app.ts`): tRPC ở `/trpc` (`api/trpc/`), webapi ở `/webapi` (`api/webapi/`), public REST ở `/api/v1` (`api/rest/` mount `@mera/openapi`). Không dùng Express.
+- Host HTTP là **Hono** (`apps/server/src/api/app.ts`): tRPC ở `/trpc` (`api/trpc/`), webapi ở `/webapi` (`api/webapi/`), public REST ở `/api/v1` (`api/rest/` mount `@mera/openapi`). Không dùng Express.
 - Service **không** nhận `req/res`; cần người gọi thì truyền `userId` tường minh.
 - **Mọi lượt chat chạy qua `@mera/agent-runtime`** (tool tùy chọn); "Chat mode / Agent mode" là cờ per-conversation. Preset task (title/dịch/tóm tắt) gọi `@mera/ai` thẳng, không qua runtime.
 - Auth dùng **Better Auth** (`@mera/auth`): session phân giải ở tRPC context, middleware `userAuth` chỉ kiểm `ctx.userId`; service không đọc session/token. Procedure auth đặc thù ở `api/trpc/auth`.

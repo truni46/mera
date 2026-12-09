@@ -46,8 +46,9 @@ mera/
 │   └── server/                  # Hono host (một app Hono)
 │       └── src/
 │           ├── main.ts          # bootstrap (@hono/node-server)
-│           ├── app.ts           # new Hono(): gắn middleware + mount /trpc, /webapi, /api/v1, /api/auth/*
+│           ├── host.ts          # createServer(Hono) — một Hono phục vụ mọi bề mặt
 │           ├── api/
+│           │   ├── app.ts       # new Hono(): cors + error + mount /trpc, /webapi, /api/v1, /api/auth/*
 │           │   ├── middleware/  # Hono middleware chung: requestId, cors, error, rate-limit, session
 │           │   ├── trpc/<cap>/  # tRPC router + procedure handler   → /trpc
 │           │   ├── webapi/<cap>/ # Hono route + handler (SSE/file)  → /webapi
@@ -130,7 +131,7 @@ Quy tắc:
 
 ## 7. Ba bề mặt API (host: Hono)
 
-Cả ba mount trong một app Hono ở `apps/server/src/app.ts`. Ngoài ba bề mặt, **Better Auth** mount `auth.handler` tại `/api/auth/*` — hạ tầng xác thực, không tính là một bề mặt API. Middleware HTTP dùng chung (requestId, cors, error, rate-limit, session) ở `apps/server/src/api/middleware/`; tRPC middleware ở `@mera/trpc`; REST middleware ở `@mera/openapi/src/middleware/`.
+Cả ba mount trong một app Hono ở `apps/server/src/api/app.ts`. Ngoài ba bề mặt, **Better Auth** mount `auth.handler` tại `/api/auth/*` — hạ tầng xác thực, không tính là một bề mặt API. Middleware HTTP dùng chung (requestId, cors, error, rate-limit, session) ở `apps/server/src/api/middleware/`; tRPC middleware ở `@mera/trpc`; REST middleware ở `@mera/openapi/src/middleware/`.
 
 ### 7.1 tRPC nội bộ — `/trpc`
 - Hạ tầng ở `@mera/trpc`: `initTRPC` gọi **một lần**, transformer `superjson`, error formatter gắn `errorData`; `baseProcedure` đã gắn `databaseError`/`upstreamError`; `publicProcedure`/`authedProcedure` gắn `userAuth`.
@@ -278,7 +279,7 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | 4 | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*` | router `user` chạy end-to-end qua client |
 | 5 | ✅ Migrate từng capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services) | spec của capability xanh sau mỗi lần |
 | 6 | `packages/openapi`: Public REST `/api/v1` cho tập con public | spec OpenAPI hợp lệ + 1 call thật |
-| 7 | Dọn controller/Express cũ | full test suite xanh |
+| 7 | ✅ Dọn controller/Express cũ (Hono giữ toàn bộ) | `pnpm -r typecheck` + test xanh |
 
 ### User Memory (tính năng sau migration — chạy theo stage, xem §3.6 data-model)
 
@@ -356,12 +357,7 @@ Lý do:
 
 ### 17.1 Chuyển tiếp Phase 2 (thực tế đang dựng)
 
-Phase 2 không cắt Express ngay (route cũ còn nhiều, port sang tRPC là Phase 5). Trong lúc chuyển tiếp, **một Node server** phục vụ cả hai (`apps/server/src/host.ts`):
-
-- Bề mặt mới (`/trpc`, `/webapi`, `/api/auth/*`) → **Hono** (`apps/server/src/api/`).
-- Còn lại (Express legacy, nay chỉ `/api/v1/health`) → app Express cũ (`apps/server/src/app.ts`), gỡ hẳn ở Phase 7.
-
-Khi Phase 5 port xong router sang tRPC và Phase 6 dựng public REST, nhánh Express được gỡ và Hono giữ toàn bộ. `/api/v1` hiện thuộc Express legacy nên `@mera/openapi` **chưa mount** (đã dành sẵn `api/rest/`).
+Giai đoạn chuyển tiếp (Phase 2–5) từng dùng **một Node server** phục vụ cả Hono (bề mặt mới) lẫn Express legacy (`/api/v1`). Phase 7 đã gỡ nhánh Express: `host.ts` chỉ còn **Hono** cho mọi bề mặt (`apps/server/src/api/`), `/api/v1/health` chuyển sang `api/rest/health.ts`. `@mera/openapi` (public REST) vẫn **chưa mount** — dành cho Phase 6.
 
 ### 17.2 Scaffold đã dựng (Phase 2, 2026-12-08)
 
@@ -369,5 +365,5 @@ Khi Phase 5 port xong router sang tRPC và Phase 6 dựng public REST, nhánh Ex
 - **tsconfig**: một `tsconfig.base.json` ở root (paths `@mera/*`, không dùng `packages/tsconfig`); mỗi package extends.
 - **`.npmrc`**: `public-hoist-pattern[]=@types/*` — bắt buộc để `react-icons` resolve `React.SVGAttributes` dưới layout pnpm.
 - **Packages**: `types` (từ `shared/`) + skeleton `const|utils|config|db|auth|trpc|ai|context|file|prompts|agent-runtime|openapi` (chưa có nội dung).
-- **Host**: `apps/server/src/host.ts` (một Node server, Hono cho bề mặt mới + Express legacy cho `/api/v1`); `@mera/server` giữ dep `express` tạm thời.
+- **Host**: `apps/server/src/host.ts` (một Node server). Phase 2–5 chạy Hono + Express legacy song song; Phase 7 gỡ Express, Hono giữ toàn bộ (dep `express` đã bỏ).
 - **Còn nợ**: cập nhật `Dockerfile`/`nginx.conf`/`docker-compose*.yml`/`deploy.sh` trỏ `apps/web`/pnpm; cập nhật `CLAUDE.md`+`README.md` (còn mô tả layout cũ); `@mera/db` theo `docs/data-model.md`; refactor frontend `src/components|services|pages` → `src/modules/<cap>` (Phase 5).

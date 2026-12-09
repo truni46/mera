@@ -4,11 +4,12 @@ import { env } from '@mera/config';
 import { onError } from './middleware/error';
 import { requestId } from './middleware/requestId';
 import { authApi } from './auth';
+import { healthApi } from './rest/health';
 import { trpc } from './trpc';
 import { webapi } from './webapi';
 
-// Hono shell for the new API surfaces. Public REST (`/api/v1`) stays on the
-// legacy Express app during the migration and is not mounted here.
+// Hono shell for every API surface: tRPC, the webapi SSE/file routes, Better
+// Auth, and `/api/v1` (health now, public REST in Phase 6).
 export function buildApi(): Hono {
   const api = new Hono();
 
@@ -26,6 +27,7 @@ export function buildApi(): Hono {
   api.route('/trpc', trpc);
   api.route('/webapi', webapi);
   api.route('/api/auth', authApi);
+  api.route('/api/v1/health', healthApi);
 
   return api;
 }
