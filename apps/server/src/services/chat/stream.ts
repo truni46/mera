@@ -9,10 +9,9 @@ import {
   type Database,
   type MessageRow,
 } from '@mera/db';
-import { createChatModel } from '../../integrations/ai/model';
 import { supportsReasoningEffort } from '../../integrations/ai/models';
 import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
-import { credentialFor } from '../aiProvider';
+import { chatModelFor } from '../aiProvider';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { maybeExtractMemory, memoryFor } from '../memory';
 
@@ -43,6 +42,11 @@ export interface ChatTurnInput {
   model?: string;
   provider?: string;
   effort?: 'high' | 'low' | 'medium';
+  /**
+   * Agent picked in the composer. Sent on every turn, so switching the picker
+   * rebinds the conversation; `null` means the plain assistant.
+   */
+  agentId?: string | null;
 }
 
 function toHistory(rows: MessageRow[]): AgentMessage[] {
@@ -115,23 +119,24 @@ export async function* streamChat(
   if (sources.length > 0) yield { sources };
 
   // Memory follows the conversation's agent when it has one, else the user setting.
+  // The composer's picker binds the agent to the conversation for later turns.
+  const agentId = (request.agentId === undefined ? conversation.agentId : request.agentId) ?? null;
+  if (request.agentId !== undefined && request.agentId !== conversation.agentId) {
+    await updateConversationById(db, conversationId, userId, { agentId: request.agentId });
+  }
+
+  let agentInstructions: string | undefined;
   let agentMemoryEnabled: boolean | null = null;
-  if (conversation.agentId) {
-    const agent = await findAgentById(db, conversation.agentId, userId);
+  if (agentId !== null) {
+    const agent = await findAgentById(db, agentId, userId);
+    agentInstructions = agent?.instructions ?? undefined;
     agentMemoryEnabled = agent?.memoryEnabled ?? null;
   }
   const memoryContext = await memoryFor(db, userId, request.input, { agentMemoryEnabled });
 
   const provider = request.provider ?? env.llm.provider;
   const modelName = request.model ?? env.llm.model;
-  const credential = await credentialFor(db, userId, provider);
-  const model = createChatModel(provider, modelName, {
-    ...(credential === null
-      ? {}
-      : {
-          apiKey: credential.apiKey,
-          ...(credential.baseUrl === undefined ? {} : { baseUrl: credential.baseUrl }),
-        }),
+  const model = await chatModelFor(db, userId, provider, modelName, {
     ...(request.effort === undefined || !supportsReasoningEffort(provider, modelName)
       ? {}
       : { reasoningEffort: request.effort }),
@@ -142,7 +147,11 @@ export async function* streamChat(
   try {
     for await (const event of streamAgent(
       model,
-      { knowledgeContext: context, memoryContext },
+      {
+        ...(agentInstructions === undefined ? {} : { instructions: agentInstructions }),
+        knowledgeContext: context,
+        memoryContext,
+      },
       { input: request.input, history: toHistory(history) },
     )) {
       if (event.type === 'text') {

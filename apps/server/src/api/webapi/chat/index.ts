@@ -1,11 +1,10 @@
-import { env } from '@mera/config';
 import { Hono } from 'hono';
 import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
-import { isChatModelAllowed, listChatModelOptions } from '../../../integrations/ai/models';
-import { credentialProviders } from '../../../services/aiProvider';
+import { isSelectableChatModel } from '../../../integrations/ai/models';
+import { modelCatalog } from '../../../services/aiProvider';
 import { streamChat } from '../../../services/chat/stream';
 
 const chatBody = z.object({
@@ -15,27 +14,16 @@ const chatBody = z.object({
   provider: z.string().optional(),
   model: z.string().optional(),
   effort: z.enum(['low', 'medium', 'high']).optional(),
+  agentId: z.string().nullable().optional(),
 });
 
 /**
  * SSE chat turn. Lives on the webapi surface because tRPC responses are single
  * JSON payloads; the generator in `services/chat/stream.ts` does the work and
- * each yielded event is written as one `data:` frame.
+ * each yielded event is written as one `data:` frame. The model catalog itself
+ * is served by `GET /webapi/models`.
  */
 export const chatWebapi = new Hono();
-
-/** Models the composer may select, plus the deployment default. */
-chatWebapi.get('/models', async (c) => {
-  const session = await auth.api.getSession({ headers: c.req.raw.headers });
-  if (session === null) return c.json({ detail: 'Unauthorized' }, 401);
-
-  const providers = await credentialProviders(db, session.user.id);
-
-  return c.json({
-    current: { model: env.llm.model, provider: env.llm.provider },
-    models: listChatModelOptions(providers),
-  });
-});
 
 chatWebapi.post('/completions', async (c) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
@@ -51,8 +39,8 @@ chatWebapi.post('/completions', async (c) => {
     return c.json({ detail: 'provider and model must be sent together' }, 422);
   }
   if (provider !== undefined && model !== undefined) {
-    const providers = await credentialProviders(db, session.user.id);
-    if (!isChatModelAllowed(provider, model, providers)) {
+    const catalog = await modelCatalog(db, session.user.id);
+    if (!isSelectableChatModel(catalog.providers, provider, model)) {
       return c.json({ detail: `Unsupported model: ${provider}/${model}` }, 422);
     }
   }
@@ -66,6 +54,7 @@ chatWebapi.post('/completions', async (c) => {
         documentIds: parsed.data.documentIds,
         ...(provider !== undefined && model !== undefined ? { model, provider } : {}),
         ...(parsed.data.effort === undefined ? {} : { effort: parsed.data.effort }),
+        ...(parsed.data.agentId === undefined ? {} : { agentId: parsed.data.agentId }),
       })) {
         await stream.writeSSE({ data: JSON.stringify(event) });
       }

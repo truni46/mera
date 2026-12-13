@@ -184,9 +184,11 @@ Tương ứng `model-runtime` của Lobehub, gồm cả `fetch-sse` + `token-est
 | `errors/` | `RuntimeError` + `RuntimeErrorType` + phân loại lỗi upstream |
 | `embeddings/` | adapter **gọi model embedding** (chỉ API call, không vector store) |
 
-`AIModelRuntime` là interface mỗi provider implement. **Mọi năng lực đều optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `embed`, `rerank` — provider chỉ khai cái nó phục vụ; `ModelRuntime` biến method thiếu thành lỗi `CapabilityNotSupported`.
+`AIModelRuntime` là interface mỗi provider implement. **Mọi năng lực đều optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `embed`, `rerank`, `listModels` — provider chỉ khai cái nó phục vụ; `ModelRuntime` biến method thiếu thành lỗi `CapabilityNotSupported`.
 
-BYOK: runtime **không** đọc env/DB, chỉ nhận `{ apiKey, baseUrl }`. Service ở `apps/server` đọc cấu hình provider của user (giải mã key) rồi truyền xuống.
+`listModels()` (học từ Lobehub): runtime gọi `GET {baseURL}/models` và trả **mọi** entry (`ModelInfo[]`) — không lọc, vì một provider phục vụ cả model chat lẫn embedding/image/audio. Runtime **không cache** — service `aiProvider` cache theo `(userId, provider)` 5 phút, xoá cache khi user lưu/xoá key, lỗi mạng thì log rồi fallback về danh sách tĩnh `KNOWN_MODELS`. Tầng server phân loại `type` từ id, đặt `name` (card trong `@mera/model-catalog`, else chuẩn hoá id), rồi `GET /webapi/models` trả về gom theo provider cho mọi loại model.
+
+BYOK: runtime **không** đọc env/DB, chỉ nhận `{ apiKey, baseUrl }`. Service ở `apps/server` đọc cấu hình provider của user (giải mã key) rồi truyền xuống. **API key provider không tồn tại trong `.env`**: `.env` chỉ còn `LLM_PROVIDER`/`LLM_MODEL` (thứ hạng mặc định trong composer) và base URL của OpenRouter/Ollama/vLLM; mọi credential đến từ bảng `aiProviders`.
 
 Nguyên tắc: **không** biết HTTP, **không** đọc DB, **không** biết tool/agent, **không** giữ vector — chỉ "gọi model".
 
@@ -197,7 +199,7 @@ Tương ứng `model-bank` của Lobehub: `ProviderCard` + `ModelCard`, zero SDK
 | Cây con | Vai trò |
 |---|---|
 | `const/provider.ts` | `ProviderId` — khoá định danh dùng chung với runtime |
-| `providers/` | `ProviderCard`: id, tên, `defaultBaseUrl`, `showModelFetcher`, api key url |
+| `providers/` | `ProviderCard`: id, tên, `defaultBaseUrl`, `showModelFetcher`, api key url — hiện có OpenAI, Anthropic, DeepSeek, OpenRouter, Google, Ollama, vLLM |
 | `models/` | `ModelCard`: id, khả năng, context window, `maxOutput`, giá, `type` |
 
 Ranh giới: **card = mô tả, factory = hành vi**. Catalog không import runtime; runtime chỉ import `ProviderId` (và tra card khi cần giá/limit). Thêm provider = thêm card + một entry trong `providerRuntimeFactories` — compiler ép, vì map có kiểu `Record<ProviderId, AIModelRuntimeFactory>`.
@@ -258,7 +260,7 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 
 ### Lượt chat (SSE)
 
-`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (model lấy từ `provider`/`model` trong body — validate với danh sách `/webapi/chat/models` — nếu không có thì dùng mặc định env), rồi lưu message trả lời kèm `model` đã dùng. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
+`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (model lấy từ `provider`/`model` trong body — validate với `GET /webapi/models`, chỉ nhận `type: 'chat'` — nếu không có thì dùng mặc định env, luôn bằng key BYOK của user), rồi lưu message trả lời kèm `model` đã dùng. `agentId` tuỳ chọn gắn agent của user vào conversation (`conversations.agentId`) và đưa `instructions` của agent vào runtime; `null` là trợ lý mặc định. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
 
 ## 12. Mapping directory Lobehub → Mera
 

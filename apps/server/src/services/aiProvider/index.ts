@@ -6,8 +6,18 @@ import {
   type AiProviderItem,
   type Database,
 } from '@mera/db';
+import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
+import { logger } from '@mera/config';
+import type { ModelCatalogResponse } from '@mera/types';
 import { decryptSecret, encryptSecret, maskSecret } from '../../common/crypto';
-import { isSupportedProvider } from '../../integrations/ai/model';
+import {
+  createChatModel,
+  isLocalProvider,
+  isSupportedProvider,
+  SUPPORTED_PROVIDERS,
+  type Provider,
+} from '../../integrations/ai/model';
+import { defaultChatModel, fetchProviderModelIds, listModelCatalog } from '../../integrations/ai/models';
 
 export interface ProviderCredential {
   apiKey: string;
@@ -60,14 +70,21 @@ export async function saveProviderCredential(
     baseUrl: input.baseUrl ?? null,
   });
 
+  // A new key may unlock a different model list.
+  clearModelCache(userId, input.provider);
+
   return toSummary(row);
 }
 
-export const removeProviderCredential = (
+export async function removeProviderCredential(
   db: Database,
   userId: string,
   provider: string,
-): Promise<boolean> => deleteAiProvider(db, userId, provider);
+): Promise<boolean> {
+  const removed = await deleteAiProvider(db, userId, provider);
+  clearModelCache(userId, provider);
+  return removed;
+}
 
 /** Plain credential for one provider, or null when the user has not saved one. */
 export async function credentialFor(
@@ -88,4 +105,113 @@ export async function credentialFor(
 export async function credentialProviders(db: Database, userId: string): Promise<string[]> {
   const rows = await listAiProvidersByUser(db, userId);
   return rows.map((row) => row.provider);
+}
+
+const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
+
+/** Live model ids per user+provider; the runtime never caches, the service does. */
+const modelCache = new Map<string, { at: number; ids: string[] }>();
+
+const modelCacheKey = (userId: string, provider: string): string => `${userId}:${provider}`;
+
+function clearModelCache(userId: string, provider: string): void {
+  modelCache.delete(modelCacheKey(userId, provider));
+}
+
+/**
+ * Provider ids worth asking for a catalog: the ones the user has a key for plus
+ * the local runtimes, which need no key.
+ */
+const credentialCandidates = async (db: Database, userId: string): Promise<Provider[]> => {
+  const saved = await credentialProviders(db, userId);
+  const local = SUPPORTED_PROVIDERS.filter(isLocalProvider);
+  return [...new Set([...saved, ...local])].filter(isSupportedProvider);
+};
+
+/** Live ids for one provider, or undefined when the catalog is unavailable. */
+async function liveModelIds(
+  db: Database,
+  userId: string,
+  provider: Provider,
+): Promise<string[] | undefined> {
+  const key = modelCacheKey(userId, provider);
+  const hit = modelCache.get(key);
+  if (hit !== undefined && Date.now() - hit.at < MODEL_CACHE_TTL_MS) {
+    return hit.ids.length > 0 ? hit.ids : undefined;
+  }
+
+  const credential = await credentialFor(db, userId, provider);
+  if (credential === null && !isLocalProvider(provider)) return undefined;
+
+  try {
+    const ids = await fetchProviderModelIds(provider, credential ?? { apiKey: '' });
+    modelCache.set(key, { at: Date.now(), ids });
+    return ids.length > 0 ? ids : undefined;
+  } catch (error) {
+    // A provider that is down or rejecting the key must not break the menu:
+    // fall back to the static list, and retry once the entry expires.
+    logger.warn({ err: error, provider }, 'failed to fetch the provider model list');
+    modelCache.set(key, { at: Date.now(), ids: [] });
+    return undefined;
+  }
+}
+
+/**
+ * Everything the user can call: each available provider's live catalog merged
+ * with the offline seed. Calls are cached briefly so a menu refresh stays cheap.
+ */
+export async function modelCatalog(
+  db: Database,
+  userId: string,
+): Promise<ModelCatalogResponse> {
+  const providers = await credentialCandidates(db, userId);
+  const liveModels: Partial<Record<Provider, readonly string[]>> = {};
+
+  await Promise.all(
+    providers.map(async (provider) => {
+      const ids = await liveModelIds(db, userId, provider);
+      if (ids !== undefined) liveModels[provider] = ids;
+    }),
+  );
+
+  const catalog = listModelCatalog(providers, liveModels);
+
+  return { current: defaultChatModel(catalog), providers: catalog };
+}
+
+/** True when a turn can run: hosted providers need a saved key, local ones do not. */
+export async function hasChatCredential(
+  db: Database,
+  userId: string,
+  provider: string,
+): Promise<boolean> {
+  if (isLocalProvider(provider)) return true;
+  return (await findAiProvider(db, userId, provider)) !== null;
+}
+
+/**
+ * Builds a chat model with the user's own key. Nothing falls back to the
+ * deployment environment, so a missing key is a user-facing configuration error.
+ */
+export async function chatModelFor(
+  db: Database,
+  userId: string,
+  provider: string,
+  model: string,
+  parameters: Record<string, unknown> = {},
+): Promise<BaseChatModel> {
+  const credential = await credentialFor(db, userId, provider);
+  if (credential === null && !isLocalProvider(provider)) {
+    throw new Error(`No API key saved for ${provider}. Add one in Settings > Providers.`);
+  }
+
+  return createChatModel(provider, model, {
+    ...parameters,
+    ...(credential === null
+      ? {}
+      : {
+          apiKey: credential.apiKey,
+          ...(credential.baseUrl === undefined ? {} : { baseUrl: credential.baseUrl }),
+        }),
+  });
 }

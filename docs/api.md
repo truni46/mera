@@ -47,8 +47,8 @@ App dựng ở `createRestApp(deps)` (`@mera/openapi/src/app.ts`); service + aut
 | Method | Path | Auth | File |
 |---|---|---|---|
 | GET | `/webapi/health` | công khai | `api/webapi/index.ts` |
-| GET | `/webapi/chat/models` | session cookie | `api/webapi/chat/index.ts` — provider/model người dùng được chọn |
-| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; nhận `provider`+`model`+`effort` tuỳ chọn) |
+| GET | `/webapi/models` | session cookie | `api/webapi/models/index.ts` — toàn bộ model của các provider người dùng đã lưu key BYOK, gom theo provider, kèm `current` (model chat mặc định). Lấy live từ `GET {baseURL}/models`, cache 5 phút, fallback danh sách tĩnh |
+| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; nhận `provider`+`model`+`effort`+`agentId` tuỳ chọn; chỉ chấp nhận model `type: 'chat'` trong `/webapi/models`) |
 | POST | `/webapi/knowledge/documents/upload` | session cookie | `api/webapi/knowledge/index.ts` (multipart) |
 | GET | `/webapi/knowledge/documents/:documentId/file` | session cookie | `api/webapi/knowledge/index.ts` |
 | GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |

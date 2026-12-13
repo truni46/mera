@@ -11,7 +11,6 @@ import {
 } from '@mera/db';
 import type { Agent } from '@mera/types';
 import { ApiError } from '../../common/errors';
-import { createChatModel } from '../../integrations/ai/model';
 import {
   runAgent,
   streamAgent,
@@ -20,6 +19,7 @@ import {
   type AgentRuntimeConfig,
   type KnowledgeSource,
 } from '../../modules/agent-runtime';
+import { chatModelFor } from '../aiProvider';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { memoryFor } from '../memory';
 
@@ -69,8 +69,8 @@ export interface TurnRequest {
   documentIds?: string[];
 }
 
-function modelFor(agent: Agent) {
-  return createChatModel(agent.provider, agent.model, agent.modelParameters ?? {});
+function modelFor(db: Database, authorId: string, agent: Agent) {
+  return chatModelFor(db, authorId, agent.provider, agent.model, agent.modelParameters ?? {});
 }
 
 function runtimeConfig(
@@ -131,7 +131,7 @@ export async function runTurn(
   const memoryContext = await memoryFor(db, authorId, request.input, {
     agentMemoryEnabled: agent.memoryEnabled ?? null,
   });
-  const result = await runAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
+  const result = await runAgent(await modelFor(db, authorId, agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,
     history: request.history ?? [],
   });
@@ -150,7 +150,7 @@ export async function* streamTurn(
     agentMemoryEnabled: agent.memoryEnabled ?? null,
   });
 
-  for await (const event of streamAgent(modelFor(agent), runtimeConfig(agent, context, memoryContext), {
+  for await (const event of streamAgent(await modelFor(db, authorId, agent), runtimeConfig(agent, context, memoryContext), {
     input: request.input,
     history: request.history ?? [],
   })) {

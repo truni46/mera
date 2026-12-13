@@ -55,16 +55,13 @@ const schema = z.object({
   DB_USER: z.string().default('mera'),
   DB_PASSWORD: z.string().default(''),
 
+  // Default provider/model offered first in the composer. Provider API keys are
+  // never read from the environment: every key comes from Settings > Providers.
   LLM_PROVIDER: z.string().default('ollama'),
   LLM_MODEL: z.string().default('mistral'),
-  OPENAI_API_KEY: z.string().default(''),
-  GEMINI_API_KEY: z.string().default(''),
-  OPENROUTER_API_KEY: z.string().default(''),
   OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
   OLLAMA_BASE_URL: z.string().default('http://localhost:11434/v1'),
-  OLLAMA_API_KEY: z.string().default('ollama'),
   VLLM_BASE_URL: z.string().default('http://localhost:8000/v1'),
-  VLLM_API_KEY: z.string().default('EMPTY'),
 
   R2_ENABLED: z.string().default('false'),
   R2_BUCKET_NAME: z.string().default('mera'),
@@ -138,14 +135,9 @@ export const env = {
   llm: {
     provider: raw.LLM_PROVIDER,
     model: raw.LLM_MODEL,
-    openaiApiKey: raw.OPENAI_API_KEY,
-    geminiApiKey: raw.GEMINI_API_KEY,
-    openrouterApiKey: raw.OPENROUTER_API_KEY,
     openrouterBaseUrl: raw.OPENROUTER_BASE_URL,
     ollamaBaseUrl: raw.OLLAMA_BASE_URL,
-    ollamaApiKey: raw.OLLAMA_API_KEY,
     vllmBaseUrl: raw.VLLM_BASE_URL,
-    vllmApiKey: raw.VLLM_API_KEY,
   },
   r2: {
     enabled: truthy(raw.R2_ENABLED),

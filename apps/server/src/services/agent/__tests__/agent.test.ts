@@ -8,8 +8,8 @@ vi.mock('@mera/db', () => ({
   updateAgentById: vi.fn(),
 }));
 
-vi.mock('../../../integrations/ai/model', () => ({
-  createChatModel: vi.fn(() => ({})),
+vi.mock('../../aiProvider', () => ({
+  chatModelFor: vi.fn(async () => ({})),
 }));
 
 vi.mock('../../../modules/agent-runtime', () => ({

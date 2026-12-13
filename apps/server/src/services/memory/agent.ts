@@ -15,7 +15,7 @@ import {
   type AgentEvent,
   type AgentMessage,
 } from '../../modules/agent-runtime';
-import { createChatModel } from '../../integrations/ai/model';
+import { chatModelFor } from '../aiProvider';
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
 import { recallMemories } from './recall';
 
@@ -215,7 +215,7 @@ export async function* streamMemoryAgent(
   userId: string,
   request: MemoryAgentRequest,
 ): AsyncGenerator<AgentEvent> {
-  const model = createChatModel(env.llm.provider, env.llm.model);
+  const model = await chatModelFor(db, userId, env.llm.provider, env.llm.model);
   yield* streamAgent(
     model,
     {

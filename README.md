@@ -33,8 +33,9 @@ pnpm dev:web       # chỉ frontend (vite)
 ```
 
 BYOK: sau khi đăng nhập, vào **Settings → Providers** để lưu API key của riêng bạn
-(OpenAI / Gemini / OpenRouter). Key được mã hoá AES-256-GCM trước khi ghi DB và
-dùng thay cho key mặc định của deployment trong các lượt chat của bạn.
+(OpenAI / Anthropic / Google / OpenRouter / Ollama / vLLM). Key được mã hoá AES-256-GCM trước khi
+ghi DB và là **nguồn credential duy nhất** — server không đọc API key provider từ `.env`. Menu
+model trong composer chỉ liệt kê provider bạn đã lưu key.
 
 ## Documentation
 
