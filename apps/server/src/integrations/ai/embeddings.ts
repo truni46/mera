@@ -1,5 +1,5 @@
-import { createGenericEmbeddingClient } from '@mera/ai';
-import type { EmbeddingClient } from '@mera/ai';
+import { createGenericEmbeddingClient } from '@mera/model-runtime';
+import type { EmbeddingClient } from '@mera/model-runtime';
 import { env } from '@mera/config';
 
 let client: EmbeddingClient | null = null;

@@ -1,8 +1,9 @@
 {
-  "name": "@mera/ai",
+  "name": "@mera/model-catalog",
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": "./src/index.ts"
   },
@@ -11,7 +12,6 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vite": "^6.4.0",
     "vitest": "5.1.2"

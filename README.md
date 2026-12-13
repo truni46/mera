@@ -14,7 +14,27 @@
 
 ## Quick Start
 
-> 🚧 Coming soon.
+Cần Node 20+, pnpm (qua corepack) và PostgreSQL có extension `pgvector`.
+
+```bash
+corepack enable
+pnpm install
+
+# .env: DB_*, AUTH_SECRET, LLM_* (và BYOK_SECRET nếu muốn tách secret mã hoá key)
+pnpm --filter @mera/db db:migrate
+```
+
+Chạy dev (web ở :5173, API ở :3001):
+
+```bash
+pnpm dev:all       # cả hai, song song
+pnpm dev:server    # chỉ backend (tsx watch)
+pnpm dev:web       # chỉ frontend (vite)
+```
+
+BYOK: sau khi đăng nhập, vào **Settings → Providers** để lưu API key của riêng bạn
+(OpenAI / Gemini / OpenRouter). Key được mã hoá AES-256-GCM trước khi ghi DB và
+dùng thay cho key mặc định của deployment trong các lượt chat của bạn.
 
 ## Documentation
 

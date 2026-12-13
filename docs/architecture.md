@@ -65,7 +65,8 @@ mera/
 │   ├── config/                  # @mera/config      — env (zod), logger, AppError
 │   ├── auth/                    # @mera/auth        — Better Auth: config + Drizzle adapter + client
 │   ├── trpc/                    # @mera/trpc        — init, context, middleware, client
-│   ├── ai/                      # @mera/ai          — hạ tầng model (xem §11): providers, models, streaming, tokens, embeddings
+│   ├── model-catalog/            # @mera/model-catalog — dữ liệu tĩnh: ProviderCard + ModelCard (zero SDK)
+│   ├── model-runtime/            # @mera/model-runtime — hành vi gọi model (xem §11): core, providers, errors, embeddings
 │   ├── context/                 # @mera/context     — pipeline ngữ cảnh (chọn/nén lịch sử, ghép prompt)
 │   ├── file/                    # @mera/file        — parser tài liệu (pdf/docx/xlsx/pptx/text)
 │   ├── rag/                     # @mera/rag         — chunking + vector store + retrieval
@@ -126,8 +127,8 @@ Bảng Better Auth cần: `user`, `session`, `account`, `verification` (+ `apike
 Quy tắc:
 - Một capability có thể chứa nhiều feature; chỉ tách thêm khi thật sự độc lập.
 - Capability khác muốn đọc dữ liệu → gọi hàm public trong `services/<cap>/index.ts`, không import `repositories`/`models` trực tiếp.
-- AI runtime là TS: `packages/ai` (adapters + streaming + token) và `packages/agent-runtime` (engine vòng lặp, không DB).
-- **Mọi lượt chat chạy qua `@mera/agent-runtime`** (theo Lobehub); tool là tùy chọn. "Chat mode / Agent mode" chỉ là cờ per-conversation, không phải nhánh code riêng. Ngoại lệ duy nhất: **preset task** (sinh title/dịch/tóm tắt/structured output) gọi `@mera/ai` thẳng. Chi tiết §11.
+- AI runtime là TS: `packages/model-runtime` (adapters + streaming + token) + `packages/model-catalog` (card tĩnh) và `packages/agent-runtime` (engine vòng lặp, không DB).
+- **Mọi lượt chat chạy qua `@mera/agent-runtime`** (theo Lobehub); tool là tùy chọn. "Chat mode / Agent mode" chỉ là cờ per-conversation, không phải nhánh code riêng. Ngoại lệ duy nhất: **preset task** (sinh title/dịch/tóm tắt/structured output) gọi `@mera/model-runtime` thẳng. Chi tiết §11.
 
 ## 7. Ba bề mặt API (host: Hono)
 
@@ -172,19 +173,34 @@ Cả ba mount trong một app Hono ở `apps/server/src/api/app.ts`. Ngoài ba b
 
 - AI chạy trong tiến trình TS; **không có backend Python**.
 
-### `@mera/ai` — hạ tầng model
+### `@mera/model-runtime` — hạ tầng model (hành vi)
 
-Gom `model-runtime` + `model-bank` + `fetch-sse` + `token-estimator` của Lobehub vào một chỗ:
+Tương ứng `model-runtime` của Lobehub, gồm cả `fetch-sse` + `token-estimator` (chưa tách riêng):
 
-| Cây con | Vai trò | Lobehub |
-|---|---|---|
-| `providers/` | interface chung + một adapter mỗi nhà cung cấp (chat, image…), stateless | `model-runtime` |
-| `models/` | registry model: id, provider, khả năng, context window, giá | `model-bank` |
-| `streaming/` | kết nối SSE + parse chunk | `fetch-sse` |
-| `tokens/` | ước lượng token + usage/cost | `token-estimator` |
-| `embeddings/` | adapter **gọi model embedding** (chỉ API call, không vector store) | `model-runtime` |
+| Cây con | Vai trò |
+|---|---|
+| `core/` | `ModelRuntime` (wrapper: hooks vòng đời, lỗi typed), `createOpenAICompatibleRuntime` (factory), `stream` (chuẩn hoá chunk → event) |
+| `providers/` | map `ProviderId` → factory; mỗi hãng chỉ là một object cấu hình |
+| `errors/` | `RuntimeError` + `RuntimeErrorType` + phân loại lỗi upstream |
+| `embeddings/` | adapter **gọi model embedding** (chỉ API call, không vector store) |
 
-Nguyên tắc: `@mera/ai` **không** biết HTTP, **không** đọc DB, **không** biết tool/agent, **không** giữ vector — chỉ "gọi model".
+`AIModelRuntime` là interface mỗi provider implement. **Mọi năng lực đều optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `embed`, `rerank` — provider chỉ khai cái nó phục vụ; `ModelRuntime` biến method thiếu thành lỗi `CapabilityNotSupported`.
+
+BYOK: runtime **không** đọc env/DB, chỉ nhận `{ apiKey, baseUrl }`. Service ở `apps/server` đọc cấu hình provider của user (giải mã key) rồi truyền xuống.
+
+Nguyên tắc: **không** biết HTTP, **không** đọc DB, **không** biết tool/agent, **không** giữ vector — chỉ "gọi model".
+
+### `@mera/model-catalog` — dữ liệu model (tĩnh)
+
+Tương ứng `model-bank` của Lobehub: `ProviderCard` + `ModelCard`, zero SDK (web đọc được mà không kéo adapter).
+
+| Cây con | Vai trò |
+|---|---|
+| `const/provider.ts` | `ProviderId` — khoá định danh dùng chung với runtime |
+| `providers/` | `ProviderCard`: id, tên, `defaultBaseUrl`, `showModelFetcher`, api key url |
+| `models/` | `ModelCard`: id, khả năng, context window, `maxOutput`, giá, `type` |
+
+Ranh giới: **card = mô tả, factory = hành vi**. Catalog không import runtime; runtime chỉ import `ProviderId` (và tra card khi cần giá/limit). Thêm provider = thêm card + một entry trong `providerRuntimeFactories` — compiler ép, vì map có kiểu `Record<ProviderId, AIModelRuntimeFactory>`.
 
 ### `@mera/context` — pipeline ngữ cảnh
 
@@ -201,24 +217,24 @@ Pattern `agent-runtime` của Lobehub. "Brain" là `GeneralChatAgent` (quyết �
 | Human-in-the-loop | cổng duyệt trước tool nguy hiểm; tạm dừng/chờ duyệt |
 | Kiểm soát bước | step budget, timeout, số vòng tối đa, chống lặp tool |
 | Nén ngữ cảnh | gọi `@mera/context` khi vượt ngưỡng |
-| Tổng hợp usage | gom token/cost cả lượt (số từng lời gọi do `@mera/ai` cấp) |
+| Tổng hợp usage | gom token/cost cả lượt (số từng lời gọi do `@mera/model-runtime` cấp) |
 | Multi-agent | `GroupOrchestration`: supervisor + executor (giai đoạn sau) |
 
-Không đụng DB; dùng `@mera/ai` gọi model, `@mera/context` dựng context, `@mera/prompts` template. Không chứa tool cụ thể.
+Không đụng DB; dùng `@mera/model-runtime` gọi model, `@mera/context` dựng context, `@mera/prompts` template. Không chứa tool cụ thể.
 
 **Mọi lượt chat đều đi qua runtime** (giống Lobehub). Khác biệt không nằm ở "có agent hay không" mà ở **Chat Mode** (cờ per-conversation):
 
 - **Chat mode**: tắt tool, không memory/runtime env → vòng lặp chỉ `call_llm → finish`.
 - **Agent mode**: bật tool + memory + runtime env → agent làm việc tự chủ.
 
-Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) → `services/chat` → `@mera/agent-runtime` → `@mera/context` (dựng ngữ cảnh) → `@mera/ai` (gọi model, stream) → `services/chat` lưu vào `@mera/db`.
+Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) → `services/chat` → `@mera/agent-runtime` → `@mera/context` (dựng ngữ cảnh) → `@mera/model-runtime` (gọi model, stream) → `services/chat` lưu vào `@mera/db`.
 
-**Ngoại lệ — preset task** (sinh title, dịch, detect ngôn ngữ, tóm tắt, structured output): gọi thẳng `@mera/ai`, **không** qua runtime.
+**Ngoại lệ — preset task** (sinh title, dịch, detect ngôn ngữ, tóm tắt, structured output): gọi thẳng `@mera/model-runtime`, **không** qua runtime agent.
 
 ### Khác
 
 - `@mera/file`: parser tài liệu (pdf/docx/xlsx/pptx + text) cho knowledge.
-- **`@mera/rag`**: chunking + vector store (pgvector) + retrieval. **Dùng `@mera/ai/embeddings`** để sinh vector, `@mera/ai` để gọi model. RAG **không** tự gọi model — embedding adapter ở `ai`, logic RAG ở `rag`.
+- **`@mera/rag`**: chunking + vector store (pgvector) + retrieval. **Dùng năng lực `embed` của `@mera/model-runtime`** để sinh vector. RAG **không** tự gọi model — adapter embedding ở `model-runtime`, logic RAG ở `rag`.
 - RAG/embedding/OCR: tự xây (parser + pgvector) — xem §15.
 
 ### Pipeline knowledge (upload → parse → chunk → embed)
@@ -226,7 +242,7 @@ Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) �
 Giống LobeHub nhưng gọn cho một process:
 
 1. **Upload** (`POST /webapi/knowledge/documents/upload`, multipart field `files`) → ghi bytes vào object storage (local `data/uploads` hoặc R2), dedupe theo sha256 qua `globalFiles`, rồi tạo `files` + `documents` (`sourceType='file'`).
-2. **Chạy nền** (`services/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/ai/embeddings`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
+2. **Chạy nền** (`services/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (`@mera/model-runtime`, OpenAI-compatible) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
 3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `knowledge.documentGet`.
 
 Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng **JWT nội bộ RS256** (`Authorization: Bearer`, ký từ `JWKS_KEY`, hạn `INTERNAL_JWT_EXPIRATION` mặc định `30s`) — tách hẳn khỏi `AUTH_SECRET` giống LobeHub. Phía server ký token trong `services/knowledge/trigger.ts` và gọi tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
@@ -235,14 +251,14 @@ Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/
 
 ### Retrieval (đường truy vấn RAG)
 
-1. `knowledge.search` (tRPC, cần đăng nhập) — input `{ query, documentIds?, topK?, minScore? }`. `services/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/ai/embeddings`), lấy các chunk gần nhất từ pgvector (`searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
+1. `knowledge.search` (tRPC, cần đăng nhập) — input `{ query, documentIds?, topK?, minScore? }`. `services/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/model-runtime`), lấy các chunk gần nhất từ pgvector (`searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
 2. **Tiêm ngữ cảnh vào chat**: một lượt chat có thể mang `documentIds`; server truy hồi chunk của các tài liệu đó, dựng khối tham chiếu (`@mera/context`), ghép vào system prompt (`@mera/agent-runtime`), và trả về các chunk như trích dẫn nguồn.
 
 Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (`topicDocuments`) và truy hồi theo đó; Mera v1 truyền `documentIds` theo từng lượt rồi truy hồi trực tiếp (bảng `conversation_documents` đã dựng sẵn, sẽ nối vào sau khi cần "đính kèm cố định" theo hội thoại).
 
 ### Lượt chat (SSE)
 
-`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (dùng model mặc định từ env), rồi lưu message trả lời. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
+`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (model lấy từ `provider`/`model` trong body — validate với danh sách `/webapi/chat/models` — nếu không có thì dùng mặc định env), rồi lưu message trả lời kèm `model` đã dùng. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
 
 ## 12. Mapping directory Lobehub → Mera
 
@@ -261,7 +277,8 @@ Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (
 | `server/modules/ContentChunk` (+`services/chunk`) | `packages/rag` + `services/knowledge/pipeline.ts` | chunking + pipeline |
 | `server/modules/S3` | `apps/server/src/common/storage` | adapter object storage (local + R2) |
 | `packages/prompts` | `packages/prompts` | giữ |
-| `packages/model-runtime` (+`model-bank`,`fetch-sse`,`token-estimator`) | `packages/ai` | gom vào một package |
+| `packages/model-runtime` (+`fetch-sse`,`token-estimator`) | `packages/model-runtime` | giữ tên; gom `fetch-sse`/`token-estimator` vào `core/` |
+| `packages/model-bank` | `packages/model-catalog` | tách riêng: dữ liệu tĩnh, zero SDK |
 | `packages/context-engine` | `packages/context` | tách riêng khỏi `ai` |
 | `packages/agent-runtime` | `packages/agent-runtime` | giữ |
 | `packages/openapi` (+`sdk`) | `packages/openapi` (+`sdk` sau) | giữ |
@@ -314,7 +331,7 @@ kỳ và persona writer.
 1. `packages/sdk` — sinh SDK ngay phase 6 hay để sau khi có người tiêu thụ?
 2. Auth: bật plugin Better Auth nào trước (email/password, apiKey, magicLink, SSO)?
 3. RAG/embedding/OCR (Python cũ) — thay bằng TS (parser + pgvector) hay dùng dịch vụ ngoài?
-4. Lớp AI tự xây (`@mera/ai`) — chọn nhà cung cấp nào làm adapter đầu tiên?
+4. ✅ Lớp AI tự xây: `@mera/model-runtime` (factory OpenAI-compatible; adapter first: deepseek/openai/openrouter) + `@mera/model-catalog` (card tĩnh).
 
 ## 16. Kiến trúc tham chiếu từ Lobehub (học để tự xây)
 
@@ -328,11 +345,12 @@ Lobehub là **nguồn tham chiếu kiến trúc**, không phải nguồn package
 | `packages/trpc` | `initTRPC` một lần; context chứa auth/db/service; middleware `userAuth`/`databaseError`/`upstreamError` | `packages/trpc` |
 | `src/libs/better-auth` + `src/auth.ts` | Better Auth `defineConfig` + `drizzleAdapter` (schema chung) + plugin; middleware `userAuth` chỉ kiểm `ctx.userId` | `packages/auth` |
 | `packages/database` | tách schema / model (CRUD một bảng) / repository (cross-table) | `packages/db` |
-| `packages/model-runtime` | một adapter mỗi nhà cung cấp LLM sau interface chung, stateless | `packages/ai` |
+| `packages/model-runtime` | một adapter mỗi nhà cung cấp LLM sau interface chung (`AIModelRuntime`), stateless | `packages/model-runtime` |
+| `packages/model-bank` | registry provider/model tĩnh, tách khỏi hành vi | `packages/model-catalog` |
 | `packages/agent-runtime` | state machine plan–execute, tool call, human-in-the-loop | `packages/agent-runtime` |
 | `packages/context-engine` | pipeline xử lý ngữ cảnh (chọn/nén lịch sử) | `packages/context` |
-| `packages/token-estimator` | ước lượng token theo provider | `packages/ai` |
-| `packages/fetch-sse` | streaming SSE | `packages/ai` / `api/webapi` |
+| `packages/token-estimator` | ước lượng token theo provider | `packages/model-runtime` (chưa tách) |
+| `packages/fetch-sse` | streaming SSE | `packages/model-runtime` (`core/stream`) / `api/webapi` |
 | `packages/file-loaders` | parser tài liệu tách khỏi OCR | `@mera/file` (mới) / service knowledge |
 | `packages/openapi` | app Hono + spec OpenAPI sinh ra, auth bằng API key | `packages/openapi` |
 

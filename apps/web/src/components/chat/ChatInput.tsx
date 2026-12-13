@@ -6,7 +6,7 @@ import {
   type KeyboardEvent,
   type ClipboardEvent,
 } from 'react';
-import { ArrowUp, FileText, Mic, Plus, Square, X } from 'lucide-react';
+import { ArrowUp, Check, ChevronDown, FileText, Plus, Square, X } from 'lucide-react';
 import SlashCommandMenu from './SlashCommandMenu';
 import { DocumentPickerModal } from '@/modules/knowledge';
 import {
@@ -17,8 +17,20 @@ import {
   AttachmentMedia,
   AttachmentTitle,
 } from '@/components/ui/attachment';
-import { InputGroup, InputGroupButton } from '@/components/ui/input-group';
-import type { DocumentItem } from '../../types';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import modelService from '../../services/modelService';
+import type {
+  ChatModelCatalog,
+  ChatModelOption,
+  DocumentItem,
+  ModelSelection,
+  ReasoningEffort,
+} from '../../types';
 
 interface SlashCommand {
   [key: string]: unknown;
@@ -100,9 +112,73 @@ function getFileColorConfig(filename?: string): { bg: string; icon: string } {
 
 type AttachedDoc = DocumentItem & { active?: boolean };
 
+const STORAGE_KEY = 'mera:model-selection';
+
+const EFFORT_OPTIONS: { label: string; value: ReasoningEffort }[] = [
+  { label: 'Low', value: 'low' },
+  { label: 'Medium', value: 'medium' },
+  { label: 'High', value: 'high' },
+];
+
+function readStoredSelection(): ModelSelection | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as Partial<ModelSelection>;
+    if (typeof parsed.provider !== 'string' || typeof parsed.model !== 'string') return null;
+
+    return {
+      ...(parsed.effort === undefined ? {} : { effort: parsed.effort }),
+      label: parsed.label ?? `${parsed.provider} / ${parsed.model}`,
+      model: parsed.model,
+      provider: parsed.provider,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Keeps the effort only while the selected model accepts it. */
+function keepSupportedEffort(
+  option: { reasoningEfforts?: ReasoningEffort[] },
+  previous: ModelSelection | null,
+): ReasoningEffort | undefined {
+  const efforts = option.reasoningEfforts;
+  if (efforts === undefined || efforts.length === 0) return undefined;
+  if (previous?.effort !== undefined && efforts.includes(previous.effort)) return previous.effort;
+
+  return efforts.includes('high') ? 'high' : efforts[0];
+}
+
+/** Prefer the stored choice when the server still offers it, else the deployment default. */
+function resolveSelection(
+  previous: ModelSelection | null,
+  catalog: ChatModelCatalog,
+): ModelSelection | null {
+  if (catalog.models.length === 0) return null;
+
+  const stored = previous
+    ? catalog.models.find(
+        (option) => option.provider === previous.provider && option.model === previous.model,
+      )
+    : undefined;
+  if (stored) {
+    return { ...stored, effort: keepSupportedEffort(stored, previous) };
+  }
+
+  const current =
+    catalog.models.find(
+      (option) =>
+        option.provider === catalog.current.provider && option.model === catalog.current.model,
+    ) ?? catalog.models[0];
+
+  return { ...current, effort: keepSupportedEffort(current, previous) };
+}
+
 interface ChatInputProps {
   conversationId: string | null;
-  onSend: (message: string) => void;
+  onSend: (message: string, selection?: ModelSelection) => void;
   disabled?: boolean;
   selectedDocs?: AttachedDoc[];
   onDocumentsConfirm: (docs: DocumentItem[]) => void;
@@ -154,6 +230,47 @@ export default function ChatInput({
   const [showDocPicker, setShowDocPicker] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const isComposing = useRef(false);
+  const [catalog, setCatalog] = useState<ChatModelCatalog | null>(null);
+  const [selection, setSelection] = useState<ModelSelection | null>(readStoredSelection);
+
+  useEffect(() => {
+    let active = true;
+
+    modelService
+      .list()
+      .then((data) => {
+        if (!active) return;
+        setCatalog(data);
+        setSelection((previous) => resolveSelection(previous, data));
+      })
+      .catch((error: unknown) => {
+        // The composer still sends with the deployment default when this fails.
+        console.warn('[ChatInput] failed to load chat models:', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selection === null) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(selection));
+    } catch (error) {
+      console.warn('[ChatInput] failed to persist model selection:', error);
+    }
+  }, [selection]);
+
+  const chooseModel = (option: ChatModelOption) => {
+    setSelection((previous) => ({ ...option, effort: keepSupportedEffort(option, previous) }));
+  };
+
+  const chooseEffort = (effort: ReasoningEffort) => {
+    setSelection((previous) => (previous === null ? previous : { ...previous, effort }));
+  };
+
+  const effortAvailable = (selection?.reasoningEfforts?.length ?? 0) > 0;
 
   useEffect(() => {
     if (message.startsWith('/')) {
@@ -219,7 +336,7 @@ export default function ChatInput({
       if (cmd && cmd.resolved !== cmd.raw) {
         toSend = cmd.resolved + toSend.slice(cmd.raw.length);
       }
-      onSend(toSend);
+      onSend(toSend, selection ?? undefined);
       setMessage('');
       setAttachedDocs([]);
       if (editorRef.current) {
@@ -281,7 +398,7 @@ export default function ChatInput({
   return (
     <div className="bg-transparent p-4">
       <div className="mx-auto max-w-3xl">
-        <InputGroup className="border-border has-[[data-slot=input-group-control]:focus-visible]:border-border h-auto flex-col items-stretch gap-0 rounded-3xl bg-white py-0 shadow-lg transition-shadow hover:shadow-xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+        <div className="border-border rounded-2xl border bg-white shadow-sm transition-shadow focus-within:shadow-md">
           {visibleDocs.length > 0 && (
             <div className="flex flex-wrap gap-2 px-3 pt-3 pb-1">
               {visibleDocs.map((doc) => {
@@ -308,75 +425,134 @@ export default function ChatInput({
             </div>
           )}
 
-          <div className="flex items-end gap-1 p-2">
-            <div className="flex shrink-0 items-center gap-0.5">
-              <InputGroupButton
-                size="icon-sm"
-                className="rounded-full"
+          <div className="relative px-4 pt-4">
+            <SlashCommandMenu<SlashCommand>
+              items={filteredCommands}
+              selectedIndex={selectedIndex}
+              visible={showCommands}
+              position="top"
+              onSelect={(item) => selectCommand(item)}
+              onHover={(index) => setSelectedIndex(index)}
+            />
+
+            <div
+              ref={editorRef}
+              contentEditable={!disabled}
+              onInput={handleInput}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onCompositionStart={() => {
+                isComposing.current = true;
+              }}
+              onCompositionEnd={() => {
+                isComposing.current = false;
+                handleInput();
+              }}
+              data-placeholder="Ask anything, / for commands, @ for context..."
+              className="chat-editor text-text-primary empty:before:text-text-muted max-h-[200px] min-h-[24px] w-full resize-none overflow-y-auto bg-transparent text-[15px] wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              role="textbox"
+              style={{ lineHeight: 1.5 }}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-2 pt-2 pb-2">
+            <div className="flex min-w-0 items-center">
+              <button
+                type="button"
                 aria-label="Add documents"
+                title="Add documents"
                 onClick={() => setShowDocPicker(true)}
+                className="text-text-secondary hover:text-text-primary flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-gray-100"
               >
-                <Plus />
-              </InputGroupButton>
-            </div>
+                <Plus className="size-[18px]" />
+              </button>
 
-            <div className="relative min-w-0 flex-1 pt-2">
-              <SlashCommandMenu<SlashCommand>
-                items={filteredCommands}
-                selectedIndex={selectedIndex}
-                visible={showCommands}
-                position="top"
-                onSelect={(item) => selectCommand(item)}
-                onHover={(index) => setSelectedIndex(index)}
-              />
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    disabled={catalog === null || catalog.models.length === 0}
+                    className="text-text-secondary hover:text-text-primary flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-gray-100 disabled:cursor-default disabled:opacity-60"
+                  >
+                    <span className="max-w-[230px] truncate">
+                      {selection?.label ?? 'Default model'}
+                    </span>
+                    <ChevronDown className="size-4 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" className="min-w-64">
+                  {catalog?.models.map((option) => {
+                    const active =
+                      selection?.provider === option.provider && selection?.model === option.model;
 
-              <div
-                ref={editorRef}
-                data-slot="input-group-control"
-                contentEditable={!disabled}
-                onInput={handleInput}
-                onKeyDown={handleKeyDown}
-                onPaste={handlePaste}
-                onCompositionStart={() => {
-                  isComposing.current = true;
-                }}
-                onCompositionEnd={() => {
-                  isComposing.current = false;
-                  handleInput();
-                }}
-                data-placeholder="Say something..."
-                className="chat-editor text-text-primary empty:before:text-text-muted mb-1 ml-1 max-h-[200px] w-full resize-none overflow-y-auto bg-transparent text-sm leading-normal wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-base"
-                role="textbox"
-                style={{ minHeight: '24px', lineHeight: 1.5 }}
-              />
+                    return (
+                      <DropdownMenuItem
+                        key={`${option.provider}/${option.model}`}
+                        onSelect={() => chooseModel(option)}
+                      >
+                        <span className="truncate">{option.label}</span>
+                        {active && <Check className="ml-auto size-4" />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {effortAvailable && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="text-text-secondary hover:text-text-primary flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-gray-100"
+                    >
+                      <span>
+                        {EFFORT_OPTIONS.find((option) => option.value === selection?.effort)
+                          ?.label ?? 'High'}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {EFFORT_OPTIONS.map((option) => (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onSelect={() => chooseEffort(option.value)}
+                      >
+                        {option.label}
+                        {selection?.effort === option.value && <Check className="ml-auto size-4" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
             </div>
 
             {isStreaming ? (
-              <InputGroupButton
-                size="icon-sm"
-                variant="destructive"
-                className="rounded-full"
+              <button
+                type="button"
                 aria-label="Stop response"
                 title="Dừng phản hồi"
                 onClick={onStop}
+                className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
               >
-                <Square className="fill-current" />
-              </InputGroupButton>
+                <Square className="size-4 fill-current" />
+              </button>
             ) : (
-              <InputGroupButton
-                size="icon-sm"
-                variant={canSend ? 'default' : 'ghost'}
-                className="rounded-full"
-                aria-label={canSend ? 'Send message' : 'Record'}
-                title={canSend ? 'Send message' : 'Record'}
+              <button
+                type="button"
+                aria-label="Send message"
+                title="Send message"
                 disabled={!canSend}
                 onClick={handleSend}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition-colors ${
+                  canSend ? 'bg-gray-900 hover:bg-gray-800' : 'cursor-not-allowed bg-gray-300'
+                }`}
               >
-                {canSend ? <ArrowUp /> : <Mic />}
-              </InputGroupButton>
+                <ArrowUp className="size-[18px]" />
+              </button>
             )}
           </div>
-        </InputGroup>
+        </div>
 
         <div className="text-text-muted mt-3 text-center text-xs font-medium opacity-80 md:text-sm">
           Mera can make mistakes, please check the response.

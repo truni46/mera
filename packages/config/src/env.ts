@@ -59,6 +59,8 @@ const schema = z.object({
   LLM_MODEL: z.string().default('mistral'),
   OPENAI_API_KEY: z.string().default(''),
   GEMINI_API_KEY: z.string().default(''),
+  OPENROUTER_API_KEY: z.string().default(''),
+  OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
   OLLAMA_BASE_URL: z.string().default('http://localhost:11434/v1'),
   OLLAMA_API_KEY: z.string().default('ollama'),
   VLLM_BASE_URL: z.string().default('http://localhost:8000/v1'),
@@ -92,6 +94,9 @@ const schema = z.object({
   // Optional: Better Auth falls back to BETTER_AUTH_SECRET or a generated dev
   // secret when it is unset, mirroring LobeHub. Set a strong value in production.
   AUTH_SECRET: z.string().optional(),
+  // Encrypts user-supplied provider keys at rest. Falls back to AUTH_SECRET /
+  // JWKS_KEY so an existing deployment can enable BYOK without new config.
+  BYOK_SECRET: z.string().optional(),
   AUTH_BASE_URL: z.string().default('http://localhost:3001'),
 
   // Internal service JWT (RS256 JWKS) used to authenticate the async router, kept
@@ -135,6 +140,8 @@ export const env = {
     model: raw.LLM_MODEL,
     openaiApiKey: raw.OPENAI_API_KEY,
     geminiApiKey: raw.GEMINI_API_KEY,
+    openrouterApiKey: raw.OPENROUTER_API_KEY,
+    openrouterBaseUrl: raw.OPENROUTER_BASE_URL,
     ollamaBaseUrl: raw.OLLAMA_BASE_URL,
     ollamaApiKey: raw.OLLAMA_API_KEY,
     vllmBaseUrl: raw.VLLM_BASE_URL,
@@ -172,6 +179,9 @@ export const env = {
     baseUrl: raw.AUTH_BASE_URL,
     jwksKey: raw.JWKS_KEY,
     internalJwtExpiration: raw.INTERNAL_JWT_EXPIRATION,
+  },
+  security: {
+    byokSecret: raw.BYOK_SECRET ?? raw.AUTH_SECRET ?? raw.JWKS_KEY ?? '',
   },
   internal: {
     appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),

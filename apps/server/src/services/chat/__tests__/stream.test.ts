@@ -11,6 +11,10 @@ vi.mock('../../../integrations/ai/model', () => ({
   createChatModel: vi.fn(() => ({})),
 }));
 
+vi.mock('../../aiProvider', () => ({
+  credentialFor: vi.fn(async () => null),
+}));
+
 vi.mock('../../../modules/agent-runtime', () => ({
   streamAgent: vi.fn(),
 }));

@@ -12,7 +12,7 @@ import { logger } from '@mera/config';
  * Gemini native SDK at the same key fails with `API_KEY_INVALID`, so the
  * compatibility endpoint is the one that works.
  */
-export const SUPPORTED_PROVIDERS = ['openai', 'gemini', 'ollama', 'vllm'] as const;
+export const SUPPORTED_PROVIDERS = ['openai', 'gemini', 'openrouter', 'ollama', 'vllm'] as const;
 export type Provider = (typeof SUPPORTED_PROVIDERS)[number];
 
 export function isSupportedProvider(provider: string): provider is Provider {
@@ -32,12 +32,20 @@ function providerConfig(provider: Provider): ProviderConfig {
       return { apiKey: env.llm.openaiApiKey, baseURL: undefined };
     case 'gemini':
       return { apiKey: env.llm.geminiApiKey, baseURL: GEMINI_OPENAI_BASE_URL };
+    case 'openrouter':
+      return { apiKey: env.llm.openrouterApiKey, baseURL: env.llm.openrouterBaseUrl };
     case 'ollama':
       return { apiKey: env.llm.ollamaApiKey, baseURL: env.llm.ollamaBaseUrl };
     case 'vllm':
       return { apiKey: env.llm.vllmApiKey, baseURL: env.llm.vllmBaseUrl };
   }
 }
+
+/** Reasoning effort accepted by the OpenAI reasoning models. */
+export type ReasoningEffort = 'high' | 'low' | 'medium';
+
+const isReasoningEffort = (value: unknown): value is ReasoningEffort =>
+  value === 'high' || value === 'low' || value === 'medium';
 
 /** Credentials come from the environment and are never logged. */
 export function createChatModel(
@@ -50,14 +58,30 @@ export function createChatModel(
     throw new Error(`Unsupported provider: ${provider}`);
   }
 
-  const { apiKey, baseURL } = providerConfig(provider);
+  const { apiKey: providerKey, baseURL: providerBaseUrl } = providerConfig(provider);
+  // BYOK: a key saved by the user wins over the deployment's environment key.
+  const apiKey =
+    typeof parameters.apiKey === 'string' && parameters.apiKey !== ''
+      ? parameters.apiKey
+      : providerKey;
+  const baseURL =
+    typeof parameters.baseUrl === 'string' && parameters.baseUrl !== ''
+      ? parameters.baseUrl
+      : providerBaseUrl;
   const temperature =
     typeof parameters.temperature === 'number' ? parameters.temperature : undefined;
+  // Only OpenAI honours `reasoning_effort`; the other OpenAI-compatible
+  // endpoints reject or ignore unknown fields, so the value is dropped there.
+  const reasoningEffort =
+    provider === 'openai' && isReasoningEffort(parameters.reasoningEffort)
+      ? parameters.reasoningEffort
+      : undefined;
 
   return new ChatOpenAI({
     apiKey,
     model,
     ...(baseURL === undefined ? {} : { configuration: { baseURL } }),
     ...(temperature === undefined ? {} : { temperature }),
+    ...(reasoningEffort === undefined ? {} : { reasoningEffort }),
   });
 }

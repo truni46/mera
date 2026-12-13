@@ -1,4 +1,4 @@
-import type { QuotaStatus } from '../types';
+import type { ModelSelection, QuotaStatus } from '../types';
 
 const API_BASE_URL: string = import.meta.env.VITE_WEBAPI_URL || '/webapi';
 
@@ -29,16 +29,29 @@ class StreamingService {
     onSources: OnSources | null = null,
     onTitle: OnTitle | null = null,
     onThinking: OnThinking | null = null,
+    selection: ModelSelection | null = null,
   ): Promise<void> {
     try {
       this._abortController = new AbortController();
 
-      const payload: { message: string; conversationId: string | null; documentIds?: string[] } = {
+      const payload: {
+        message: string;
+        conversationId: string | null;
+        documentIds?: string[];
+        effort?: string;
+        model?: string;
+        provider?: string;
+      } = {
         message,
         conversationId,
       };
       if (documentIds && documentIds.length > 0) {
         payload.documentIds = documentIds;
+      }
+      if (selection) {
+        payload.provider = selection.provider;
+        payload.model = selection.model;
+        payload.effort = selection.effort;
       }
 
       const response = await fetch(`${API_BASE_URL}/chat/completions`, {

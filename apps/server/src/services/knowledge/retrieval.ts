@@ -15,7 +15,7 @@ export interface RetrieveOptions {
 
 /**
  * Semantic search over the user's embedded chunks. Embeds the query with the
- * configured model (`@mera/ai`), reads the nearest rows from pgvector, then ranks
+ * configured model (`@mera/model-runtime`), reads the nearest rows from pgvector, then ranks
  * and trims them (`@mera/rag`). A blank query or an empty index yields no chunks.
  */
 export async function retrieveKnowledge(

@@ -10,7 +10,9 @@ import {
   type MessageRow,
 } from '@mera/db';
 import { createChatModel } from '../../integrations/ai/model';
+import { supportsReasoningEffort } from '../../integrations/ai/models';
 import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
+import { credentialFor } from '../aiProvider';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { maybeExtractMemory, memoryFor } from '../memory';
 
@@ -37,6 +39,10 @@ export interface ChatTurnInput {
   input: string;
   conversationId: string | null;
   documentIds?: string[];
+  /** Selected in the composer; falls back to the deployment default. */
+  model?: string;
+  provider?: string;
+  effort?: 'high' | 'low' | 'medium';
 }
 
 function toHistory(rows: MessageRow[]): AgentMessage[] {
@@ -116,7 +122,20 @@ export async function* streamChat(
   }
   const memoryContext = await memoryFor(db, userId, request.input, { agentMemoryEnabled });
 
-  const model = createChatModel(env.llm.provider, env.llm.model);
+  const provider = request.provider ?? env.llm.provider;
+  const modelName = request.model ?? env.llm.model;
+  const credential = await credentialFor(db, userId, provider);
+  const model = createChatModel(provider, modelName, {
+    ...(credential === null
+      ? {}
+      : {
+          apiKey: credential.apiKey,
+          ...(credential.baseUrl === undefined ? {} : { baseUrl: credential.baseUrl }),
+        }),
+    ...(request.effort === undefined || !supportsReasoningEffort(provider, modelName)
+      ? {}
+      : { reasoningEffort: request.effort }),
+  });
   let content = '';
   let thinking = '';
 
@@ -145,7 +164,7 @@ export async function* streamChat(
     conversationId,
     role: 'assistant',
     content,
-    model: env.llm.model,
+    model: modelName,
     parentId: userMessage.id,
     metadata: { sources, ...(thinking === '' ? {} : { thinking }) },
   });

@@ -35,9 +35,6 @@ importers:
       '@langchain/openai':
         specifier: ^1.8.6
         version: 1.8.6(@aws-sdk/credential-provider-node@3.972.101)(@langchain/core@1.5.2(openai@7.71.0(@aws-sdk/credential-provider-node@3.972.101)(@smithy/signature-v4@5.7.6)(undici@7.30.5)(ws@8.21.3)(zod@4.6.7))(ws@8.21.3))(@smithy/signature-v4@5.7.6)(undici@7.30.5)(ws@8.21.3)
-      '@mera/ai':
-        specifier: workspace:^
-        version: link:../../packages/ai
       '@mera/auth':
         specifier: workspace:*
         version: link:../../packages/auth
@@ -53,6 +50,12 @@ importers:
       '@mera/file':
         specifier: workspace:^
         version: link:../../packages/file
+      '@mera/model-catalog':
+        specifier: workspace:^
+        version: link:../../packages/model-catalog
+      '@mera/model-runtime':
+        specifier: workspace:^
+        version: link:../../packages/model-runtime
       '@mera/openapi':
         specifier: workspace:^
         version: link:../../packages/openapi
@@ -239,21 +242,6 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
-  packages/ai:
-    devDependencies:
-      '@types/node':
-        specifier: ^26.6.11
-        version: 26.6.11
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vite:
-        specifier: ^6.4.0
-        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
-      vitest:
-        specifier: 5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
-
   packages/auth:
     dependencies:
       '@mera/config':
@@ -343,6 +331,12 @@ importers:
       '@types/pg':
         specifier: ^8.23.1
         version: 8.23.1
+      dotenv:
+        specifier: ^18.0.10
+        version: 18.0.10
+      dotenv-expand:
+        specifier: ^1000.0.0
+        version: 1000.0.0
       drizzle-kit:
         specifier: ^0.31.11
         version: 0.31.11
@@ -371,6 +365,37 @@ importers:
       '@types/adm-zip':
         specifier: ^0.6.0
         version: 0.6.0
+      '@types/node':
+        specifier: ^26.6.11
+        version: 26.6.11
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^6.4.0
+        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
+
+  packages/model-catalog:
+    devDependencies:
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^6.4.0
+        version: 6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15)
+      vitest:
+        specifier: 5.1.2
+        version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
+
+  packages/model-runtime:
+    dependencies:
+      '@mera/model-catalog':
+        specifier: workspace:*
+        version: link:../model-catalog
+    devDependencies:
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
