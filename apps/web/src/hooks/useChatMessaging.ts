@@ -130,7 +130,11 @@ export default function useChatMessaging({
     setIsStreaming(false);
   };
 
-  const handleSendMessage = async (messageText: string, selection?: ModelSelection) => {
+  const handleSendMessage = async (
+    messageText: string,
+    selection?: ModelSelection,
+    agentId: string | null = null,
+  ) => {
     let currentId = activeConversationId;
 
     if (!currentId) {
@@ -232,6 +236,7 @@ export default function useChatMessaging({
           setStreamingThinking(thinkingTextRef.current);
         },
         selection ?? null,
+        agentId,
       );
     } catch (error) {
       logger.error('handleSendMessage error:', error);

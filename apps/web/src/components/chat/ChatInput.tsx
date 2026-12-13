@@ -6,9 +6,23 @@ import {
   type KeyboardEvent,
   type ClipboardEvent,
 } from 'react';
-import { ArrowUp, Check, ChevronDown, FileText, Plus, Square, X } from 'lucide-react';
+import {
+  ArrowUp,
+  Bot,
+  Check,
+  ChevronDown,
+  FileText,
+  KeyRound,
+  Plus,
+  Search,
+  Square,
+  X,
+} from 'lucide-react';
+import ProviderIcon from '../ProviderIcon';
 import SlashCommandMenu from './SlashCommandMenu';
 import { DocumentPickerModal } from '@/modules/knowledge';
+import { useAgents } from '@/modules/agent';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Attachment,
   AttachmentAction,
@@ -25,9 +39,9 @@ import {
 } from '@/components/ui/dropdown-menu';
 import modelService from '../../services/modelService';
 import type {
-  ChatModelCatalog,
   ChatModelOption,
   DocumentItem,
+  ModelCatalog,
   ModelSelection,
   ReasoningEffort,
 } from '../../types';
@@ -130,13 +144,31 @@ function readStoredSelection(): ModelSelection | null {
 
     return {
       ...(parsed.effort === undefined ? {} : { effort: parsed.effort }),
-      label: parsed.label ?? `${parsed.provider} / ${parsed.model}`,
       model: parsed.model,
+      name: parsed.name ?? parsed.model,
       provider: parsed.provider,
+      providerLabel: parsed.providerLabel ?? parsed.provider,
     };
   } catch {
     return null;
   }
+}
+
+/** Chat models are the only choices the composer can send a turn with. */
+function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
+  return catalog.providers.flatMap((entry) =>
+    entry.models
+      .filter((model) => model.type === 'chat')
+      .map((model) => ({
+        model: model.id,
+        name: model.name,
+        provider: entry.provider,
+        providerLabel: entry.label,
+        ...(model.reasoningEfforts === undefined
+          ? {}
+          : { reasoningEfforts: model.reasoningEfforts }),
+      })),
+  );
 }
 
 /** Keeps the effort only while the selected model accepts it. */
@@ -151,15 +183,16 @@ function keepSupportedEffort(
   return efforts.includes('high') ? 'high' : efforts[0];
 }
 
-/** Prefer the stored choice when the server still offers it, else the deployment default. */
+/** Prefer the stored choice when the server still offers it, else the default. */
 function resolveSelection(
   previous: ModelSelection | null,
-  catalog: ChatModelCatalog,
+  options: ChatModelOption[],
+  current: ModelCatalog['current'],
 ): ModelSelection | null {
-  if (catalog.models.length === 0) return null;
+  if (options.length === 0) return null;
 
   const stored = previous
-    ? catalog.models.find(
+    ? options.find(
         (option) => option.provider === previous.provider && option.model === previous.model,
       )
     : undefined;
@@ -167,18 +200,22 @@ function resolveSelection(
     return { ...stored, effort: keepSupportedEffort(stored, previous) };
   }
 
-  const current =
-    catalog.models.find(
-      (option) =>
-        option.provider === catalog.current.provider && option.model === catalog.current.model,
-    ) ?? catalog.models[0];
+  const preferred =
+    current === null
+      ? undefined
+      : options.find(
+          (option) => option.provider === current.provider && option.model === current.model,
+        );
 
-  return { ...current, effort: keepSupportedEffort(current, previous) };
+  const first = preferred ?? options[0];
+  return { ...first, effort: keepSupportedEffort(first, previous) };
 }
 
 interface ChatInputProps {
   conversationId: string | null;
-  onSend: (message: string, selection?: ModelSelection) => void;
+  /** Agent bound to the open conversation, so the picker shows it again. */
+  conversationAgentId?: string | null;
+  onSend: (message: string, selection?: ModelSelection, agentId?: string | null) => void;
   disabled?: boolean;
   selectedDocs?: AttachedDoc[];
   onDocumentsConfirm: (docs: DocumentItem[]) => void;
@@ -189,6 +226,7 @@ interface ChatInputProps {
 
 export default function ChatInput({
   conversationId,
+  conversationAgentId = null,
   onSend,
   disabled = false,
   selectedDocs = [],
@@ -230,8 +268,17 @@ export default function ChatInput({
   const [showDocPicker, setShowDocPicker] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const isComposing = useRef(false);
-  const [catalog, setCatalog] = useState<ChatModelCatalog | null>(null);
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
   const [selection, setSelection] = useState<ModelSelection | null>(readStoredSelection);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const [agentId, setAgentId] = useState<string | null>(conversationAgentId);
+  const agents = useAgents();
+
+  // A conversation remembers its agent; the picker follows the open thread.
+  useEffect(() => {
+    setAgentId(conversationAgentId);
+  }, [conversationId, conversationAgentId]);
 
   useEffect(() => {
     let active = true;
@@ -241,7 +288,7 @@ export default function ChatInput({
       .then((data) => {
         if (!active) return;
         setCatalog(data);
-        setSelection((previous) => resolveSelection(previous, data));
+        setSelection((previous) => resolveSelection(previous, chatOptionsFrom(data), data.current));
       })
       .catch((error: unknown) => {
         // The composer still sends with the deployment default when this fails.
@@ -271,6 +318,21 @@ export default function ChatInput({
   };
 
   const effortAvailable = (selection?.reasoningEfforts?.length ?? 0) > 0;
+  const activeAgent = agents.data?.find((agent) => agent.id === agentId) ?? null;
+
+  // The picker searches display names, raw ids and provider names.
+  const modelOptions = catalog === null ? [] : chatOptionsFrom(catalog);
+  const modelQueryTrimmed = modelQuery.trim().toLowerCase();
+  const filteredModels =
+    modelQueryTrimmed === ''
+      ? modelOptions
+      : modelOptions.filter(
+          (option) =>
+            option.name.toLowerCase().includes(modelQueryTrimmed) ||
+            option.model.toLowerCase().includes(modelQueryTrimmed) ||
+            option.providerLabel.toLowerCase().includes(modelQueryTrimmed) ||
+            option.provider.toLowerCase().includes(modelQueryTrimmed),
+        );
 
   useEffect(() => {
     if (message.startsWith('/')) {
@@ -336,7 +398,7 @@ export default function ChatInput({
       if (cmd && cmd.resolved !== cmd.raw) {
         toSend = cmd.resolved + toSend.slice(cmd.raw.length);
       }
-      onSend(toSend, selection ?? undefined);
+      onSend(toSend, selection ?? undefined, agentId);
       setMessage('');
       setAttachedDocs([]);
       if (editorRef.current) {
@@ -448,8 +510,8 @@ export default function ChatInput({
                 isComposing.current = false;
                 handleInput();
               }}
-              data-placeholder="Ask anything, / for commands, @ for context..."
-              className="chat-editor text-text-primary empty:before:text-text-muted max-h-[200px] min-h-[24px] w-full resize-none overflow-y-auto bg-transparent text-[15px] wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              data-placeholder="Ask something ..."
+              className="chat-editor text-text-primary empty:before:text-text-muted max-h-[200px] min-h-[24px] w-full resize-none overflow-y-auto bg-transparent text-sm wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
               role="textbox"
               style={{ lineHeight: 1.5 }}
             />
@@ -462,48 +524,96 @@ export default function ChatInput({
                 aria-label="Add documents"
                 title="Add documents"
                 onClick={() => setShowDocPicker(true)}
-                className="text-text-secondary hover:text-text-primary flex size-8 shrink-0 items-center justify-center rounded-full transition-colors hover:bg-gray-100"
+                className="text-text-secondary hover:text-text-primary flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-gray-100"
               >
                 <Plus className="size-[18px]" />
               </button>
 
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    type="button"
-                    disabled={catalog === null || catalog.models.length === 0}
-                    className="text-text-secondary hover:text-text-primary flex min-w-0 items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-gray-100 disabled:cursor-default disabled:opacity-60"
-                  >
-                    <span className="max-w-[230px] truncate">
-                      {selection?.label ?? 'Default model'}
-                    </span>
-                    <ChevronDown className="size-4 shrink-0" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="min-w-64">
-                  {catalog?.models.map((option) => {
-                    const active =
-                      selection?.provider === option.provider && selection?.model === option.model;
+              {catalog !== null && modelOptions.length === 0 ? (
+                <a
+                  href="/settings"
+                  className="text-text-secondary hover:text-text-primary flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
+                >
+                  <KeyRound className="size-4 shrink-0" />
+                  Add an API key
+                </a>
+              ) : (
+                <Popover
+                  open={modelOpen}
+                  onOpenChange={(open) => {
+                    setModelOpen(open);
+                    if (!open) setModelQuery('');
+                  }}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={catalog === null || modelOptions.length === 0}
+                      className="text-text-secondary hover:text-text-primary flex h-9 min-w-0 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100 disabled:cursor-default disabled:opacity-60"
+                    >
+                      {selection !== null && <ProviderIcon provider={selection.provider} />}
+                      <span className="max-w-[230px] truncate">
+                        {selection?.name ?? 'Select model'}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[340px] p-0">
+                    <div className="border-border flex items-center gap-2 border-b px-3 py-2">
+                      <Search className="text-text-muted size-4 shrink-0" />
+                      <input
+                        autoFocus
+                        value={modelQuery}
+                        onChange={(event) => setModelQuery(event.target.value)}
+                        placeholder="Search model or provider"
+                        aria-label="Search model or provider"
+                        className="text-text-primary placeholder:text-text-muted w-full bg-transparent text-sm outline-none"
+                      />
+                    </div>
+                    <div className="custom-scrollbar max-h-72 overflow-y-auto p-1">
+                      {filteredModels.length === 0 ? (
+                        <p className="text-text-muted px-2 py-3 text-sm">
+                          No model matches “{modelQuery.trim()}”
+                        </p>
+                      ) : (
+                        filteredModels.map((option) => {
+                          const active =
+                            selection?.provider === option.provider &&
+                            selection?.model === option.model;
 
-                    return (
-                      <DropdownMenuItem
-                        key={`${option.provider}/${option.model}`}
-                        onSelect={() => chooseModel(option)}
-                      >
-                        <span className="truncate">{option.label}</span>
-                        {active && <Check className="ml-auto size-4" />}
-                      </DropdownMenuItem>
-                    );
-                  })}
-                </DropdownMenuContent>
-              </DropdownMenu>
+                          return (
+                            <button
+                              key={`${option.provider}/${option.model}`}
+                              type="button"
+                              onClick={() => {
+                                chooseModel(option);
+                                setModelOpen(false);
+                                setModelQuery('');
+                              }}
+                              className={`hover:bg-muted flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
+                                active ? 'bg-muted font-medium' : ''
+                              }`}
+                            >
+                              <ProviderIcon provider={option.provider} />
+                              <span className="truncate">{option.name}</span>
+                              {active && (
+                                <Check className="text-primary ml-auto size-4 shrink-0" />
+                              )}
+                            </button>
+                          );
+                        })
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
 
               {effortAvailable && (
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <button
                       type="button"
-                      className="text-text-secondary hover:text-text-primary flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-gray-100"
+                      className="text-text-secondary hover:text-text-primary flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
                     >
                       <span>
                         {EFFORT_OPTIONS.find((option) => option.value === selection?.effort)
@@ -527,30 +637,62 @@ export default function ChatInput({
               )}
             </div>
 
-            {isStreaming ? (
-              <button
-                type="button"
-                aria-label="Stop response"
-                title="Dừng phản hồi"
-                onClick={onStop}
-                className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
-              >
-                <Square className="size-4 fill-current" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                aria-label="Send message"
-                title="Send message"
-                disabled={!canSend}
-                onClick={handleSend}
-                className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition-colors ${
-                  canSend ? 'bg-gray-900 hover:bg-gray-800' : 'cursor-not-allowed bg-gray-300'
-                }`}
-              >
-                <ArrowUp className="size-[18px]" />
-              </button>
-            )}
+            <div className="flex shrink-0 items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Select agent"
+                    title="Select agent"
+                    className="text-text-secondary hover:text-text-primary flex h-9 min-w-0 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
+                  >
+                    <Bot className="size-4 shrink-0" />
+                    <span className="max-w-[140px] truncate">{activeAgent?.name ?? 'Agent'}</span>
+                    <ChevronDown className="size-4 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <DropdownMenuItem onSelect={() => setAgentId(null)}>
+                    <span>Default assistant</span>
+                    {agentId === null && <Check className="ml-auto size-4" />}
+                  </DropdownMenuItem>
+                  {(agents.data ?? []).map((agent) => (
+                    <DropdownMenuItem key={agent.id} onSelect={() => setAgentId(agent.id)}>
+                      <span className="max-w-[200px] truncate">{agent.name}</span>
+                      {agentId === agent.id && <Check className="ml-auto size-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                  {agents.data !== undefined && agents.data.length === 0 && (
+                    <div className="text-text-muted px-2 py-1.5 text-xs">No agents yet</div>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {isStreaming ? (
+                <button
+                  type="button"
+                  aria-label="Stop response"
+                  title="Dừng phản hồi"
+                  onClick={onStop}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
+                >
+                  <Square className="size-4 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Send message"
+                  title="Send message"
+                  disabled={!canSend}
+                  onClick={handleSend}
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition-colors ${
+                    canSend ? 'bg-gray-900 hover:bg-gray-800' : 'cursor-not-allowed bg-gray-300'
+                  }`}
+                >
+                  <ArrowUp className="size-[18px]" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
 

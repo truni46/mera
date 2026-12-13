@@ -123,6 +123,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@lobehub/icons-static-svg':
+        specifier: ^1.107.0
+        version: 1.107.0
       '@mera/trpc':
         specifier: workspace:*
         version: link:../../packages/trpc
@@ -1458,6 +1461,9 @@ packages:
 
   '@langchain/protocol@0.0.21':
     resolution: {integrity: sha512-HJS8Cd5GJ437MIrCnbrPHx0FJcluyOk5HdZzD081ap4SBzfWpAj/6AtI7fqpNSMo6VZEoEdaN9fIts8R0XR1AQ==}
+
+  '@lobehub/icons-static-svg@1.107.0':
+    resolution: {integrity: sha512-eCcev8PGmtOMm67S/bzLHM/XH9XOMbdv5PW8h2gfpT7O81DbD+dz+91+I5P9YPS1HdLXViXFsHZH/jUBBvJNcA==}
 
   '@modelcontextprotocol/core@2.4.0':
     resolution: {integrity: sha512-z8QBKqdfXLPzkLQuG4xp8hrVEMm1PZ1IgxMN2sMbJiFiAKOWXnAzogXn2W4aqIBlP1ea6U5yiqVquvUNM1Cj6Q==}
@@ -5932,6 +5938,8 @@ snapshots:
       - ws
 
   '@langchain/protocol@0.0.21': {}
+
+  '@lobehub/icons-static-svg@1.107.0': {}
 
   '@modelcontextprotocol/core@2.4.0':
     dependencies:

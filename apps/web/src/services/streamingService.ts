@@ -30,6 +30,7 @@ class StreamingService {
     onTitle: OnTitle | null = null,
     onThinking: OnThinking | null = null,
     selection: ModelSelection | null = null,
+    agentId: string | null = null,
   ): Promise<void> {
     try {
       this._abortController = new AbortController();
@@ -41,6 +42,7 @@ class StreamingService {
         effort?: string;
         model?: string;
         provider?: string;
+        agentId?: string | null;
       } = {
         message,
         conversationId,
@@ -53,6 +55,7 @@ class StreamingService {
         payload.model = selection.model;
         payload.effort = selection.effort;
       }
+      payload.agentId = agentId;
 
       const response = await fetch(`${API_BASE_URL}/chat/completions`, {
         method: 'POST',
