@@ -13,6 +13,7 @@ import type {
   TranscribePayload,
   TranscribeResult,
 } from './media';
+import type { ModelInfo } from './models';
 import type { GenerateObjectPayload, GenerateObjectResult } from './object';
 import type { RerankPayload, RerankResult } from './rerank';
 
@@ -30,10 +31,10 @@ export type RuntimeCapability =
   | 'generateImage'
   | 'generateObject'
   | 'generateVideo'
+  | 'listModels'
   | 'rerank'
   | 'textToSpeech'
   | 'transcribe';
-
 
 /**
  * One provider's implementation.
@@ -45,10 +46,7 @@ export type RuntimeCapability =
 export interface AIModelRuntime {
   readonly provider: ProviderId;
 
-  chat?(
-    payload: ChatPayload,
-    options?: RequestOptions,
-  ): Promise<AsyncIterable<ChatStreamEvent>>;
+  chat?(payload: ChatPayload, options?: RequestOptions): Promise<AsyncIterable<ChatStreamEvent>>;
   decide?(payload: DecidePayload, options?: RequestOptions): Promise<DecideResult>;
   embed?(payload: EmbedPayload, options?: RequestOptions): Promise<EmbedResult>;
   generateImage?(
@@ -63,6 +61,11 @@ export interface AIModelRuntime {
     payload: GenerateVideoPayload,
     options?: RequestOptions,
   ): Promise<GenerateVideoResult>;
+  /**
+   * The models this provider currently serves. Providers that publish a catalog
+   * endpoint implement it; the caller caches, the runtime never does.
+   */
+  listModels?(options?: RequestOptions): Promise<ModelInfo[]>;
   rerank?(payload: RerankPayload, options?: RequestOptions): Promise<RerankResult>;
   textToSpeech?(
     payload: TextToSpeechPayload,

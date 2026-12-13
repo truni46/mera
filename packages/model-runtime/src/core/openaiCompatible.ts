@@ -7,9 +7,20 @@ import type {
   ChatMessage,
   ChatPayload,
   EmbedResult,
+  ModelInfo,
   RuntimeParams,
 } from '../types';
 import { normalizeOpenAIStream } from './stream';
+
+interface OpenAIModelEntry {
+  created?: number;
+  id?: string;
+  owned_by?: string;
+}
+
+interface OpenAIModelListResponse {
+  data?: OpenAIModelEntry[];
+}
 
 interface OpenAIMessage {
   content: string;
@@ -40,6 +51,8 @@ export interface OpenAICompatibleFactoryOptions {
    * rename a parameter...). Everything else is shared.
    */
   transformChatBody?: (body: OpenAIRequestBody) => OpenAIRequestBody;
+  /** Adjust the provider's live model list, e.g. drop aggregator-only ids. */
+  transformModelList?: (models: ModelInfo[]) => ModelInfo[];
 }
 
 const toOpenAIMessages = (messages: ChatMessage[]): OpenAIMessage[] =>
@@ -146,6 +159,36 @@ export const createOpenAICompatibleRuntime = (
             { cause: error, provider: factory.provider },
           );
         }
+      },
+
+      async listModels(options): Promise<ModelInfo[]> {
+        let response: Response;
+        try {
+          response = await fetch(`${endpoint}/models`, {
+            headers: { ...authHeaders, ...options?.headers },
+            method: 'GET',
+            signal: options?.signal,
+          });
+        } catch (error) {
+          throw RuntimeError.create(
+            RuntimeErrorType.ProviderUnavailable,
+            `Network error listing models from "${factory.provider}"`,
+            { cause: error, provider: factory.provider },
+          );
+        }
+
+        if (!response.ok) throw await errorFromResponse(response, factory.provider);
+
+        const body = (await response.json().catch(() => ({}))) as OpenAIModelListResponse;
+        const models: ModelInfo[] = (body.data ?? [])
+          .filter((entry) => typeof entry.id === 'string' && entry.id !== '')
+          .map((entry) => ({
+            id: entry.id as string,
+            ...(typeof entry.created === 'number' ? { created: entry.created } : {}),
+            ...(typeof entry.owned_by === 'string' ? { ownedBy: entry.owned_by } : {}),
+          }));
+
+        return factory.transformModelList ? factory.transformModelList(models) : models;
       },
     };
   };

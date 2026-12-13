@@ -15,6 +15,7 @@ import type {
   GenerateObjectResult,
   GenerateVideoPayload,
   GenerateVideoResult,
+  ModelInfo,
   RerankPayload,
   RerankResult,
   RequestOptions,
@@ -29,10 +30,7 @@ import { providerRuntimeFactories } from '../providers';
 
 export interface ModelRuntimeHooks {
   /** Runs before the upstream call for any capability. Throw to abort. */
-  beforeRequest?: (
-    capability: RuntimeCapability,
-    payload: unknown,
-  ) => Promise<void> | void;
+  beforeRequest?: (capability: RuntimeCapability, payload: unknown) => Promise<void> | void;
   /** Fires after a chat stream ends on its own. Failures here never fail the call. */
   onFinish?: (finish: ChatFinish) => Promise<void> | void;
   /** Fires when a chat call fails, before the error is rethrown. */
@@ -133,7 +131,10 @@ export class ModelRuntime {
     return this.runtime.textToSpeech(payload, options);
   }
 
-  async transcribe(payload: TranscribePayload, options?: RequestOptions): Promise<TranscribeResult> {
+  async transcribe(
+    payload: TranscribePayload,
+    options?: RequestOptions,
+  ): Promise<TranscribeResult> {
     if (!this.runtime.transcribe) {
       throw RuntimeError.unsupported('transcribe', this.provider);
     }
@@ -145,6 +146,12 @@ export class ModelRuntime {
     if (!this.runtime.decide) throw RuntimeError.unsupported('decide', this.provider);
     await this.hooks.beforeRequest?.('decide', payload);
     return this.runtime.decide(payload, options);
+  }
+
+  async listModels(options?: RequestOptions): Promise<ModelInfo[]> {
+    if (!this.runtime.listModels) throw RuntimeError.unsupported('listModels', this.provider);
+    await this.hooks.beforeRequest?.('listModels', undefined);
+    return this.runtime.listModels(options);
   }
 
   async embed(payload: EmbedPayload, options?: RequestOptions): Promise<EmbedResult> {
@@ -215,11 +222,10 @@ export class ModelRuntime {
     const normalized =
       error instanceof RuntimeError
         ? error
-        : RuntimeError.create(
-            RuntimeErrorType.ProviderError,
-            'Unexpected runtime error',
-            { cause: error, provider: this.provider },
-          );
+        : RuntimeError.create(RuntimeErrorType.ProviderError, 'Unexpected runtime error', {
+            cause: error,
+            provider: this.provider,
+          });
 
     try {
       await this.hooks.onError?.(normalized, payload);

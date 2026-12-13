@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { getModelCard, getProviderCard, listModelCards, modelCards, ProviderId, providerCards } from '..';
+import {
+  getModelCard,
+  getProviderCard,
+  listModelCards,
+  modelCards,
+  ProviderId,
+  providerCards,
+} from '..';
 
 describe('model catalog', () => {
   it('keeps provider ids unique', () => {
@@ -9,13 +16,17 @@ describe('model catalog', () => {
 
   it('gives every provider a default base url', () => {
     for (const provider of providerCards) {
-      expect(provider.defaultBaseUrl).toMatch(/^https:\/\//);
+      // Ollama and vLLM default to a local http endpoint; hosted providers use https.
+      expect(provider.defaultBaseUrl).toMatch(/^https?:\/\//);
     }
   });
 
   it('only lists models that belong to a known provider', () => {
     for (const model of modelCards) {
-      expect(getProviderCard(model.providerId), `missing provider ${model.providerId}`).toBeDefined();
+      expect(
+        getProviderCard(model.providerId),
+        `missing provider ${model.providerId}`,
+      ).toBeDefined();
     }
   });
 
