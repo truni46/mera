@@ -1,0 +1,70 @@
+import { ProviderId } from '@mera/model-catalog';
+import { describe, expect, it } from 'vitest';
+import { indexModelsDevProvider } from '../modelsDev';
+
+const BODY = {
+  models: {
+    'gpt-test': {
+      cost: {
+        text: {
+          input: { cache: { read: 0.05, write: { '1h': 0.2, '5m': 0.1 } }, price: 0.5 },
+          output: { price: 2 },
+        },
+      },
+      description: 'Test model',
+      limit: { context: 128_000, output: 16_384 },
+      modalities: {
+        input: ['text', 'image/png', 'application/pdf'],
+        output: ['text'],
+      },
+      name: 'GPT Test',
+      release_date: '2026-01-02',
+    },
+    incomplete: { name: 'Incomplete' },
+  },
+};
+
+describe('models.dev v2 shard', () => {
+  it('maps a provider shard into runtime metadata', () => {
+    const models = indexModelsDevProvider(ProviderId.OpenAI, BODY);
+    const model = models.get('gpt-test');
+
+    expect(model).toEqual({
+      contextWindowTokens: 128_000,
+      description: 'Test model',
+      displayName: 'GPT Test',
+      id: 'gpt-test',
+      inputModalities: ['text', 'image', 'file'],
+      maxOutput: 16_384,
+      outputModalities: ['text'],
+      pricing: {
+        cachedInput: 0.05,
+        currency: 'USD',
+        input: 0.5,
+        output: 2,
+        writeCacheInput: 0.1,
+      },
+      releasedAt: '2026-01-02',
+    });
+  });
+
+  it('keeps a model with no price or limits as a name-only entry', () => {
+    const model = indexModelsDevProvider(ProviderId.OpenAI, BODY).get('incomplete');
+
+    expect(model).toEqual({ displayName: 'Incomplete', id: 'incomplete' });
+  });
+
+  it('falls back to audio pricing for audio-first models and ignores malformed bodies', () => {
+    const models = indexModelsDevProvider(ProviderId.OpenAI, {
+      models: {
+        audio: {
+          cost: { audio: { input: { price: 3 }, output: { price: 12 } } },
+        },
+      },
+    });
+
+    expect(models.get('audio')?.pricing).toEqual({ currency: 'USD', input: 3, output: 12 });
+    expect(indexModelsDevProvider(ProviderId.OpenAI, null).size).toBe(0);
+    expect(indexModelsDevProvider(ProviderId.OpenAI, 'not json').size).toBe(0);
+  });
+});

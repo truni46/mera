@@ -1,6 +1,7 @@
 import { ProviderId } from '@mera/model-catalog';
 import type { AIModelRuntimeFactory } from '../types';
 import { createOpenAICompatibleRuntime } from '../core/openaiCompatible';
+import openrouter from './openrouter';
 
 /**
  * One entry per catalog provider. Typing this as `Record<ProviderId, …>` makes
@@ -12,6 +13,6 @@ export const providerRuntimeFactories: Record<ProviderId, AIModelRuntimeFactory>
   [ProviderId.Google]: createOpenAICompatibleRuntime({ provider: ProviderId.Google }),
   [ProviderId.Ollama]: createOpenAICompatibleRuntime({ provider: ProviderId.Ollama }),
   [ProviderId.OpenAI]: createOpenAICompatibleRuntime({ provider: ProviderId.OpenAI }),
-  [ProviderId.OpenRouter]: createOpenAICompatibleRuntime({ provider: ProviderId.OpenRouter }),
+  [ProviderId.OpenRouter]: openrouter,
   [ProviderId.VLLM]: createOpenAICompatibleRuntime({ provider: ProviderId.VLLM }),
 };

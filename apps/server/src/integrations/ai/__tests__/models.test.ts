@@ -44,7 +44,7 @@ describe('model catalog', () => {
 
   it('maps the live catalog with names and kinds', () => {
     const catalog = listModelCatalog(['openai'], {
-      openai: ['gpt-4o-mini', 'text-embedding-3-small'],
+      openai: [{ id: 'gpt-4o-mini' }, { id: 'text-embedding-3-small' }],
     });
 
     const openai = catalog.find((entry) => entry.provider === 'openai');
@@ -53,6 +53,121 @@ describe('model catalog', () => {
       'gpt-4o-mini:chat',
       'text-embedding-3-small:embedding',
     ]);
+  });
+
+  it('carries live modalities, price, context and release date to the composer', () => {
+    const catalog = listModelCatalog(['openrouter'], {
+      openrouter: [
+        {
+          id: 'openai/gpt-4o',
+          inputModalities: ['text', 'image'],
+          outputModalities: ['text'],
+          contextWindowTokens: 128_000,
+          pricing: { cachedInput: 1.25, currency: 'USD', input: 2.5, output: 10 },
+          releasedAt: '2024-05-13',
+        },
+      ],
+    });
+
+    expect(catalog[0]?.models[0]).toMatchObject({
+      contextWindowTokens: 128_000,
+      id: 'openai/gpt-4o',
+      modalities: { input: ['text', 'image'], output: ['text'] },
+      pricing: { cachedInput: 1.25, currency: 'USD', input: 2.5, output: 10 },
+      releasedAt: '2024-05-13',
+    });
+  });
+
+  it('matches a dated provider id to its static card', () => {
+    const catalog = listModelCatalog(['anthropic'], {
+      anthropic: [{ id: 'claude-sonnet-4-5-20250929' }],
+    });
+
+    expect(catalog[0]?.models[0]).toMatchObject({
+      id: 'claude-sonnet-4-5-20250929',
+      maxOutput: 64_000,
+      name: 'Claude Sonnet 4.5',
+      pricing: { cachedInput: 0.3, currency: 'USD', input: 3, output: 15 },
+    });
+  });
+
+  it('matches dated and prefixed provider ids to catalog entries', () => {
+    const catalog = listModelCatalog(
+      ['openai', 'google'],
+      {
+        openai: [{ id: 'gpt-4.1-2025-04-14' }],
+        google: [{ id: 'models/gemini-2.5-pro' }],
+      },
+      {
+        google: new Map([
+          [
+            'gemini-2.5-pro',
+            {
+              id: 'gemini-2.5-pro',
+              displayName: 'Gemini 2.5 Pro',
+              contextWindowTokens: 1_048_576,
+              pricing: { currency: 'USD', input: 1.25, output: 10 },
+            },
+          ],
+        ]),
+        openai: new Map([
+          [
+            'gpt-4.1',
+            {
+              id: 'gpt-4.1',
+              displayName: 'GPT-4.1',
+              maxOutput: 32_768,
+              pricing: { currency: 'USD', input: 2, output: 8 },
+            },
+          ],
+        ]),
+      },
+    );
+
+    expect(catalog.find((entry) => entry.provider === 'openai')?.models[0]).toMatchObject({
+      id: 'gpt-4.1-2025-04-14',
+      maxOutput: 32_768,
+      name: 'GPT-4.1',
+    });
+    expect(catalog.find((entry) => entry.provider === 'google')?.models[0]).toMatchObject({
+      id: 'models/gemini-2.5-pro',
+      name: 'Gemini 2.5 Pro',
+      pricing: { currency: 'USD', input: 1.25, output: 10 },
+    });
+  });
+
+  it('fills metadata from models.dev when the provider publishes only ids', () => {
+    const catalog = listModelCatalog(
+      ['openai'],
+      { openai: [{ id: 'gpt-5.6' }] },
+      {
+        openai: new Map([
+          [
+            'gpt-5.6',
+            {
+              id: 'gpt-5.6',
+              displayName: 'GPT-5.6',
+              contextWindowTokens: 1_050_000,
+              inputModalities: ['text', 'image'],
+              maxOutput: 128_000,
+              outputModalities: ['text'],
+              pricing: { cachedInput: 0.2, currency: 'USD', input: 2, output: 10 },
+              releasedAt: '2026-07-09',
+            },
+          ],
+        ]),
+      },
+    );
+
+    expect(catalog[0]?.models[0]).toMatchObject({
+      contextWindowTokens: 1_050_000,
+      id: 'gpt-5.6',
+      maxOutput: 128_000,
+      modalities: { input: ['text', 'image'], output: ['text'] },
+      name: 'GPT-5.6',
+      pricing: { cachedInput: 0.2, currency: 'USD', input: 2, output: 10 },
+      releasedAt: '2026-07-09',
+    });
   });
 
   it('offers a saved provider through its OpenAI-compatible endpoint', () => {

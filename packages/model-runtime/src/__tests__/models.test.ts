@@ -9,6 +9,13 @@ const createRuntime = () =>
     provider: ProviderId.OpenAI,
   });
 
+const createOpenRouterRuntime = () =>
+  ModelRuntime.create({
+    apiKey: 'test-key',
+    baseUrl: 'https://openrouter.test/api/v1/',
+    provider: ProviderId.OpenRouter,
+  });
+
 afterEach(() => {
   vi.unstubAllGlobals();
 });
@@ -64,5 +71,58 @@ describe('ModelRuntime.listModels', () => {
     await expect(runtime.listModels()).rejects.toMatchObject({
       type: 'CapabilityNotSupported',
     });
+  });
+});
+
+describe('ModelRuntime.listModels with OpenRouter metadata', () => {
+  it('maps modalities, prices, context and release date', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  architecture: {
+                    input_modalities: ['text', 'image'],
+                    output_modalities: ['text'],
+                  },
+                  context_length: 128_000,
+                  created: 1_715_558_400,
+                  description: 'Omni model',
+                  id: 'openai/gpt-4o',
+                  name: 'OpenAI: GPT-4o',
+                  pricing: {
+                    completion: '0.00001',
+                    input_cache_read: '0.00000125',
+                    input_cache_write: '-1',
+                    prompt: '0.0000025',
+                  },
+                  top_provider: { context_length: 128_000, max_completion_tokens: 16_384 },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+
+    const models = await createOpenRouterRuntime().listModels();
+
+    expect(models).toEqual([
+      {
+        contextWindowTokens: 128_000,
+        created: 1_715_558_400,
+        description: 'Omni model',
+        displayName: 'OpenAI: GPT-4o',
+        id: 'openai/gpt-4o',
+        inputModalities: ['text', 'image'],
+        maxOutput: 16_384,
+        outputModalities: ['text'],
+        pricing: { cachedInput: 1.25, currency: 'USD', input: 2.5, output: 10 },
+        releasedAt: '2024-05-13',
+      },
+    ]);
   });
 });

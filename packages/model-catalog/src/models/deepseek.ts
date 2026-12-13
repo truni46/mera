@@ -11,7 +11,9 @@ const deepseekModels: ModelCard[] = [
     displayName: 'DeepSeek V4.1 Flash',
     enabled: true,
     id: 'deepseek-flash',
+    inputModalities: ['text'],
     maxOutput: 393_216,
+    outputModalities: ['text'],
     pricing: {
       currency: 'USD',
       units: [
@@ -32,7 +34,9 @@ const deepseekModels: ModelCard[] = [
     displayName: 'DeepSeek V4 Flash',
     enabled: true,
     id: 'deepseek-v4-flash',
+    inputModalities: ['text'],
     maxOutput: 393_216,
+    outputModalities: ['text'],
     pricing: {
       currency: 'USD',
       units: [
@@ -53,7 +57,9 @@ const deepseekModels: ModelCard[] = [
     displayName: 'DeepSeek V4 Pro',
     enabled: true,
     id: 'deepseek-v4-pro',
+    inputModalities: ['text'],
     maxOutput: 393_216,
+    outputModalities: ['text'],
     pricing: {
       currency: 'USD',
       units: [
@@ -74,7 +80,9 @@ const deepseekModels: ModelCard[] = [
     displayName: 'DeepSeek V4 Flash Vision Exp',
     enabled: true,
     id: 'deepseek-v4-flash-vision-exp',
+    inputModalities: ['text', 'image'],
     maxOutput: 393_216,
+    outputModalities: ['text'],
     pricing: {
       currency: 'USD',
       units: [

@@ -43,4 +43,15 @@ describe('model catalog', () => {
     expect(getModelCard(ProviderId.DeepSeek, 'does-not-exist')).toBeUndefined();
     expect(getProviderCard(ProviderId.OpenAI)?.showModelFetcher).toBe(true);
   });
+
+  it('describes modalities and cache pricing on the static cards', () => {
+    const sonnet = getModelCard(ProviderId.Anthropic, 'claude-sonnet-4-5');
+    expect(sonnet?.inputModalities).toEqual(['text', 'image']);
+    expect(sonnet?.outputModalities).toEqual(['text']);
+
+    const gpt = getModelCard(ProviderId.OpenAI, 'gpt-4o-mini');
+    expect(gpt?.pricing?.units.find((unit) => unit.name === 'textInput_cacheRead')?.rate).toBe(
+      0.075,
+    );
+  });
 });

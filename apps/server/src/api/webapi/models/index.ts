@@ -14,5 +14,7 @@ modelsWebapi.get('/', async (c) => {
   const session = await auth.api.getSession({ headers: c.req.raw.headers });
   if (session === null) return c.json({ detail: 'Unauthorized' }, 401);
 
+  // Model metadata changes with provider keys and models.dev; never let a browser cache it.
+  c.header('Cache-Control', 'no-store');
   return c.json(await modelCatalog(db, session.user.id));
 });

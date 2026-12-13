@@ -1,4 +1,7 @@
+import type { ModelModality } from '@mera/types';
 import type { ProviderId } from './const/provider';
+
+export type { ModelModality } from '@mera/types';
 
 export type ModelType = 'chat' | 'embedding';
 
@@ -32,7 +35,11 @@ export interface ModelCard {
   displayName: string;
   enabled?: boolean;
   id: string;
+  /** Channels the model accepts; defaults to text when omitted. */
+  inputModalities?: ModelModality[];
   maxOutput?: number;
+  /** Channels the model returns; defaults to text when omitted. */
+  outputModalities?: ModelModality[];
   pricing?: ModelPricing;
   providerId: ProviderId;
   releasedAt?: string;

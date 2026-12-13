@@ -8,6 +8,7 @@ import {
 } from '@mera/db';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { logger } from '@mera/config';
+import type { ModelInfo } from '@mera/model-runtime';
 import type { ModelCatalogResponse } from '@mera/types';
 import { decryptSecret, encryptSecret, maskSecret } from '../../common/crypto';
 import {
@@ -17,7 +18,16 @@ import {
   SUPPORTED_PROVIDERS,
   type Provider,
 } from '../../integrations/ai/model';
-import { defaultChatModel, fetchProviderModelIds, listModelCatalog } from '../../integrations/ai/models';
+import {
+  CATALOG_PROVIDER,
+  defaultChatModel,
+  fetchProviderModels,
+  listModelCatalog,
+} from '../../integrations/ai/models';
+import {
+  loadModelsDevCatalog,
+  type ModelsDevCatalog,
+} from '../../integrations/ai/modelsDev';
 
 export interface ProviderCredential {
   apiKey: string;
@@ -109,8 +119,8 @@ export async function credentialProviders(db: Database, userId: string): Promise
 
 const MODEL_CACHE_TTL_MS = 5 * 60 * 1000;
 
-/** Live model ids per user+provider; the runtime never caches, the service does. */
-const modelCache = new Map<string, { at: number; ids: string[] }>();
+/** Live model metadata per user+provider; the runtime never caches, the service does. */
+const modelCache = new Map<string, { at: number; models: ModelInfo[] }>();
 
 const modelCacheKey = (userId: string, provider: string): string => `${userId}:${provider}`;
 
@@ -128,30 +138,30 @@ const credentialCandidates = async (db: Database, userId: string): Promise<Provi
   return [...new Set([...saved, ...local])].filter(isSupportedProvider);
 };
 
-/** Live ids for one provider, or undefined when the catalog is unavailable. */
-async function liveModelIds(
+/** Live models for one provider, or undefined when the catalog is unavailable. */
+async function liveModelsFor(
   db: Database,
   userId: string,
   provider: Provider,
-): Promise<string[] | undefined> {
+): Promise<ModelInfo[] | undefined> {
   const key = modelCacheKey(userId, provider);
   const hit = modelCache.get(key);
   if (hit !== undefined && Date.now() - hit.at < MODEL_CACHE_TTL_MS) {
-    return hit.ids.length > 0 ? hit.ids : undefined;
+    return hit.models.length > 0 ? hit.models : undefined;
   }
 
   const credential = await credentialFor(db, userId, provider);
   if (credential === null && !isLocalProvider(provider)) return undefined;
 
   try {
-    const ids = await fetchProviderModelIds(provider, credential ?? { apiKey: '' });
-    modelCache.set(key, { at: Date.now(), ids });
-    return ids.length > 0 ? ids : undefined;
+    const models = await fetchProviderModels(provider, credential ?? { apiKey: '' });
+    modelCache.set(key, { at: Date.now(), models });
+    return models.length > 0 ? models : undefined;
   } catch (error) {
     // A provider that is down or rejecting the key must not break the menu:
     // fall back to the static list, and retry once the entry expires.
     logger.warn({ err: error, provider }, 'failed to fetch the provider model list');
-    modelCache.set(key, { at: Date.now(), ids: [] });
+    modelCache.set(key, { at: Date.now(), models: [] });
     return undefined;
   }
 }
@@ -165,16 +175,29 @@ export async function modelCatalog(
   userId: string,
 ): Promise<ModelCatalogResponse> {
   const providers = await credentialCandidates(db, userId);
-  const liveModels: Partial<Record<Provider, readonly string[]>> = {};
+  const liveModels: Partial<Record<Provider, readonly ModelInfo[]>> = {};
+  const catalogProviders = [
+    ...new Set(
+      providers
+        .filter((provider) => !isLocalProvider(provider))
+        .map((provider) => CATALOG_PROVIDER[provider]),
+    ),
+  ];
 
-  await Promise.all(
-    providers.map(async (provider) => {
-      const ids = await liveModelIds(db, userId, provider);
-      if (ids !== undefined) liveModels[provider] = ids;
-    }),
-  );
+  const loadFallback = async (): Promise<ModelsDevCatalog> =>
+    catalogProviders.length === 0 ? {} : loadModelsDevCatalog(catalogProviders);
 
-  const catalog = listModelCatalog(providers, liveModels);
+  const [modelsDev] = await Promise.all([
+    loadFallback(),
+    Promise.all(
+      providers.map(async (provider) => {
+        const models = await liveModelsFor(db, userId, provider);
+        if (models !== undefined) liveModels[provider] = models;
+      }),
+    ),
+  ]);
+
+  const catalog = listModelCatalog(providers, liveModels, modelsDev);
 
   return { current: defaultChatModel(catalog), providers: catalog };
 }

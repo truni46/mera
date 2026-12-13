@@ -382,6 +382,10 @@ importers:
         version: 5.1.2(@types/node@26.6.11)(vite@6.4.6(@types/node@26.6.11)(jiti@2.7.0)(lightningcss@1.33.0)(tsx@4.23.15))
 
   packages/model-catalog:
+    dependencies:
+      '@mera/types':
+        specifier: workspace:*
+        version: link:../types
     devDependencies:
       typescript:
         specifier: ^7.0.2

@@ -4,6 +4,22 @@ export type ModelKind = 'chat' | 'embedding' | 'image' | 'audio' | 'rerank' | 'o
 /** Accepted by the OpenAI reasoning models. */
 export type ReasoningEffort = 'high' | 'low' | 'medium';
 
+/** A content channel a model can read or produce. */
+export type ModelModality = 'text' | 'image' | 'audio' | 'video' | 'file';
+
+export interface ModelModalities {
+  input: ModelModality[];
+  output: ModelModality[];
+}
+
+/** Per-million-token rates; a missing rate is unknown, never free. */
+export interface ModelPriceSummary {
+  cachedInput?: number;
+  currency: 'CNY' | 'USD';
+  input?: number;
+  output?: number;
+}
+
 /** One model available to the signed-in user. */
 export interface AvailableModel {
   id: string;
@@ -15,6 +31,12 @@ export interface AvailableModel {
    */
   reasoningEfforts?: ReasoningEffort[];
   type: ModelKind;
+  contextWindowTokens?: number;
+  modalities?: ModelModalities;
+  maxOutput?: number;
+  pricing?: ModelPriceSummary;
+  /** ISO date (`YYYY-MM-DD`) the model was released. */
+  releasedAt?: string;
 }
 
 /** Every model of one provider, listed in provider order. */

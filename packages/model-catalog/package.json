@@ -11,6 +11,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },
+  "dependencies": {
+    "@mera/types": "workspace:*"
+  },
   "devDependencies": {
     "typescript": "^7.0.2",
     "vite": "^6.4.0",

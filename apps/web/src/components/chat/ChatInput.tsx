@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import ProviderIcon from '../ProviderIcon';
 import SlashCommandMenu from './SlashCommandMenu';
+import ModelHoverCard from './ModelHoverCard';
 import { DocumentPickerModal } from '@/modules/knowledge';
 import { useAgents } from '@/modules/agent';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -167,6 +168,13 @@ function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
         ...(model.reasoningEfforts === undefined
           ? {}
           : { reasoningEfforts: model.reasoningEfforts }),
+        ...(model.contextWindowTokens === undefined
+          ? {}
+          : { contextWindowTokens: model.contextWindowTokens }),
+        ...(model.maxOutput === undefined ? {} : { maxOutput: model.maxOutput }),
+        ...(model.modalities === undefined ? {} : { modalities: model.modalities }),
+        ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
+        ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
       })),
   );
 }
@@ -582,24 +590,28 @@ export default function ChatInput({
                             selection?.model === option.model;
 
                           return (
-                            <button
+                            <ModelHoverCard
                               key={`${option.provider}/${option.model}`}
-                              type="button"
-                              onClick={() => {
-                                chooseModel(option);
-                                setModelOpen(false);
-                                setModelQuery('');
-                              }}
-                              className={`hover:bg-muted flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
-                                active ? 'bg-muted font-medium' : ''
-                              }`}
+                              model={option}
                             >
-                              <ProviderIcon provider={option.provider} />
-                              <span className="truncate">{option.name}</span>
-                              {active && (
-                                <Check className="text-primary ml-auto size-4 shrink-0" />
-                              )}
-                            </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  chooseModel(option);
+                                  setModelOpen(false);
+                                  setModelQuery('');
+                                }}
+                                className={`hover:bg-muted flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
+                                  active ? 'bg-muted font-medium' : ''
+                                }`}
+                              >
+                                <ProviderIcon provider={option.provider} />
+                                <span className="truncate">{option.name}</span>
+                                {active && (
+                                  <Check className="text-primary ml-auto size-4 shrink-0" />
+                                )}
+                              </button>
+                            </ModelHoverCard>
                           );
                         })
                       )}

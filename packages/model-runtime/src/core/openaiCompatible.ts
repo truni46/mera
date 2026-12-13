@@ -44,6 +44,15 @@ interface OpenAIRequestBody {
   top_p?: number;
 }
 
+const parseOpenAIModels = (body: OpenAIModelListResponse): ModelInfo[] =>
+  (body.data ?? [])
+    .filter((entry) => typeof entry.id === 'string' && entry.id !== '')
+    .map((entry) => ({
+      id: entry.id as string,
+      ...(typeof entry.created === 'number' ? { created: entry.created } : {}),
+      ...(typeof entry.owned_by === 'string' ? { ownedBy: entry.owned_by } : {}),
+    }));
+
 export interface OpenAICompatibleFactoryOptions {
   provider: ProviderId;
   /**
@@ -51,6 +60,11 @@ export interface OpenAICompatibleFactoryOptions {
    * rename a parameter...). Everything else is shared.
    */
   transformChatBody?: (body: OpenAIRequestBody) => OpenAIRequestBody;
+  /**
+   * Read a provider's model list answer when it is richer than OpenAI's flat
+   * `{ data: [{ id }] }`, e.g. OpenRouter's modalities and prices.
+   */
+  parseModels?: (body: unknown) => ModelInfo[];
   /** Adjust the provider's live model list, e.g. drop aggregator-only ids. */
   transformModelList?: (models: ModelInfo[]) => ModelInfo[];
 }
@@ -179,14 +193,10 @@ export const createOpenAICompatibleRuntime = (
 
         if (!response.ok) throw await errorFromResponse(response, factory.provider);
 
-        const body = (await response.json().catch(() => ({}))) as OpenAIModelListResponse;
-        const models: ModelInfo[] = (body.data ?? [])
-          .filter((entry) => typeof entry.id === 'string' && entry.id !== '')
-          .map((entry) => ({
-            id: entry.id as string,
-            ...(typeof entry.created === 'number' ? { created: entry.created } : {}),
-            ...(typeof entry.owned_by === 'string' ? { ownedBy: entry.owned_by } : {}),
-          }));
+        const body: unknown = await response.json().catch(() => ({}));
+        const models = factory.parseModels
+          ? factory.parseModels(body)
+          : parseOpenAIModels(body as OpenAIModelListResponse);
 
         return factory.transformModelList ? factory.transformModelList(models) : models;
       },
