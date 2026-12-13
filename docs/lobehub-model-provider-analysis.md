@@ -63,6 +63,15 @@ Các khoá đáng chú ý của `factory` (`factoryOptions.ts`):
 Ví dụ provider tối giản nhất — `providers/openai/index.ts`: chỉ là `{ baseURL, chatCompletion.handlePayload, models, provider }` rồi `createOpenAICompatibleRuntime(params)`.
 Ví dụ provider có logic riêng — `providers/deepseek/index.ts`: thêm `chatPayload.ts`, `generateObject.ts`, `modelFetch.ts`, `runtimeModels.ts` cạnh `index.ts`.
 
+#### `payload` vs `options`
+
+Cùng một lời gọi có hai túi dữ liệu, đừng trộn chúng:
+
+- **Payload** = nội dung của request, sẽ được serialize gửi lên model: `messages`, `model`, `temperature`, `top_p`, `max_tokens`, `tools`, `response_format`, `stream`… Ở Lobehub, `chatCompletion.handlePayload(payload)` nhận đúng túi này và được phép sửa theo hãng. Ví dụ OpenRouter `handlePayload` đổi `reasoning_effort`/`thinking` thành `reasoning`, thêm `modalities`/`image_config` cho model ảnh, và đổi `model` thành `model:online` khi bật search. Mera tương ứng `ChatPayload` (`types/chat.ts`).
+- **Options** = chuyện vận chuyển, không bao giờ nằm trong body: `apiKey`, `baseURL`, header phụ (`HTTP-Referer`, `X-OpenRouter-*`), `signal`/timeout, callback `onUsage`, cờ debug. Ở Lobehub chúng nằm ở `constructorOptions` (key, baseURL, defaultHeaders), `debug`, và tham số của lời gọi client. Mera tương ứng `RequestOptions` (`types/common.ts`) + `RuntimeParams` lúc dựng runtime.
+
+Ranh giới thực dụng: nếu provider upstream cần thấy field đó trong JSON → payload; nếu chỉ để chọn endpoint/header/huỷ request/quan sát usage → options.
+
 ### 2.3 `RouterRuntime` — provider nhiều SDK
 
 DeepSeek vừa OpenAI-compatible vừa Anthropic-compatible → `createRouterRuntime({ routers })` chọn runtime con theo `sdkType` hoặc theo mẫu `baseURL`. Đây là cơ chế cho provider có nhiều "kênh" (route) và cho fallback/retry giữa các kênh.
