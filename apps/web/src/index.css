@@ -221,6 +221,27 @@
   }
 }
 
+/* Tailwind v4 preflight leaves buttons with the plain arrow cursor, so anything
+   the user can click or toggle has to say so explicitly. */
+@layer base {
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']),
+  [role='menuitem'],
+  [role='option'],
+  [role='switch'],
+  [role='tab'],
+  label[for],
+  select:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [aria-disabled='true'] {
+    cursor: default;
+  }
+}
+
 /* Thinking wipe animation */
 @keyframes thinking-wipe {
   0% {
@@ -329,7 +350,8 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: #e5e7eb;
   --input: #e5e7eb;
-  --ring: #007e6e;
+  /* Neutral, light halo on focus: the brand green only tinted the field border before. */
+  --ring: #d1d5db;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);

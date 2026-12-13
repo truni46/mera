@@ -461,7 +461,7 @@ export default function DocumentTable({
                             if (e.key === 'Escape') handleCreateFolderCancel();
                           }}
                           placeholder="Folder name"
-                          className="border-primary ml-10 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-md border px-3 py-1.5 text-sm focus:outline-none"
+                          className="border-border ml-10 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-md border px-3 py-1.5 text-sm focus:border-gray-300 focus:outline-none"
                         />
                         <button
                           onClick={handleCreateFolderSubmit}
@@ -493,7 +493,7 @@ export default function DocumentTable({
                               if (e.key === 'Enter') handleRenameSubmit();
                               if (e.key === 'Escape') setRenameTarget(null);
                             }}
-                            className="border-primary ml-3 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-lg border px-3 py-1.5 text-sm focus:outline-none"
+                            className="border-border ml-3 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-lg border px-3 py-1.5 text-sm focus:border-gray-300 focus:outline-none"
                           />
                           <button
                             onClick={handleRenameSubmit}
@@ -538,7 +538,7 @@ export default function DocumentTable({
                               if (e.key === 'Enter') handleRenameSubmit();
                               if (e.key === 'Escape') setRenameTarget(null);
                             }}
-                            className="border-primary ml-3 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-lg border px-3 py-1.5 text-sm focus:outline-none"
+                            className="border-border ml-3 w-[calc((100%-8.5rem)/3)] shrink-0 rounded-lg border px-3 py-1.5 text-sm focus:border-gray-300 focus:outline-none"
                           />
                           <button
                             onClick={handleRenameSubmit}
