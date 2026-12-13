@@ -6,6 +6,11 @@ export interface AuthOptions {
   secret?: string;
   baseUrl: string;
   trustedOrigins: string[];
+  /**
+   * Delivers the password-reset link. Kept as a callback so mail transport
+   * lives in the app, not in this package.
+   */
+  sendResetPassword: (email: string, url: string) => Promise<void> | void;
 }
 
 /**
@@ -21,9 +26,20 @@ export function createAuth(db: Database, options: AuthOptions) {
     trustedOrigins: options.trustedOrigins,
     database: drizzleAdapter(db, {
       provider: 'pg',
-      schema: { user: users, session: authSessions, account: accounts, verification: verifications },
+      schema: {
+        user: users,
+        session: authSessions,
+        account: accounts,
+        verification: verifications,
+      },
     }),
-    emailAndPassword: { enabled: true, autoSignIn: true },
+    emailAndPassword: {
+      enabled: true,
+      autoSignIn: true,
+      sendResetPassword: async ({ user, url }) => {
+        await options.sendResetPassword(user.email, url);
+      },
+    },
     user: {
       fields: { image: 'avatar', name: 'fullName' },
       additionalFields: {
