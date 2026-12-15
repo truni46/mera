@@ -123,7 +123,7 @@ export default function PrivacyPolicyPage() {
         <p>
           The Service is not intended for children below the minimum age set by your jurisdiction.
           [Placeholder] Confirm the age threshold and the process for parental consent if you serve
-          younger learners.
+          minors.
         </p>
       </LegalSection>
 

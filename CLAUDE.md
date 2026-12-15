@@ -2,66 +2,73 @@
 
 ## Project Overview
 
-Mera — ứng dụng AI Tutor: chat hội thoại với agent + RAG trên tài liệu.
+Mera — an open-source agent platform where users own a personal team of AI agents: conversational chat with agents, RAG over documents, and a roadmap toward data warehouse/lake connections.
 
-- **Monorepo pnpm** (modular monolith): `apps/web` (Vite + React + TS + Tailwind v4 + shadcn), `apps/server` (Hono host + TS), `packages/*` (`@mera/*`).
-- **AI chạy trong TypeScript** — không còn backend Python (đã gỡ).
-- **DB**: PostgreSQL + Drizzle ORM; pgvector cho RAG.
-- **HTTP**: một host Hono — `/trpc` (tRPC nội bộ), `/webapi` (SSE/file/health), `/api/v1` (Public REST), `/api/auth/*` (Better Auth).
+- **pnpm monorepo** (modular monolith): `apps/web` (Vite + React + TS + Tailwind v4 + shadcn), `apps/server` (Hono host + TS), `packages/*` (`@mera/*`).
+- **AI runs in TypeScript** — the Python backend is gone.
+- **DB**: PostgreSQL + Drizzle ORM; pgvector for RAG.
+- **HTTP**: one Hono host — `/trpc` (internal tRPC), `/webapi` (SSE/file/health), `/api/v1` (Public REST), `/api/auth/*` (Better Auth).
 
-> Tài liệu là nguồn sự thật, cập nhật trước khi đổi code:
-> - `docs/architecture.md` — kiến trúc + lộ trình.
-> - `docs/conventions.md` — quy ước (layout, naming, module, API, test).
+> Documentation is the source of truth; update it before changing code:
+>
+> - `docs/architecture.md` — architecture and roadmap.
+> - `docs/conventions.md` — conventions (layout, naming, modules, API, tests).
 > - `docs/data-model.md` — schema.
-> - `REPO-RULES.md` — rule kèm bằng chứng.
+> - `REPO-RULES.md` — rules with supporting evidence.
 
 ---
 
 ## Behavioral Guidelines
 
-Bias về cẩn trọng hơn tốc độ; task nhỏ thì dùng phán đoán.
+Bias toward caution over speed; use judgment for small tasks.
 
 ### 1. Think Before Coding
-- Không giả định. Nêu rõ giả định; nếu chưa chắc thì hỏi.
-- Nhiều cách hiểu → trình bày, đừng chọn âm thầm.
-- Có cách đơn giản hơn → nói ra; phản biện khi cần.
-- Không rõ thì dừng lại, nêu chỗ đang mơ hồ.
+
+- Do not assume. State assumptions explicitly; ask when unsure.
+- Multiple interpretations → present them, do not pick silently.
+- There is a simpler way → say so; push back when needed.
+- Unclear → stop and point out what is ambiguous.
 
 ### 2. Simplicity First
-- Ít code nhất giải quyết được việc. Không trừu tượng hóa thứ dùng một lần.
-- Không thêm tính năng ngoài yêu cầu, không "config cho tương lai".
-- Không xử lý lỗi cho tình huống bất khả thi.
-- 200 dòng mà rút được còn 50 → viết lại.
+
+- The least code that solves the task. Do not abstract something used once.
+- Do not add features beyond the request, no "config for the future".
+- Do not handle errors for impossible situations.
+- If 200 lines can become 50 → rewrite.
 
 ### 3. Surgical Changes
-- Chỉ đụng thứ cần đụng; dọn đúng phần mình tạo ra.
-- Không "cải thiện" code/lệnh/format xung quanh; không refactor thứ không hỏng.
-- Theo style sẵn có. Thấy dead code lạ → nhắc, **không tự xóa**.
-- Mỗi dòng thay đổi phải truy về đúng yêu cầu.
+
+- Touch only what needs touching; clean up only what you created.
+- Do not "improve" surrounding code/commands/formatting; do not refactor what is not broken.
+- Follow existing style. Spot dead code → mention it, **do not delete it yourself**.
+- Every changed line must trace to the request.
 
 ### 4. Goal-Driven Execution
-- Định nghĩa tiêu chí thành công rồi lặp tới khi đạt.
-- "Fix bug" → viết test tái hiện rồi làm nó pass. "Refactor" → test xanh trước và sau.
-- Task nhiều bước → nêu plan ngắn kèm bước verify.
+
+- Define success criteria, then iterate until they are met.
+- "Fix bug" → write a reproduction test, then make it pass. "Refactor" → green tests before and after.
+- Multi-step task → give a short plan with verification steps.
 
 ### 5. Never Read or Expose Secrets
-- **Tuyệt đối không đọc/in giá trị nhạy cảm**: `.env`, `.env.local`, `.env.production`, credentials R2/DB/LLM/OCR, token, secret, JWT, password, API key.
-- Gỡ lỗi env chỉ đọc **tên biến + có giá trị hay không** (vd `!!process.env.R2_ACCESS_KEY_ID`), không in giá trị.
-- Không commit secret; không đưa giá trị nhạy cảm vào commit message, comment hay output.
+
+- **Never read or print sensitive values**: `.env`, `.env.local`, `.env.production`, R2/DB/LLM/OCR credentials, tokens, secrets, JWTs, passwords, API keys.
+- When debugging env, read only **variable names + whether they have a value** (e.g. `!!process.env.R2_ACCESS_KEY_ID`), never print values.
+- Never commit secrets; never put sensitive values in commit messages, comments, or output.
 
 ### 6. Commits Need Approval
-- **Không tự commit.** Chỉ *gợi ý* commit: tóm tắt thay đổi + message conventional đề xuất, rồi **chờ người dùng đồng ý** mới chạy `git commit`.
-- Chỉ commit đúng phần người dùng đã duyệt; không gộp thay đổi ngoài phạm vi.
+
+- **Do not commit on your own.** Only _suggest_ a commit: summarize the change + propose a conventional message, then **wait for user approval** before running `git commit`.
+- Commit only the parts the user approved; do not bundle out-of-scope changes.
 
 ---
 
 ## Naming
 
-- Hàm/biến/method: **camelCase** (`getCurrentUser`, `loadConversations`).
-- Class/type/component: **PascalCase** (`AuthService`, `ChatMessage`).
-- File: **tên ngắn** (thư mục mang ngữ cảnh) — `chat/create.ts`. Component React: PascalCase. Model file: camelCase số ít (`conversation.ts`).
-- Cột DB: **camelCase trong nháy kép** (`"userId"`, `"createdAt"`) — không snake_case.
-- Package: `@mera/<name>` lowercase.
+- Functions/variables/methods: **camelCase** (`getCurrentUser`, `loadConversations`).
+- Classes/types/components: **PascalCase** (`AuthService`, `ChatMessage`).
+- Files: **short names** (directories carry context) — `chat/create.ts`. React components: PascalCase. Model files: singular camelCase (`conversation.ts`).
+- DB columns: **camelCase in double quotes** (`"userId"`, `"createdAt"`) — no snake_case.
+- Packages: `@mera/<name>` lowercase.
 
 ## Architecture Patterns
 
@@ -70,43 +77,45 @@ Bias về cẩn trọng hơn tốc độ; task nhỏ thì dùng phán đoán.
 ```
 apps/web/       # Vite React SPA: src/modules/<cap>, components/, libs/, routes/
 apps/server/    # Hono host: api/{middleware,trpc,webapi,rest}, services/, modules/
-packages/       # @mera/{types,const,utils,db,config,auth,trpc,ai,context,file,rag,prompts,agent-runtime,openapi}
+packages/       # @mera/{types,const,utils,db,config,auth,trpc,model-catalog,model-runtime,observability,context,file,rag,prompts,agent-runtime,openapi}
 ```
 
-Phụ thuộc một chiều: `apps/*` → `packages/*`. Package **không** import `apps/*`.
+One-way dependency: `apps/*` → `packages/*`. Packages **never** import `apps/*`.
 
-### Capability = quy ước thư mục
+### Capability = directory convention
 
-Capability **không** phải một package. Nó là cặp thư mục khớp tên:
+A capability is **not** a package. It is a matching pair of directories:
 
 ```
-apps/server/src/api/trpc/<cap>/index.ts   # router mỏng: validate + quyền + gọi service
-apps/server/src/services/<cap>/index.ts   # business logic + DB access (không đụng req/res)
-packages/db/src/schemas/                  # bảng của mọi capability
+apps/server/src/api/trpc/<cap>/index.ts   # thin router: validate + authorize + call service
+apps/server/src/services/<cap>/index.ts   # business logic + DB access (never touches req/res)
+packages/db/src/schemas/                  # tables for every capability
 ```
 
-Capability khác muốn đọc dữ liệu → gọi hàm public ở `services/<cap>/index.ts`, **không** import repository/model trực tiếp.
+Another capability that needs data → call a public function in `services/<cap>/index.ts`, **never** import its repository/model directly.
 
 ### Data layer (`@mera/db`)
 
-- `schemas/` — pgTable (Drizzle), camelCase quoted; zod sinh bằng `drizzle-zod`.
-- `models/` — CRUD một bảng. `repositories/` — query phức tạp, cross-table.
-- Không leak row DB ra wire: map sang type ở `@mera/types`.
+- `schemas/` — pgTable (Drizzle), camelCase quoted; zod generated with `drizzle-zod`.
+- `models/` — single-table CRUD. `repositories/` — complex, cross-table queries.
+- Never leak DB rows the wire: map to types in `@mera/types`.
 
-### Ranh giới AI
+### AI boundaries
 
-- `@mera/ai` — gọi model (providers, streaming, tokens, embeddings). Không HTTP, không DB, không tool.
-- `@mera/context` — dựng ngữ cảnh. `@mera/agent-runtime` — vòng lặp agent.
-- Mọi lượt chat chạy qua `@mera/agent-runtime`; preset task (title/dịch/tóm tắt) gọi `@mera/ai` thẳng.
+- `@mera/model-runtime` — provider adapters, streaming, tokens, structured output, model listing. No DB, no tools.
+- `@mera/model-catalog` — static provider/model cards. No SDK dependency.
+- `@mera/observability` — metadata-only OTel instrumentation and sanitized log bridge; never captures content.
+- `@mera/context` — builds context. `@mera/agent-runtime` — agent loop.
+- Every chat turn goes through `@mera/agent-runtime`; preset tasks (title/translation/summary) call `@mera/model-runtime` directly.
 
 ---
 
 ## Error Handling
 
-- Mọi `try/catch` phải log trước khi rethrow — không `except: raise` trống.
-- Dùng `AppError`/`TRPCError` với `code` chuẩn; router/service ánh xạ lỗi có ngữ cảnh (id, hàm, việc đang làm).
-- Background job (`setTimeout`/queue) log lỗi, **không** rethrow.
-- Không `catch` rỗng; tối thiểu `catch (e)` rồi log.
+- Every `try/catch` must log before rethrowing — no empty `except: raise`.
+- Use `AppError`/`TRPCError` with standard `code`; router/service maps errors with context (id, function, operation).
+- Background jobs (`setTimeout`/queue) log errors, **do not** rethrow.
+- No empty `catch`; at minimum `catch (e)` then log.
 
 ## Comments
 
@@ -118,20 +127,20 @@ Capability khác muốn đọc dữ liệu → gọi hàm public ở `services/<
 ## Frontend Conventions
 
 - **Services** class-singleton (`export default new APIService()`).
-- State: React Context cho auth; layout-level state qua `useOutletContext()`.
-- Routing: React Router, `ChatLayout` bọc các route cần đăng nhập.
-- Feature theo **module** `src/modules/<cap>` (user|chat|knowledge|agent), không dùng `features/`; transport ở `src/libs/`.
-- `components/ui/` chỉ chứa shadcn primitive (lowercase, generated). Component feature ở `src/modules/<cap>/components/`. Import: `import { Button } from "@/components/ui/button"`.
-- Cỡ chữ responsive: `html { font-size: clamp(13px, 1.061vw, 16px); }`.
+- State: React Context for auth; layout-level state via `useOutletContext()`.
+- Routing: React Router, `ChatLayout` wraps authenticated routes.
+- Features by **module** `src/modules/<cap>` (user|chat|knowledge|agent|memory), no `features/`; transport in `src/libs/`.
+- `components/ui/` contains shadcn primitives only (lowercase, generated). Feature components in `src/modules/<cap>/components/`. Import: `import { Button } from "@/components/ui/button"`.
+- Responsive font size: `html { font-size: clamp(13px, 1.061vw, 16px); }`.
 
 ## Environment
 
-- Dùng **pnpm** (qua `corepack`), workspace `apps/*` + `packages/*`. Không `npm install` (không còn `package-lock.json`).
-- **Frontend** dev server: port **5173**. **Server** (Hono): port **3001** (`BACKEND_PORT`). Cả hai đọc chung `.env`.
-- Port 5173 bị chiếm → **hỏi người dùng** kill process cũ, không tự đổi port.
+- Use **pnpm** (via `corepack`), workspace `apps/*` + `packages/*`. No `npm install` (no `package-lock.json` anymore).
+- **Frontend** dev server: port **5173**. **Server** (Hono): port **3001** (`BACKEND_PORT`). Both read the shared `.env`.
+- Port 5173 occupied → **ask the user** to kill the old process; do not change the port on your own.
 
 ## Tests
 
-- Đặt trong `__tests__/` cạnh code, file `*.test.ts` (không rải `*.test.ts` lẻ).
-- Backend: Vitest + Supertest với Postgres thật; chỉ mock HTTP bên ngoài.
-- Sửa bug bắt đầu bằng test tái hiện lỗi.
+- Put tests in `__tests__/` next to the code, filename `*.test.ts` (do not scatter `*.test.ts` files).
+- Backend: Vitest + Supertest with real Postgres; mock external HTTP only.
+- Every bug fix starts with a test that reproduces the bug.

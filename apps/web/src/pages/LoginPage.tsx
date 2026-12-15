@@ -63,7 +63,7 @@ export default function LoginPage() {
       subtitle={
         isLogin
           ? 'Welcome back. Pick up where you left off.'
-          : 'Start learning with your own documents in minutes.'
+          : 'Build your personal team of agents in minutes.'
       }
       footer={
         <p className="text-text-muted text-center text-sm leading-relaxed">

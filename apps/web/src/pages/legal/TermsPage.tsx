@@ -26,9 +26,10 @@ export default function TermsPage() {
 
       <LegalSection heading="2. What Mera does">
         <p>
-          Mera is an AI-assisted learning tool. You upload or connect study documents, ask
-          questions, and receive answers generated with the help of large language models. Documents
-          you add may be indexed so answers can cite them.
+          Mera is an AI agent platform. You create and configure agents, add documents or other
+          knowledge sources, ask questions, and receive answers generated with the help of large
+          language models. Content you add may be indexed so agents can retrieve it and cite
+          sources.
         </p>
       </LegalSection>
 
