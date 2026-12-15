@@ -5,6 +5,7 @@ WORKDIR /app
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
 COPY tsconfig.base.json ./
 COPY packages ./packages
+COPY apps/server ./apps/server
 COPY apps/web ./apps/web
 RUN pnpm install --frozen-lockfile
 
