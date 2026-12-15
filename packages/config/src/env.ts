@@ -109,11 +109,49 @@ const schema = z.object({
 
   // Base URL the server uses to call its own async router; defaults to AUTH_BASE_URL.
   INTERNAL_APP_URL: z.string().default(''),
+
+  // Observability is opt-in and metadata-only. Prompt/completion content is
+  // never captured. OTLP endpoints point at the local collector.
+  ENABLE_TELEMETRY: z.string().default('false'),
+  OTEL_SERVICE_NAME: z.string().default('mera-server'),
+  OTEL_SERVICE_VERSION: z.string().default('1.0.0'),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().default('http://localhost:4318'),
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_HEADERS: z.string().default(''),
+  OTEL_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
+  OTEL_TRACES_ENABLED: z.string().default('true'),
+  OTEL_METRICS_ENABLED: z.string().default('true'),
+  OTEL_LOGS_ENABLED: z.string().default('true'),
 });
 
 const raw = schema.parse(process.env);
 
 const truthy = (value: string) => ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+
+/** Parses the OTLP `key=value,key2=value2` header format without logging values. */
+function parseOtlpHeaders(value: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const entry of value.split(',')) {
+    const separator = entry.indexOf('=');
+    if (separator <= 0) continue;
+    const key = entry.slice(0, separator).trim();
+    if (key === '') continue;
+    const rawValue = entry.slice(separator + 1).trim();
+    try {
+      headers[key] = decodeURIComponent(rawValue);
+    } catch {
+      headers[key] = rawValue;
+    }
+  }
+  return headers;
+}
+
+function signalEndpoint(base: string, explicit: string, path: string): string {
+  if (explicit !== '') return explicit;
+  return `${base.replace(/\/+$/, '')}${path}`;
+}
 
 /** Parsed, fail-fast process environment. Only place that reads `process.env`. */
 export const env = {
@@ -177,5 +215,37 @@ export const env = {
   },
   internal: {
     appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
+  },
+  observability: {
+    enabled: truthy(raw.ENABLE_TELEMETRY),
+    service: {
+      name: raw.OTEL_SERVICE_NAME,
+      version: raw.OTEL_SERVICE_VERSION,
+      environment: appEnv,
+    },
+    signals: {
+      traces: truthy(raw.OTEL_TRACES_ENABLED),
+      metrics: truthy(raw.OTEL_METRICS_ENABLED),
+      logs: truthy(raw.OTEL_LOGS_ENABLED),
+    },
+    endpoints: {
+      traces: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+        '/v1/traces',
+      ),
+      metrics: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT,
+        '/v1/metrics',
+      ),
+      logs: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
+        '/v1/logs',
+      ),
+    },
+    headers: parseOtlpHeaders(raw.OTEL_EXPORTER_OTLP_HEADERS),
+    sampleRatio: raw.OTEL_TRACES_SAMPLE_RATE,
   },
 } as const;

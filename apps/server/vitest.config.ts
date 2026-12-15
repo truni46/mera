@@ -17,6 +17,9 @@ export default defineConfig({
       '@mera/model-runtime': fileURLToPath(
         new URL('../../packages/model-runtime/src', import.meta.url),
       ),
+      '@mera/observability': fileURLToPath(
+        new URL('../../packages/observability/src', import.meta.url),
+      ),
       '@mera/context': fileURLToPath(new URL('../../packages/context/src', import.meta.url)),
       '@mera/file': fileURLToPath(new URL('../../packages/file/src', import.meta.url)),
       '@mera/rag': fileURLToPath(new URL('../../packages/rag/src', import.meta.url)),

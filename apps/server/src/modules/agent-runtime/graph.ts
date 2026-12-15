@@ -7,9 +7,15 @@ import {
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { Annotation, END, getWriter, START, StateGraph } from '@langchain/langgraph';
 import { logger } from '@mera/config';
+import { context as otelContext, startAgentSpan, type ToolSpanContext } from '@mera/observability';
 import { defaultToolRegistry } from './builtins';
 import { formatAgentMessages } from './messages';
 import { buildSystemPrompt } from './prompt';
+import {
+  createLangChainTelemetryHandler,
+  type AgentTelemetryContext,
+  type LangChainTelemetryHandler,
+} from './telemetry';
 import {
   contentToString,
   executeToolCalls,
@@ -77,7 +83,13 @@ function reasoningText(chunk: AIMessageChunk): string {
  * graph serves both the buffered `run` and the streaming `stream` surfaces.
  * Multi-agent will arrive as subgraphs behind the same node shape.
  */
-function buildAgentGraph(model: BaseChatModel, tools: ToolDefinition[], registry: ToolRegistry) {
+function buildAgentGraph(
+  model: BaseChatModel,
+  tools: ToolDefinition[],
+  registry: ToolRegistry,
+  handler: LangChainTelemetryHandler,
+  toolContext: ToolSpanContext,
+) {
   const bound =
     tools.length > 0 && typeof model.bindTools === 'function'
       ? model.bindTools(toOpenAITools(tools))
@@ -88,7 +100,8 @@ function buildAgentGraph(model: BaseChatModel, tools: ToolDefinition[], registry
       const write = getWriter(config);
       const chunks: AIMessageChunk[] = [];
 
-      for await (const chunk of await bound.stream(state.messages)) {
+      const stream = await bound.stream(state.messages, { callbacks: [handler] });
+      for await (const chunk of stream) {
         chunks.push(chunk);
         const text = messageText(chunk);
         if (text !== '') write?.({ type: 'text', text });
@@ -118,7 +131,7 @@ function buildAgentGraph(model: BaseChatModel, tools: ToolDefinition[], registry
 
       for (const record of records) write?.({ type: 'tool_call', call: { ...record } });
 
-      const messages = await executeToolCalls(calls, registry);
+      const messages = await executeToolCalls(calls, registry, toolContext);
       messages.forEach((message, index) => {
         const record = records[index];
         if (record === undefined) return;
@@ -165,10 +178,16 @@ function collectToolCalls(messages: BaseMessage[]): ToolCallRecord[] {
 }
 
 /** Resolves the granted tools and the graph for a run. */
-function prepare(model: BaseChatModel, config: AgentRuntimeConfig, request: AgentRunRequest) {
+function prepare(
+  model: BaseChatModel,
+  config: AgentRuntimeConfig,
+  request: AgentRunRequest,
+  handler: LangChainTelemetryHandler,
+  toolContext: ToolSpanContext,
+) {
   const registry = config.registry ?? defaultToolRegistry;
   const tools = registry.resolve(config.tools ?? []);
-  const graph = buildAgentGraph(model, tools, registry);
+  const graph = buildAgentGraph(model, tools, registry, handler, toolContext);
   const messages = formatAgentMessages(
     buildSystemPrompt(config.instructions, tools, config.knowledgeContext, config.memoryContext),
     request.history ?? [],
@@ -181,24 +200,51 @@ export async function runAgent(
   model: BaseChatModel,
   config: AgentRuntimeConfig,
   request: AgentRunRequest,
+  telemetry?: AgentTelemetryContext,
 ): Promise<AgentRunResult> {
-  const prepared = prepare(model, config, request);
-  const result = await prepared.graph.invoke(
-    { messages: prepared.messages },
-    { recursionLimit: config.recursionLimit ?? DEFAULT_RECURSION_LIMIT },
-  );
+  const agentSpan = startAgentSpan({
+    agentId: telemetry?.agentId,
+    conversationId: telemetry?.conversationId,
+    model: telemetry?.model,
+    provider: telemetry?.provider,
+  });
+  const handler = createLangChainTelemetryHandler({
+    ...telemetry,
+    parentContext: agentSpan.context,
+    stream: true,
+  });
+  const prepared = prepare(model, config, request, handler, {
+    agentId: telemetry?.agentId,
+    conversationId: telemetry?.conversationId,
+    parentContext: agentSpan.context,
+  });
 
-  const last = [...result.messages].reverse().find((message) => message instanceof AIMessage);
-  logger.info(
-    { steps: result.steps, tools: prepared.tools.map((tool) => tool.name) },
-    'agent turn finished',
-  );
+  try {
+    const result = await otelContext.with(agentSpan.context, () =>
+      prepared.graph.invoke(
+        { messages: prepared.messages },
+        { recursionLimit: config.recursionLimit ?? DEFAULT_RECURSION_LIMIT },
+      ),
+    );
 
-  return {
-    content: messageText(last),
-    steps: result.steps,
-    toolCalls: collectToolCalls(result.messages),
-  };
+    const last = [...result.messages].reverse().find((message) => message instanceof AIMessage);
+    const toolCalls = collectToolCalls(result.messages);
+    agentSpan.setSteps(result.steps);
+    agentSpan.end({ steps: result.steps, toolCalls: toolCalls.length });
+    logger.info(
+      { steps: result.steps, tools: prepared.tools.map((tool) => tool.name) },
+      'agent turn finished',
+    );
+
+    return {
+      content: messageText(last),
+      steps: result.steps,
+      toolCalls,
+    };
+  } catch (error) {
+    agentSpan.fail(error);
+    throw error;
+  }
 }
 
 /**
@@ -210,45 +256,75 @@ export async function* streamAgent(
   model: BaseChatModel,
   config: AgentRuntimeConfig,
   request: AgentRunRequest,
+  telemetry?: AgentTelemetryContext,
 ): AsyncGenerator<AgentEvent> {
-  const prepared = prepare(model, config, request);
-  const stream = await prepared.graph.stream(
-    { messages: prepared.messages },
-    {
-      streamMode: 'custom',
-      recursionLimit: config.recursionLimit ?? DEFAULT_RECURSION_LIMIT,
-    },
-  );
+  const agentSpan = startAgentSpan({
+    agentId: telemetry?.agentId,
+    conversationId: telemetry?.conversationId,
+    model: telemetry?.model,
+    provider: telemetry?.provider,
+  });
+  const handler = createLangChainTelemetryHandler({
+    ...telemetry,
+    parentContext: agentSpan.context,
+    stream: true,
+  });
+  const prepared = prepare(model, config, request, handler, {
+    agentId: telemetry?.agentId,
+    conversationId: telemetry?.conversationId,
+    parentContext: agentSpan.context,
+  });
 
   let content = '';
   let steps = 0;
   const records = new Map<string, ToolCallRecord>();
   const order: string[] = [];
+  let settled = false;
 
-  for await (const payload of stream) {
-    const event = payload as AgentEvent;
+  try {
+    const stream = await prepared.graph.stream(
+      { messages: prepared.messages },
+      {
+        streamMode: 'custom',
+        recursionLimit: config.recursionLimit ?? DEFAULT_RECURSION_LIMIT,
+      },
+    );
 
-    if (event.type === 'text') content += event.text;
-    else if (event.type === 'step') steps = event.steps;
-    else if (event.type === 'tool_call') {
-      records.set(event.call.id, event.call);
-      order.push(event.call.id);
-    } else if (event.type === 'tool_result') {
-      const record = records.get(event.call.id);
-      if (record !== undefined) {
-        record.output = event.call.output;
-        record.error = event.call.error;
+    for await (const payload of stream) {
+      const event = payload as AgentEvent;
+
+      if (event.type === 'text') content += event.text;
+      else if (event.type === 'step') steps = event.steps;
+      else if (event.type === 'tool_call') {
+        records.set(event.call.id, event.call);
+        order.push(event.call.id);
+      } else if (event.type === 'tool_result') {
+        const record = records.get(event.call.id);
+        if (record !== undefined) {
+          record.output = event.call.output;
+          record.error = event.call.error;
+        }
       }
+
+      yield event;
     }
 
-    yield event;
+    const toolCalls = order.map((id) => records.get(id) as ToolCallRecord);
+    agentSpan.setSteps(steps);
+    agentSpan.end({ steps, toolCalls: toolCalls.length });
+    settled = true;
+    logger.info({ steps }, 'agent turn streamed');
+    yield {
+      type: 'done',
+      content,
+      steps,
+      toolCalls,
+    };
+  } catch (error) {
+    settled = true;
+    agentSpan.fail(error);
+    throw error;
+  } finally {
+    if (!settled) agentSpan.fail(new Error('agent stream aborted'));
   }
-
-  logger.info({ steps }, 'agent turn streamed');
-  yield {
-    type: 'done',
-    content,
-    steps,
-    toolCalls: order.map((id) => records.get(id) as ToolCallRecord),
-  };
 }

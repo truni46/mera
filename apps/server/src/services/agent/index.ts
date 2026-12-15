@@ -131,10 +131,12 @@ export async function runTurn(
   const memoryContext = await memoryFor(db, authorId, request.input, {
     agentMemoryEnabled: agent.memoryEnabled ?? null,
   });
-  const result = await runAgent(await modelFor(db, authorId, agent), runtimeConfig(agent, context, memoryContext), {
-    input: request.input,
-    history: request.history ?? [],
-  });
+  const result = await runAgent(
+    await modelFor(db, authorId, agent),
+    runtimeConfig(agent, context, memoryContext),
+    { input: request.input, history: request.history ?? [] },
+    { agentId: agent.id, model: agent.model, provider: agent.provider },
+  );
   return { content: result.content, steps: result.steps, sources };
 }
 
@@ -150,10 +152,12 @@ export async function* streamTurn(
     agentMemoryEnabled: agent.memoryEnabled ?? null,
   });
 
-  for await (const event of streamAgent(await modelFor(db, authorId, agent), runtimeConfig(agent, context, memoryContext), {
-    input: request.input,
-    history: request.history ?? [],
-  })) {
+  for await (const event of streamAgent(
+    await modelFor(db, authorId, agent),
+    runtimeConfig(agent, context, memoryContext),
+    { input: request.input, history: request.history ?? [] },
+    { agentId: agent.id, model: agent.model, provider: agent.provider },
+  )) {
     yield event.type === 'done' ? { ...event, sources } : event;
   }
 }

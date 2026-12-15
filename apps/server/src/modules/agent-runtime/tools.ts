@@ -1,5 +1,6 @@
 import { ToolMessage } from '@langchain/core/messages';
 import type { ToolCall } from '@langchain/core/messages/tool';
+import { withToolSpan, type ToolSpanContext } from '@mera/observability';
 
 /**
  * A tool an agent can call. `parameters` is a JSON Schema object, the same
@@ -91,23 +92,18 @@ export { callId as toolCallId };
 export async function executeToolCalls(
   calls: ToolCall[],
   registry: ToolRegistry,
+  telemetry?: ToolSpanContext,
 ): Promise<ToolMessage[]> {
   return Promise.all(
     calls.map(async (call, index) => {
       const id = callId(call, index);
       const definition = registry.get(call.name);
 
-      if (definition === undefined) {
-        return new ToolMessage({
-          content: `Error: unknown tool "${call.name}".`,
-          tool_call_id: id,
-          name: call.name,
-          status: 'error',
-        });
-      }
-
       try {
-        const output = await definition.execute(call.args ?? {});
+        const output = await withToolSpan(call.name, telemetry, async () => {
+          if (definition === undefined) throw new Error(`unknown tool "${call.name}".`);
+          return definition.execute(call.args ?? {});
+        });
         return new ToolMessage({ content: output, tool_call_id: id, name: call.name });
       } catch (error) {
         return new ToolMessage({

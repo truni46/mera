@@ -224,5 +224,6 @@ export async function* streamMemoryAgent(
       recursionLimit: RECURSION_LIMIT,
     },
     { input: request.input, history: request.history ?? [] },
+    { agentId: 'memory-agent', model: env.llm.model, provider: env.llm.provider },
   );
 }

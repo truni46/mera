@@ -3,6 +3,7 @@ import { cors } from 'hono/cors';
 import { env } from '@mera/config';
 import { onError } from './middleware/error';
 import { requestId } from './middleware/requestId';
+import { telemetry } from './middleware/telemetry';
 import { authApi } from './auth';
 import { restApp } from './rest';
 import { trpc } from './trpc';
@@ -14,6 +15,7 @@ export function buildApi(): Hono {
   const api = new Hono();
 
   api.use('*', requestId());
+  api.use('*', telemetry());
   api.use(
     '*',
     cors({

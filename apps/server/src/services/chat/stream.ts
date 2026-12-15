@@ -153,6 +153,12 @@ export async function* streamChat(
         memoryContext,
       },
       { input: request.input, history: toHistory(history) },
+      {
+        ...(agentId === null ? {} : { agentId }),
+        conversationId,
+        model: modelName,
+        provider,
+      },
     )) {
       if (event.type === 'text') {
         content += event.text;

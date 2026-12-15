@@ -22,6 +22,7 @@
       "@mera/trpc": ["./packages/trpc/src"],
       "@mera/model-catalog": ["./packages/model-catalog/src"],
       "@mera/model-runtime": ["./packages/model-runtime/src"],
+      "@mera/observability": ["./packages/observability/src"],
       "@mera/context": ["./packages/context/src"],
       "@mera/file": ["./packages/file/src"],
       "@mera/rag": ["./packages/rag/src"],
