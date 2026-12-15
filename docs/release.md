@@ -22,20 +22,20 @@ Summary: **standard commits → semantic-release bumps version + creates tag + c
 
 Mera uses **semantic-release + commitlint** running on GitHub Actions, keeps the process of separating CI from release, and is simpler than LobeHub because there is only one artifact: the Docker image pair `web`/`server`.
 
-| File                            | Purpose                                                                                                                                                                              |
-| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `commitlint.config.mjs`         | Extends `@commitlint/config-conventional`; commits must follow Conventional Commits.                                                                                                 |
-| `.releaserc.cjs`                | semantic-release config: `main` (stable), `next` (prerelease) branches, `tagFormat: v${version}`, plugins `commit-analyzer`, `release-notes-generator`, `changelog`, `git`, `github`. |
-| `CHANGELOG.md`                  | Auto-generated changelog; do not edit manually.                                                                                                                                      |
-| `package.json`                  | Script `release: semantic-release`; the `version` field is the project's version.                                                                                                   |
-| `.github/workflows/ci.yml`      | PR + push `main`/`next`: commitlint (PR) → typecheck → build → test.                                                                                                                |
-| `.github/workflows/release.yml` | Push `main`/`next`: typecheck + test → `pnpm release` → build & push GHCR images for the tag just created.                                                                           |
+| File                            | Purpose                                                                                                                                                                                                            |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `commitlint.config.mjs`         | Extends `@commitlint/config-conventional`; commits must follow Conventional Commits.                                                                                                                               |
+| `.releaserc.cjs`                | semantic-release config: `main` (stable), `next` (prerelease) branches, `tagFormat: v${version}`, plugins `commit-analyzer`, `release-notes-generator`, `changelog`, `npm` (`npmPublish: false`), `git`, `github`. |
+| `CHANGELOG.md`                  | Auto-generated changelog; do not edit manually.                                                                                                                                                                    |
+| `package.json`                  | Script `release: semantic-release`; the `version` field is the project's version.                                                                                                                                  |
+| `.github/workflows/ci.yml`      | PR + push `main`/`next`: commitlint (PR) → typecheck → build → test.                                                                                                                                               |
+| `.github/workflows/release.yml` | Push `main`/`next`: typecheck + test → `pnpm release` → build & push GHCR images for the tag just created.                                                                                                         |
 
 Commit convention: **Conventional Commits** (`<type>(<scope>): <subject>`), e.g. `feat(chat): ...`, `fix(api): ...`, `docs: ...`. `feat` bumps minor, `fix`/`perf` bump patch, other types don't bump the version automatically.
 
 The project is in the **0.x (pre-stable)** stage. In `.releaserc.cjs`, `releaseRules` maps `breaking` to `minor`, so `!`/`BREAKING CHANGE` only bumps minor (`0.y.z` → `0.(y+1).0`) instead of jumping to `1.0.0`. When ready for stable, remove that rule from `.releaserc.cjs` then merge a breaking commit to reach `1.0.0`.
 
-The version is bumped in **root `package.json`** (the Mera app version), currently starting at `0.0.0`. Internal workspace packages remain private packages and are not yet published to npm, so they are not bumped along.
+The version is bumped in **root `package.json`** (the Mera app version) by `@semantic-release/npm` with `npmPublish: false`. Internal workspace packages remain private packages and are not yet published to npm, so they are not bumped along.
 
 ### What semantic-release does
 
