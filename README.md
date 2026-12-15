@@ -14,7 +14,10 @@
 
 ## Quick Start
 
-> 🚧 Coming soon.
+```bash
+pnpm install
+pnpm dev:all
+```
 
 ## Documentation
 
@@ -22,6 +25,7 @@
 - [Conventions](docs/conventions.md) — layout, naming, module and API conventions.
 - [Data model](docs/data-model.md) — database schema.
 - [API](docs/api.md) — HTTP surfaces and endpoints.
+- [Observability](docs/observability.md) — OTel traces/metrics/logs + self-hosted Langfuse (metadata-only).
 - [Release notes](docs/release.md) — what changed in each release.
 - [Repository rules](REPO-RULES.md) — rules with supporting evidence.
 

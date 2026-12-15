@@ -29,6 +29,13 @@
       "when": 1796800710249,
       "tag": "0003_opposite_thunderbolt",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797154248370,
+      "tag": "0004_nostalgic_doorman",
+      "breakpoints": true
     }
   ]
 }

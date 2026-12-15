@@ -1,6 +1,49 @@
-import { env } from '@mera/config';
-import { createHost } from './host';
+import { env, logger, setLogSink, setTraceContextProvider } from '@mera/config';
+import { initObservability } from '@mera/observability';
 
-createHost().listen(env.port, env.host, () => {
-  console.log(`server listening on ${env.host}:${env.port} (env=${env.appEnv})`);
+const observability = initObservability(env.observability);
+setTraceContextProvider(() => observability.traceContext());
+setLogSink((record) => observability.log(record));
+
+async function start(): Promise<void> {
+  // Load the host (and pg) after the SDK is ready so spans/logs have providers.
+  const [{ createHost }, { prefetchModelsDevCatalog }] = await Promise.all([
+    import('./host'),
+    import('./integrations/ai/modelsDev'),
+  ]);
+
+  // Warm the public model metadata cache before the first composer load.
+  prefetchModelsDevCatalog();
+
+  const server = createHost();
+  server.listen(env.port, env.host, () => {
+    logger.info(
+      {
+        env: env.appEnv,
+        host: env.host,
+        port: env.port,
+        telemetry: observability.enabled,
+      },
+      'server listening',
+    );
+  });
+
+  let closing = false;
+  const shutdown = (signal: string): void => {
+    if (closing) return;
+    closing = true;
+    logger.info({ signal }, 'shutting down server');
+    server.close(() => {
+      void observability.shutdown().finally(() => process.exit(0));
+    });
+    setTimeout(() => process.exit(1), 10_000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
+}
+
+start().catch((error: unknown) => {
+  logger.error({ err: error }, 'failed to start server');
+  process.exitCode = 1;
 });

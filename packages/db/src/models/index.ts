@@ -1,4 +1,5 @@
 export * from './agent';
+export * from './aiProvider';
 export * from './apiKey';
 export * from './conversation';
 export * from './memory';

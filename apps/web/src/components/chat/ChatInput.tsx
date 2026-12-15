@@ -6,9 +6,24 @@ import {
   type KeyboardEvent,
   type ClipboardEvent,
 } from 'react';
-import { ArrowUp, FileText, Mic, Plus, Square, X } from 'lucide-react';
+import {
+  ArrowUp,
+  Bot,
+  Check,
+  ChevronDown,
+  FileText,
+  KeyRound,
+  Plus,
+  Search,
+  Square,
+  X,
+} from 'lucide-react';
+import ProviderIcon from '../ProviderIcon';
 import SlashCommandMenu from './SlashCommandMenu';
+import ModelHoverCard from './ModelHoverCard';
 import { DocumentPickerModal } from '@/modules/knowledge';
+import { useAgents } from '@/modules/agent';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import {
   Attachment,
   AttachmentAction,
@@ -17,8 +32,20 @@ import {
   AttachmentMedia,
   AttachmentTitle,
 } from '@/components/ui/attachment';
-import { InputGroup, InputGroupButton } from '@/components/ui/input-group';
-import type { DocumentItem } from '../../types';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import modelService from '../../services/modelService';
+import type {
+  ChatModelOption,
+  DocumentItem,
+  ModelCatalog,
+  ModelSelection,
+  ReasoningEffort,
+} from '../../types';
 
 interface SlashCommand {
   [key: string]: unknown;
@@ -100,9 +127,103 @@ function getFileColorConfig(filename?: string): { bg: string; icon: string } {
 
 type AttachedDoc = DocumentItem & { active?: boolean };
 
+const STORAGE_KEY = 'mera:model-selection';
+
+const EFFORT_OPTIONS: { label: string; value: ReasoningEffort }[] = [
+  { label: 'Low', value: 'low' },
+  { label: 'Medium', value: 'medium' },
+  { label: 'High', value: 'high' },
+];
+
+function readStoredSelection(): ModelSelection | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+
+    const parsed = JSON.parse(raw) as Partial<ModelSelection>;
+    if (typeof parsed.provider !== 'string' || typeof parsed.model !== 'string') return null;
+
+    return {
+      ...(parsed.effort === undefined ? {} : { effort: parsed.effort }),
+      model: parsed.model,
+      name: parsed.name ?? parsed.model,
+      provider: parsed.provider,
+      providerLabel: parsed.providerLabel ?? parsed.provider,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Chat models are the only choices the composer can send a turn with. */
+function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
+  return catalog.providers.flatMap((entry) =>
+    entry.models
+      .filter((model) => model.type === 'chat')
+      .map((model) => ({
+        model: model.id,
+        name: model.name,
+        provider: entry.provider,
+        providerLabel: entry.label,
+        ...(model.reasoningEfforts === undefined
+          ? {}
+          : { reasoningEfforts: model.reasoningEfforts }),
+        ...(model.contextWindowTokens === undefined
+          ? {}
+          : { contextWindowTokens: model.contextWindowTokens }),
+        ...(model.maxOutput === undefined ? {} : { maxOutput: model.maxOutput }),
+        ...(model.modalities === undefined ? {} : { modalities: model.modalities }),
+        ...(model.pricing === undefined ? {} : { pricing: model.pricing }),
+        ...(model.releasedAt === undefined ? {} : { releasedAt: model.releasedAt }),
+      })),
+  );
+}
+
+/** Keeps the effort only while the selected model accepts it. */
+function keepSupportedEffort(
+  option: { reasoningEfforts?: ReasoningEffort[] },
+  previous: ModelSelection | null,
+): ReasoningEffort | undefined {
+  const efforts = option.reasoningEfforts;
+  if (efforts === undefined || efforts.length === 0) return undefined;
+  if (previous?.effort !== undefined && efforts.includes(previous.effort)) return previous.effort;
+
+  return efforts.includes('high') ? 'high' : efforts[0];
+}
+
+/** Prefer the stored choice when the server still offers it, else the default. */
+function resolveSelection(
+  previous: ModelSelection | null,
+  options: ChatModelOption[],
+  current: ModelCatalog['current'],
+): ModelSelection | null {
+  if (options.length === 0) return null;
+
+  const stored = previous
+    ? options.find(
+        (option) => option.provider === previous.provider && option.model === previous.model,
+      )
+    : undefined;
+  if (stored) {
+    return { ...stored, effort: keepSupportedEffort(stored, previous) };
+  }
+
+  const preferred =
+    current === null
+      ? undefined
+      : options.find(
+          (option) => option.provider === current.provider && option.model === current.model,
+        );
+
+  const first = preferred ?? options[0];
+  return { ...first, effort: keepSupportedEffort(first, previous) };
+}
+
 interface ChatInputProps {
   conversationId: string | null;
-  onSend: (message: string) => void;
+  /** Agent bound to the open conversation, so the picker shows it again. */
+  conversationAgentId?: string | null;
+  onSend: (message: string, selection?: ModelSelection, agentId?: string | null) => void;
   disabled?: boolean;
   selectedDocs?: AttachedDoc[];
   onDocumentsConfirm: (docs: DocumentItem[]) => void;
@@ -113,6 +234,7 @@ interface ChatInputProps {
 
 export default function ChatInput({
   conversationId,
+  conversationAgentId = null,
   onSend,
   disabled = false,
   selectedDocs = [],
@@ -154,6 +276,71 @@ export default function ChatInput({
   const [showDocPicker, setShowDocPicker] = useState(false);
   const editorRef = useRef<HTMLDivElement>(null);
   const isComposing = useRef(false);
+  const [catalog, setCatalog] = useState<ModelCatalog | null>(null);
+  const [selection, setSelection] = useState<ModelSelection | null>(readStoredSelection);
+  const [modelOpen, setModelOpen] = useState(false);
+  const [modelQuery, setModelQuery] = useState('');
+  const [agentId, setAgentId] = useState<string | null>(conversationAgentId);
+  const agents = useAgents();
+
+  // A conversation remembers its agent; the picker follows the open thread.
+  useEffect(() => {
+    setAgentId(conversationAgentId);
+  }, [conversationId, conversationAgentId]);
+
+  useEffect(() => {
+    let active = true;
+
+    modelService
+      .list()
+      .then((data) => {
+        if (!active) return;
+        setCatalog(data);
+        setSelection((previous) => resolveSelection(previous, chatOptionsFrom(data), data.current));
+      })
+      .catch((error: unknown) => {
+        // The composer still sends with the deployment default when this fails.
+        console.warn('[ChatInput] failed to load chat models:', error);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (selection === null) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(selection));
+    } catch (error) {
+      console.warn('[ChatInput] failed to persist model selection:', error);
+    }
+  }, [selection]);
+
+  const chooseModel = (option: ChatModelOption) => {
+    setSelection((previous) => ({ ...option, effort: keepSupportedEffort(option, previous) }));
+  };
+
+  const chooseEffort = (effort: ReasoningEffort) => {
+    setSelection((previous) => (previous === null ? previous : { ...previous, effort }));
+  };
+
+  const effortAvailable = (selection?.reasoningEfforts?.length ?? 0) > 0;
+  const activeAgent = agents.data?.find((agent) => agent.id === agentId) ?? null;
+
+  // The picker searches display names, raw ids and provider names.
+  const modelOptions = catalog === null ? [] : chatOptionsFrom(catalog);
+  const modelQueryTrimmed = modelQuery.trim().toLowerCase();
+  const filteredModels =
+    modelQueryTrimmed === ''
+      ? modelOptions
+      : modelOptions.filter(
+          (option) =>
+            option.name.toLowerCase().includes(modelQueryTrimmed) ||
+            option.model.toLowerCase().includes(modelQueryTrimmed) ||
+            option.providerLabel.toLowerCase().includes(modelQueryTrimmed) ||
+            option.provider.toLowerCase().includes(modelQueryTrimmed),
+        );
 
   useEffect(() => {
     if (message.startsWith('/')) {
@@ -219,7 +406,7 @@ export default function ChatInput({
       if (cmd && cmd.resolved !== cmd.raw) {
         toSend = cmd.resolved + toSend.slice(cmd.raw.length);
       }
-      onSend(toSend);
+      onSend(toSend, selection ?? undefined, agentId);
       setMessage('');
       setAttachedDocs([]);
       if (editorRef.current) {
@@ -281,7 +468,7 @@ export default function ChatInput({
   return (
     <div className="bg-transparent p-4">
       <div className="mx-auto max-w-3xl">
-        <InputGroup className="border-border has-[[data-slot=input-group-control]:focus-visible]:border-border h-auto flex-col items-stretch gap-0 rounded-3xl bg-white py-0 shadow-lg transition-shadow hover:shadow-xl has-[[data-slot=input-group-control]:focus-visible]:ring-0">
+        <div className="border-border rounded-2xl border bg-white shadow-sm transition-shadow focus-within:shadow-md">
           {visibleDocs.length > 0 && (
             <div className="flex flex-wrap gap-2 px-3 pt-3 pb-1">
               {visibleDocs.map((doc) => {
@@ -308,75 +495,218 @@ export default function ChatInput({
             </div>
           )}
 
-          <div className="flex items-end gap-1 p-2">
-            <div className="flex shrink-0 items-center gap-0.5">
-              <InputGroupButton
-                size="icon-sm"
-                className="rounded-full"
-                aria-label="Add documents"
-                onClick={() => setShowDocPicker(true)}
-              >
-                <Plus />
-              </InputGroupButton>
-            </div>
+          <div className="relative px-4 pt-4">
+            <SlashCommandMenu<SlashCommand>
+              items={filteredCommands}
+              selectedIndex={selectedIndex}
+              visible={showCommands}
+              position="top"
+              onSelect={(item) => selectCommand(item)}
+              onHover={(index) => setSelectedIndex(index)}
+            />
 
-            <div className="relative min-w-0 flex-1 pt-2">
-              <SlashCommandMenu<SlashCommand>
-                items={filteredCommands}
-                selectedIndex={selectedIndex}
-                visible={showCommands}
-                position="top"
-                onSelect={(item) => selectCommand(item)}
-                onHover={(index) => setSelectedIndex(index)}
-              />
-
-              <div
-                ref={editorRef}
-                data-slot="input-group-control"
-                contentEditable={!disabled}
-                onInput={handleInput}
-                onKeyDown={handleKeyDown}
-                onPaste={handlePaste}
-                onCompositionStart={() => {
-                  isComposing.current = true;
-                }}
-                onCompositionEnd={() => {
-                  isComposing.current = false;
-                  handleInput();
-                }}
-                data-placeholder="Say something..."
-                className="chat-editor text-text-primary empty:before:text-text-muted mb-1 ml-1 max-h-[200px] w-full resize-none overflow-y-auto bg-transparent text-sm leading-normal wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50 md:text-base"
-                role="textbox"
-                style={{ minHeight: '24px', lineHeight: 1.5 }}
-              />
-            </div>
-
-            {isStreaming ? (
-              <InputGroupButton
-                size="icon-sm"
-                variant="destructive"
-                className="rounded-full"
-                aria-label="Stop response"
-                title="Dừng phản hồi"
-                onClick={onStop}
-              >
-                <Square className="fill-current" />
-              </InputGroupButton>
-            ) : (
-              <InputGroupButton
-                size="icon-sm"
-                variant={canSend ? 'default' : 'ghost'}
-                className="rounded-full"
-                aria-label={canSend ? 'Send message' : 'Record'}
-                title={canSend ? 'Send message' : 'Record'}
-                disabled={!canSend}
-                onClick={handleSend}
-              >
-                {canSend ? <ArrowUp /> : <Mic />}
-              </InputGroupButton>
-            )}
+            <div
+              ref={editorRef}
+              contentEditable={!disabled}
+              onInput={handleInput}
+              onKeyDown={handleKeyDown}
+              onPaste={handlePaste}
+              onCompositionStart={() => {
+                isComposing.current = true;
+              }}
+              onCompositionEnd={() => {
+                isComposing.current = false;
+                handleInput();
+              }}
+              data-placeholder="Ask something ..."
+              className="chat-editor text-text-primary empty:before:text-text-muted max-h-[200px] min-h-[24px] w-full resize-none overflow-y-auto bg-transparent text-sm wrap-break-word whitespace-pre-wrap empty:before:content-[attr(data-placeholder)] focus:outline-none disabled:cursor-not-allowed disabled:opacity-50"
+              role="textbox"
+              style={{ lineHeight: 1.5 }}
+            />
           </div>
-        </InputGroup>
+
+          <div className="flex items-center justify-between gap-2 px-2 pt-2 pb-2">
+            <div className="flex min-w-0 items-center">
+              <button
+                type="button"
+                aria-label="Add documents"
+                title="Add documents"
+                onClick={() => setShowDocPicker(true)}
+                className="text-text-secondary hover:text-text-primary flex size-9 shrink-0 items-center justify-center rounded-xl transition-colors hover:bg-gray-100"
+              >
+                <Plus className="size-[18px]" />
+              </button>
+
+              {catalog !== null && modelOptions.length === 0 ? (
+                <a
+                  href="/settings"
+                  className="text-text-secondary hover:text-text-primary flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
+                >
+                  <KeyRound className="size-4 shrink-0" />
+                  Add an API key
+                </a>
+              ) : (
+                <Popover
+                  open={modelOpen}
+                  onOpenChange={(open) => {
+                    setModelOpen(open);
+                    if (!open) setModelQuery('');
+                  }}
+                >
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      disabled={catalog === null || modelOptions.length === 0}
+                      className="text-text-secondary hover:text-text-primary flex h-9 min-w-0 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100 disabled:cursor-default disabled:opacity-60"
+                    >
+                      {selection !== null && <ProviderIcon provider={selection.provider} />}
+                      <span className="max-w-[230px] truncate">
+                        {selection?.name ?? 'Select model'}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent className="w-[340px] p-0">
+                    <div className="border-border flex items-center gap-2 border-b px-3 py-2">
+                      <Search className="text-text-muted size-4 shrink-0" />
+                      <input
+                        autoFocus
+                        value={modelQuery}
+                        onChange={(event) => setModelQuery(event.target.value)}
+                        placeholder="Search model or provider"
+                        aria-label="Search model or provider"
+                        className="text-text-primary placeholder:text-text-muted w-full bg-transparent text-sm outline-none"
+                      />
+                    </div>
+                    <div className="custom-scrollbar max-h-72 overflow-y-auto p-1">
+                      {filteredModels.length === 0 ? (
+                        <p className="text-text-muted px-2 py-3 text-sm">
+                          No model matches “{modelQuery.trim()}”
+                        </p>
+                      ) : (
+                        filteredModels.map((option) => {
+                          const active =
+                            selection?.provider === option.provider &&
+                            selection?.model === option.model;
+
+                          return (
+                            <ModelHoverCard
+                              key={`${option.provider}/${option.model}`}
+                              model={option}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  chooseModel(option);
+                                  setModelOpen(false);
+                                  setModelQuery('');
+                                }}
+                                className={`hover:bg-muted flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm transition-colors ${
+                                  active ? 'bg-muted font-medium' : ''
+                                }`}
+                              >
+                                <ProviderIcon provider={option.provider} />
+                                <span className="truncate">{option.name}</span>
+                                {active && (
+                                  <Check className="text-primary ml-auto size-4 shrink-0" />
+                                )}
+                              </button>
+                            </ModelHoverCard>
+                          );
+                        })
+                      )}
+                    </div>
+                  </PopoverContent>
+                </Popover>
+              )}
+
+              {effortAvailable && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <button
+                      type="button"
+                      className="text-text-secondary hover:text-text-primary flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
+                    >
+                      <span>
+                        {EFFORT_OPTIONS.find((option) => option.value === selection?.effort)
+                          ?.label ?? 'High'}
+                      </span>
+                      <ChevronDown className="size-4 shrink-0" />
+                    </button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="start">
+                    {EFFORT_OPTIONS.map((option) => (
+                      <DropdownMenuItem
+                        key={option.value}
+                        onSelect={() => chooseEffort(option.value)}
+                      >
+                        {option.label}
+                        {selection?.effort === option.value && <Check className="ml-auto size-4" />}
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+            </div>
+
+            <div className="flex shrink-0 items-center gap-1">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label="Select agent"
+                    title="Select agent"
+                    className="text-text-secondary hover:text-text-primary flex h-9 min-w-0 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
+                  >
+                    <Bot className="size-4 shrink-0" />
+                    <span className="max-w-[140px] truncate">{activeAgent?.name ?? 'Agent'}</span>
+                    <ChevronDown className="size-4 shrink-0" />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-56">
+                  <DropdownMenuItem onSelect={() => setAgentId(null)}>
+                    <span>Default assistant</span>
+                    {agentId === null && <Check className="ml-auto size-4" />}
+                  </DropdownMenuItem>
+                  {(agents.data ?? []).map((agent) => (
+                    <DropdownMenuItem key={agent.id} onSelect={() => setAgentId(agent.id)}>
+                      <span className="max-w-[200px] truncate">{agent.name}</span>
+                      {agentId === agent.id && <Check className="ml-auto size-4" />}
+                    </DropdownMenuItem>
+                  ))}
+                  {agents.data !== undefined && agents.data.length === 0 && (
+                    <div className="text-text-muted px-2 py-1.5 text-xs">No agents yet</div>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+
+              {isStreaming ? (
+                <button
+                  type="button"
+                  aria-label="Stop response"
+                  title="Dừng phản hồi"
+                  onClick={onStop}
+                  className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
+                >
+                  <Square className="size-4 fill-current" />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  aria-label="Send message"
+                  title="Send message"
+                  disabled={!canSend}
+                  onClick={handleSend}
+                  className={`flex size-9 shrink-0 items-center justify-center rounded-xl text-white transition-colors ${
+                    canSend ? 'bg-gray-900 hover:bg-gray-800' : 'cursor-not-allowed bg-gray-300'
+                  }`}
+                >
+                  <ArrowUp className="size-[18px]" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
 
         <div className="text-text-muted mt-3 text-center text-xs font-medium opacity-80 md:text-sm">
           Mera can make mistakes, please check the response.

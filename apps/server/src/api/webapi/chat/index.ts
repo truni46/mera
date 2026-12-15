@@ -3,18 +3,25 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
+import { isSelectableChatModel } from '../../../integrations/ai/models';
+import { modelCatalog } from '../../../services/aiProvider';
 import { streamChat } from '../../../services/chat/stream';
 
 const chatBody = z.object({
   message: z.string().min(1),
   conversationId: z.string().nullable().optional(),
   documentIds: z.array(z.string()).optional(),
+  provider: z.string().optional(),
+  model: z.string().optional(),
+  effort: z.enum(['low', 'medium', 'high']).optional(),
+  agentId: z.string().nullable().optional(),
 });
 
 /**
  * SSE chat turn. Lives on the webapi surface because tRPC responses are single
  * JSON payloads; the generator in `services/chat/stream.ts` does the work and
- * each yielded event is written as one `data:` frame.
+ * each yielded event is written as one `data:` frame. The model catalog itself
+ * is served by `GET /webapi/models`.
  */
 export const chatWebapi = new Hono();
 
@@ -27,6 +34,17 @@ chatWebapi.post('/completions', async (c) => {
     return c.json({ detail: parsed.error.issues[0]?.message ?? 'Invalid payload' }, 422);
   }
 
+  const { provider, model } = parsed.data;
+  if ((provider === undefined) !== (model === undefined)) {
+    return c.json({ detail: 'provider and model must be sent together' }, 422);
+  }
+  if (provider !== undefined && model !== undefined) {
+    const catalog = await modelCatalog(db, session.user.id);
+    if (!isSelectableChatModel(catalog.providers, provider, model)) {
+      return c.json({ detail: `Unsupported model: ${provider}/${model}` }, 422);
+    }
+  }
+
   c.header('Cache-Control', 'no-cache');
   return streamSSE(c, async (stream) => {
     try {
@@ -34,6 +52,9 @@ chatWebapi.post('/completions', async (c) => {
         input: parsed.data.message,
         conversationId: parsed.data.conversationId ?? null,
         documentIds: parsed.data.documentIds,
+        ...(provider !== undefined && model !== undefined ? { model, provider } : {}),
+        ...(parsed.data.effort === undefined ? {} : { effort: parsed.data.effort }),
+        ...(parsed.data.agentId === undefined ? {} : { agentId: parsed.data.agentId }),
       })) {
         await stream.writeSSE({ data: JSON.stringify(event) });
       }

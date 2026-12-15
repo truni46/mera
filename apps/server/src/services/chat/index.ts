@@ -22,6 +22,7 @@ function toSummary(row: ConversationRow): ConversationSummary {
   return {
     id: row.id,
     title: row.title ?? '',
+    agentId: row.agentId,
     userId: row.userId,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

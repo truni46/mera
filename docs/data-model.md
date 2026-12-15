@@ -50,6 +50,10 @@ Ký hiệu type theo Drizzle. Cột chung `id/createdAt/updatedAt/accessedAt/del
 **`userSettings`** — 1-1 với user (`id` = FK users):
 `tts`, `hotkey`, `keyVaults` (text), `general`, `languageModel`, `systemAgent`, `defaultAgent`, `memory`, `tool`, `image`, `notification` — đều jsonb.
 
+**`aiProviders`** — BYOK: một credential cho mỗi cặp (user, provider):
+`id`, `userId` (FK cascade), `provider`, `apiKeyEncrypted` (AES-256-GCM, dạng `iv.tag.ciphertext`), `keyHint` (4 ký tự cuối để hiển thị lại), `baseUrl` (nullable) + `timestamps`; unique `(userId, provider)`.
+> Plain key không bao giờ ghi DB. Secret mã hoá lấy từ `BYOK_SECRET`, fallback `AUTH_SECRET` rồi `JWKS_KEY`.
+
 **Better Auth** (theo `betterAuth.ts`, đổi tên bảng cho rõ):
 - `authSessions`: `id`, `token` (unique), `userId` (FK), `expiresAt`, `ipAddress`, `userAgent`, `impersonatedBy` + createdAt/updatedAt.
 - `accounts`: `id`, `userId` (FK), `accountId`, `providerId`, `password`, `accessToken`, `refreshToken` (+expires), `idToken`, `scope` + timestamps.

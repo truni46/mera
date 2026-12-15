@@ -5,9 +5,19 @@ import TypingIndicator from '../components/chat/TypingIndicator';
 import { DocumentListPanel, DocumentSideViewer, useViewer } from '@/modules/knowledge';
 import Topbar from '../components/Topbar';
 import useChatMessaging from '../hooks/useChatMessaging';
+import { useAuth } from '../context/AuthContext';
+import logo from '../assets/logo.svg';
 import type { ChatLayoutContext } from '../layouts/ChatLayout';
 
+/** Morning before noon, afternoon before 18:00, evening after. */
+function greetingFor(hour: number): string {
+  if (hour < 12) return 'Good morning';
+  if (hour < 18) return 'Good afternoon';
+  return 'Good evening';
+}
+
 export default function ChatPage() {
+  const { user } = useAuth();
   const {
     activeConversationId,
     setActiveConversationId,
@@ -44,6 +54,30 @@ export default function ChatPage() {
 
   const { viewerWidth, splitPaneRef, viewerRef, startResizing } = useViewer({ viewingDocument });
 
+  const recipient =
+    user?.fullName?.trim() || user?.username?.trim() || user?.email?.split('@')[0] || 'there';
+  const greeting = `${greetingFor(new Date().getHours())}, ${recipient}.`;
+
+  // The composer sits under the greeting until the first message exists.
+  const isEmpty = !messagesLoading && messages.length === 0 && !isTyping;
+  const conversationAgentId =
+    conversations?.find((conversation) => conversation.id === activeConversationId)?.agentId ??
+    null;
+
+  const composer = (
+    <ChatInput
+      conversationId={activeConversationId}
+      conversationAgentId={conversationAgentId}
+      onSend={(message, selection, agentId) => handleSendMessage(message, selection, agentId)}
+      disabled={isTyping && !isStreaming}
+      selectedDocs={selectedDocs}
+      onDocumentsConfirm={handleDocumentsConfirm}
+      onDocumentRemove={handleDocumentRemove}
+      isStreaming={isStreaming}
+      onStop={handleStop}
+    />
+  );
+
   return (
     <div className="relative flex h-full w-full flex-col pt-2 pr-2 pb-2">
       <Topbar
@@ -58,68 +92,63 @@ export default function ChatPage() {
               onToggle={handleDocumentToggle}
               onRemove={handleDocumentRemove}
             />
-            <div
-              ref={chatScrollRef}
-              onScroll={handleChatScroll}
-              className="custom-scrollbar flex-1 overflow-y-auto px-6 py-6"
-            >
-              {messagesLoading ? (
-                <div className="flex h-full items-center justify-center">
-                  <div
-                    className="border-primary inline-block h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
-                    role="status"
-                  ></div>
-                </div>
-              ) : messages.length === 0 && !isTyping ? (
-                <div className="flex h-full flex-col items-center justify-center px-4 text-center">
-                  <div className="bg-primary mb-3 flex h-12 w-12 items-center justify-center rounded-full text-lg font-bold text-white">
-                    AI
+            {isEmpty ? (
+              <div className="flex flex-1 flex-col justify-center overflow-y-auto px-4">
+                <div className="mx-auto w-full max-w-3xl">
+                  <div className="mb-3 flex items-center gap-2">
+                    <img src={logo} alt="" className="h-7 w-7 object-contain" />
                   </div>
-                  <h3 className="text-text-primary mb-1 text-lg font-semibold">
-                    How can I help you today?
-                  </h3>
-                  <p className="text-text-secondary max-w-md text-sm">
-                    Start a conversation by typing a message below.
-                  </p>
+                  <h1 className="text-text-primary text-2xl font-semibold tracking-tight md:text-3xl">
+                    {greeting}
+                  </h1>
                 </div>
-              ) : (
-                <div className="mx-auto max-w-3xl pb-4">
-                  {messages.map((msg, index) => (
-                    <ChatMessage
-                      key={index}
-                      message={msg}
-                      showTimestamp={settings.show_timestamps}
-                      onDocumentClick={handleCitationClick}
-                    />
-                  ))}
-                  {isTyping && !streamingMessage && !streamingThinking && <TypingIndicator />}
-                  {(streamingMessage || streamingThinking !== null) && (
-                    <ChatMessage
-                      message={{
-                        role: 'assistant',
-                        content: streamingMessage,
-                        createdAt: new Date().toISOString(),
-                        thinking: streamingThinking,
-                        thinkingDuration: thinkingDuration,
-                      }}
-                      showTimestamp={false}
-                    />
+                {composer}
+              </div>
+            ) : (
+              <>
+                <div
+                  ref={chatScrollRef}
+                  onScroll={handleChatScroll}
+                  className="custom-scrollbar flex-1 overflow-y-auto px-6 py-6"
+                >
+                  {messagesLoading ? (
+                    <div className="flex h-full items-center justify-center">
+                      <div
+                        className="border-primary inline-block h-8 w-8 animate-spin rounded-full border-2 border-t-transparent"
+                        role="status"
+                      ></div>
+                    </div>
+                  ) : (
+                    <div className="mx-auto max-w-3xl pb-4">
+                      {messages.map((msg, index) => (
+                        <ChatMessage
+                          key={index}
+                          message={msg}
+                          showTimestamp={settings.show_timestamps}
+                          onDocumentClick={handleCitationClick}
+                        />
+                      ))}
+                      {isTyping && !streamingMessage && !streamingThinking && <TypingIndicator />}
+                      {(streamingMessage || streamingThinking !== null) && (
+                        <ChatMessage
+                          message={{
+                            role: 'assistant',
+                            content: streamingMessage,
+                            createdAt: new Date().toISOString(),
+                            thinking: streamingThinking,
+                            thinkingDuration: thinkingDuration,
+                          }}
+                          showTimestamp={false}
+                        />
+                      )}
+                      <div ref={messagesEndRef} />
+                    </div>
                   )}
-                  <div ref={messagesEndRef} />
                 </div>
-              )}
-            </div>
 
-            <ChatInput
-              conversationId={activeConversationId}
-              onSend={handleSendMessage}
-              disabled={isTyping && !isStreaming}
-              selectedDocs={selectedDocs}
-              onDocumentsConfirm={handleDocumentsConfirm}
-              onDocumentRemove={handleDocumentRemove}
-              isStreaming={isStreaming}
-              onStop={handleStop}
-            />
+                {composer}
+              </>
+            )}
           </div>
 
           {viewingDocument && (

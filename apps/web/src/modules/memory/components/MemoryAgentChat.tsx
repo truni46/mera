@@ -60,9 +60,7 @@ export default function MemoryAgentChat() {
             >
               <p
                 className={`max-w-[85%] rounded-lg px-3 py-2 text-sm whitespace-pre-wrap ${
-                  message.role === 'user'
-                    ? 'bg-primary text-white'
-                    : 'bg-muted text-text-primary'
+                  message.role === 'user' ? 'bg-primary text-white' : 'bg-muted text-text-primary'
                 }`}
               >
                 {message.content}
@@ -86,7 +84,7 @@ export default function MemoryAgentChat() {
           onKeyDown={handleKeyDown}
           rows={1}
           placeholder="Ask about your memories..."
-          className="bg-muted text-text-primary border-border focus:ring-primary max-h-32 w-full resize-none rounded-lg border px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:outline-none"
+          className="bg-muted text-text-primary border-border max-h-32 w-full resize-none rounded-lg border px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-gray-300 focus:outline-none"
         />
         <button
           onClick={() => void send()}

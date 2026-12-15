@@ -7,6 +7,7 @@ export type ConversationRow = typeof conversations.$inferSelect;
 /** Fields a partial update may change. */
 export interface ConversationUpdates {
   title?: string;
+  agentId?: string | null;
 }
 
 export async function insertConversation(

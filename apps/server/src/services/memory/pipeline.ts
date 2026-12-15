@@ -1,7 +1,7 @@
 import { env } from '@mera/config';
 import { listMessagesByConversation, updateTask, type Database, type MessageRow } from '@mera/db';
 
-import { createChatModel } from '../../integrations/ai/model';
+import { chatModelFor, hasChatCredential } from '../aiProvider';
 import { consolidateCandidates, type ConsolidateResult } from './consolidate';
 import { extractCandidates, type ExtractionTurn } from './extract';
 
@@ -39,6 +39,13 @@ export async function runMemoryExtraction(
   job: MemoryJob,
 ): Promise<ConsolidateResult> {
   try {
+    // Background extraction borrows the user's key; without one there is nothing
+    // to run, and the task is closed as a no-op instead of an error.
+    if (!(await hasChatCredential(db, job.userId, env.llm.provider))) {
+      await updateTask(db, job.taskId, { status: 'success', duration: 0 });
+      return { created: 0, updated: 0, pending: 0, skipped: 0 };
+    }
+
     const rows = await listMessagesByConversation(db, job.conversationId, HISTORY_LIMIT, 0);
     const turns = toTurns(rows);
     const result: ConsolidateResult =
@@ -47,7 +54,10 @@ export async function runMemoryExtraction(
         : await consolidateCandidates(
             db,
             job.userId,
-            await extractCandidates(createChatModel(env.llm.provider, env.llm.model), turns),
+            await extractCandidates(
+              await chatModelFor(db, job.userId, env.llm.provider, env.llm.model),
+              turns,
+            ),
           );
 
     await updateTask(db, job.taskId, { status: 'success', duration: 0 });

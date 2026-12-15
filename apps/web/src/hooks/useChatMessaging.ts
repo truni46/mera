@@ -5,7 +5,12 @@ import { useCreateConversation } from '@/modules/chat';
 import streamingService from '../services/streamingService';
 import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
-import type { ChatMessage as ChatMessageType, DocumentItem, QuotaStatus } from '../types';
+import type {
+  ChatMessage as ChatMessageType,
+  DocumentItem,
+  ModelSelection,
+  QuotaStatus,
+} from '../types';
 
 const SCROLL_THRESHOLD = 120;
 
@@ -99,9 +104,7 @@ export default function useChatMessaging({
   const loadMessages = async (conversationId: string) => {
     setMessagesLoading(true);
     try {
-      const msgs = await queryClient.fetchQuery(
-        trpc.chat.history.queryOptions({ conversationId }),
-      );
+      const msgs = await queryClient.fetchQuery(trpc.chat.history.queryOptions({ conversationId }));
       setMessages(msgs);
     } catch (error) {
       logger.error('Error loading messages:', error);
@@ -127,7 +130,11 @@ export default function useChatMessaging({
     setIsStreaming(false);
   };
 
-  const handleSendMessage = async (messageText: string) => {
+  const handleSendMessage = async (
+    messageText: string,
+    selection?: ModelSelection,
+    agentId: string | null = null,
+  ) => {
     let currentId = activeConversationId;
 
     if (!currentId) {
@@ -228,6 +235,8 @@ export default function useChatMessaging({
           thinkingTextRef.current += thinkingChunk;
           setStreamingThinking(thinkingTextRef.current);
         },
+        selection ?? null,
+        agentId,
       );
     } catch (error) {
       logger.error('handleSendMessage error:', error);

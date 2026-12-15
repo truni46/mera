@@ -1,6 +1,7 @@
 export interface ConversationSummary {
   id: string;
   title: string;
+  agentId?: string | null;
   userId?: string;
   createdAt?: string | null;
   updatedAt?: string | null;

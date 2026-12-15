@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mera — Báo cáo công việc &amp; kiến trúc API</title>
+<style>
+  :root {
+    --bg: #0f1117;
+    --panel: #171a23;
+    --panel-2: #1e222d;
+    --border: #2a2f3a;
+    --text: #e6e9ef;
+    --muted: #97a0b3;
+    --accent: #6ea8fe;
+    --trpc: #8b8cf9;
+    --webapi: #3fc6b0;
+    --rest: #f0b357;
+    --auth: #9aa2b1;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+    --gap: #f87171;
+    --mono: ui-monospace, "SF Mono", "Cascadia Code", Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 32px 20px 80px; }
+  header.hero {
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px 28px 24px;
+    background:
+      radial-gradient(1200px 400px at 0% -20%, rgba(110,168,254,.18), transparent 60%),
+      radial-gradient(900px 400px at 100% 0%, rgba(63,198,176,.14), transparent 55%),
+      var(--panel);
+  }
+  header.hero h1 { margin: 0 0 6px; font-size: 30px; letter-spacing: -.4px; }
+  header.hero p { margin: 4px 0; color: var(--muted); }
+  .meta { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    font: 12px/1 var(--mono);
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    padding: 7px 10px;
+    border-radius: 999px;
+    color: var(--muted);
+  }
+  h2 { margin: 44px 0 14px; font-size: 22px; letter-spacing: -.3px; }
+  h2 .num { color: var(--accent); font: 600 15px var(--mono); margin-right: 8px; }
+  h3 { margin: 26px 0 10px; font-size: 17px; }
+  p.lead { color: var(--muted); margin: 6px 0 0; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-top: 8px; }
+  .stat {
+    border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 16px;
+  }
+  .stat .v { font-size: 26px; font-weight: 700; letter-spacing: -.5px; }
+  .stat .k { color: var(--muted); font-size: 12.5px; margin-top: 4px; }
+  .stat.accent .v { color: var(--accent); }
+  table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+  th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; font-size: 12.5px; text-transform: uppercase; letter-spacing: .4px; background: var(--panel-2); }
+  tbody tr:hover { background: rgba(255,255,255,.02); }
+  code, .mono { font-family: var(--mono); font-size: 13px; }
+  code { background: var(--panel-2); border: 1px solid var(--border); padding: 1px 6px; border-radius: 6px; color: #cfd6e4; }
+  .badge { font: 11px/1 var(--mono); padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; white-space: nowrap; }
+  .b-trpc { color: #c9c9ff; background: rgba(139,140,249,.14); border-color: rgba(139,140,249,.35); }
+  .b-webapi { color: #a9f0e3; background: rgba(63,198,176,.14); border-color: rgba(63,198,176,.35); }
+  .b-rest { color: #ffdba6; background: rgba(240,179,87,.14); border-color: rgba(240,179,87,.35); }
+  .b-auth { color: #cbd2de; background: rgba(154,162,177,.14); border-color: rgba(154,162,177,.35); }
+  .b-ok { color: #bbf7d0; background: rgba(74,222,128,.14); border-color: rgba(74,222,128,.35); }
+  .b-gap { color: #fecaca; background: rgba(248,113,113,.14); border-color: rgba(248,113,113,.35); }
+  .b-warn { color: #fde68a; background: rgba(251,191,36,.14); border-color: rgba(251,191,36,.35); }
+  .surface-badge { font: 11px/1 var(--mono); padding: 4px 8px; border-radius: 6px; }
+  pre.tree {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+    padding: 18px 20px; overflow-x: auto; font: 13px/1.55 var(--mono); color: #cbd3e1;
+  }
+  pre.tree .dir { color: var(--accent); font-weight: 600; }
+  pre.tree .cm { color: #6b7487; }
+  .panel { border: 1px solid var(--border); background: var(--panel); border-radius: 12px; padding: 18px 20px; }
+  .flow { display: flex; flex-direction: column; gap: 0; margin-top: 12px; }
+  .step {
+    display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start;
+  }
+  .step .dot {
+    width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+    font: 700 13px var(--mono); border: 1px solid var(--border); background: var(--panel-2); color: var(--accent);
+  }
+  .step .body { border: 1px solid var(--border); background: var(--panel); border-radius: 10px; padding: 10px 14px; margin-bottom: 6px; }
+  .step .body b { color: #fff; }
+  .step .body .actor { font: 11px/1 var(--mono); color: var(--muted); display: inline-block; margin-bottom: 4px; }
+  .arrow { color: #3a4150; margin-left: 16px; height: 16px; font-size: 14px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  @media (max-width: 860px) { .two { grid-template-columns: 1fr; } }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; margin: 10px 0 0; color: var(--muted); font-size: 13px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+  .toc { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+  .toc a { font-size: 13.5px; border: 1px solid var(--border); background: var(--panel-2); padding: 6px 12px; border-radius: 999px; color: var(--text); }
+  .toc a:hover { border-color: var(--accent); text-decoration: none; }
+  .note { border-left: 3px solid var(--warn); padding: 4px 0 4px 14px; color: var(--muted); margin: 14px 0; }
+  .kbd { font: 12px var(--mono); color: var(--muted); }
+  footer { margin-top: 60px; color: var(--muted); font-size: 13px; border-top: 1px solid var(--border); padding-top: 18px; }
+  .nowrap { white-space: nowrap; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="hero">
+    <h1>Mera — Báo cáo công việc</h1>
+    <p>Tổng hợp trạng thái repo: cấu trúc package, luồng dữ liệu qua các API endpoint, và số endpoint đang hoạt động phân theo loại.</p>
+    <div class="meta">
+      <span class="chip">branch main@9f99a16</span>
+      <span class="chip">ngày 2026-12-09</span>
+      <span class="chip">pnpm monorepo · Hono host · TypeScript AI</span>
+      <span class="chip">PostgreSQL + pgvector · Drizzle</span>
+    </div>
+    <nav class="toc">
+      <a href="#stats">1. Thống kê nhanh</a>
+      <a href="#packages">2. Package</a>
+      <a href="#apps">3. Apps &amp; cấu trúc thư mục</a>
+      <a href="#api">4. API đang hoạt động</a>
+      <a href="#flows">5. Luồng dữ liệu</a>
+      <a href="#roadmap">6. Lộ trình</a>
+      <a href="#gaps">7. Khoảng trống</a>
+    </nav>
+  </header>
+
+  <!-- ===================== 1. STATS ===================== -->
+  <h2 id="stats"><span class="num">01</span>Thống kê nhanh</h2>
+  <div class="cards">
+    <div class="stat accent"><div class="v">115</div><div class="k">commit (từ 2026-07-07)</div></div>
+    <div class="stat accent"><div class="v">52</div><div class="k">API endpoint đang chạy</div></div>
+    <div class="stat"><div class="v">34</div><div class="k">tRPC procedure</div></div>
+    <div class="stat"><div class="v">11</div><div class="k">WebAPI route (SSE/file/async)</div></div>
+    <div class="stat"><div class="v">7</div><div class="k">Public REST /api/v1</div></div>
+    <div class="stat"><div class="v">14</div><div class="k">package <code>@mera/*</code></div></div>
+    <div class="stat"><div class="v">2</div><div class="k">app (server · web)</div></div>
+    <div class="stat"><div class="v">36</div><div class="k">bảng DB + 4 migration</div></div>
+    <div class="stat"><div class="v">41</div><div class="k">file test (36 .test + 5 .spec)</div></div>
+  </div>
+  <p class="lead">Commit theo loại: <code>feat</code> 49 · <code>docs</code> 25 · <code>refactor</code> 24 · <code>chore</code> 9 · <code>style</code> 3 · <code>fix</code> 2 · <code>ci</code> 1.</p>
+
+  <!-- ===================== 2. PACKAGES ===================== -->
+  <h2 id="packages"><span class="num">02</span>Package <code>@mera/*</code></h2>
+  <p class="lead">Phụ thuộc một chiều: <code>apps/* → packages/*</code>; package không import <code>apps/*</code>. Package giữ hợp đồng/hạ tầng; business logic nằm ở <code>apps/server</code>.</p>
+  <table>
+    <thead><tr><th>Package</th><th>Vai trò</th><th>Nội dung chính (src/)</th><th>Trạng thái</th></tr></thead>
+    <tbody>
+      <tr><td><code>@mera/types</code></td><td>Domain model + wire contract + zod</td><td class="mono">endpoints.ts · types/{agent,auth,conversation,document,folder,memory,message}.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/const</code></td><td>Hằng số / enum dùng chung</td><td class="mono">index.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/utils</code></td><td>Helper thuần (date, string, id…)</td><td class="mono">index.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/config</code></td><td>env (zod, fail-fast) · logger · AppError</td><td class="mono">env.ts · errors.ts · logger.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/db</code></td><td>Drizzle client + schemas + models + repositories + migrations</td><td class="mono">client.ts · schemas/ (36 bảng) · models/ (7) · repositories/ (2)</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/auth</code></td><td>Better Auth config + Drizzle adapter + client</td><td class="mono">index.ts · server.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/trpc</code></td><td><code>initTRPC</code> · context type · middleware <code>authed</code> · client</td><td class="mono">init.ts · context.ts · middleware/authed.ts · client.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/ai</code></td><td>Adapter embedding (OpenAI-compatible, generic)</td><td class="mono">embeddings/{generic,types,index}.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/context</code></td><td>Dựng ngữ cảnh prompt (knowledge + memory)</td><td class="mono">knowledge.ts · memory.ts · types.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/file</code></td><td>Parser tài liệu (pdf/docx/xlsx/pptx/text)</td><td class="mono">loadFile.ts · loaders/{pdf,docx,excel,pptx,text}.ts · utils.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/rag</code></td><td>Chunking + vector search/ranking</td><td class="mono">chunk.ts · search.ts · types.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/prompts</code></td><td>Template prompt (Memory Agent / extraction)</td><td class="mono">memory.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/openapi</code></td><td>Public REST app + envelope + errors + spec 3.1 + Scalar</td><td class="mono">app.ts · envelope.ts · errors.ts · spec.ts · scalar.ts</td><td><span class="badge b-ok">Hoạt động</span></td></tr>
+      <tr><td><code>@mera/agent-runtime</code></td><td>Placeholder — engine thật nằm ở <code>apps/server/src/modules/agent-runtime</code> (LangGraph)</td><td class="mono">index.ts = <code>export {}</code></td><td><span class="badge b-warn">Rỗng</span></td></tr>
+    </tbody>
+  </table>
+  <p class="note"><b>Lưu ý kiến trúc:</b> <code>@mera/agent-runtime</code> hiện là placeholder rỗng; vòng lặp agent (LangGraph plan–execute, tool registry) chạy ở <code>apps/server/src/modules/agent-runtime/</code>. Tương tự, model chat tích hợp ở <code>apps/server/src/integrations/ai/model.ts</code>, còn <code>@mera/ai</code> mới chứa adapter embedding.</p>
+
+  <!-- ===================== 3. APPS ===================== -->
+  <h2 id="apps"><span class="num">03</span>Apps &amp; cấu trúc thư mục</h2>
+  <div class="two">
+    <div class="panel">
+      <h3 style="margin-top:0">apps/server — Hono host (port 3001)</h3>
+      <pre class="tree">apps/server/src/
+├─ <span class="dir">api/</span>
+│  ├─ app.ts        <span class="cm"># vỏ Hono: cors + error + requestId</span>
+│  ├─ auth.ts       <span class="cm"># Better Auth → /api/auth/*</span>
+│  ├─ <span class="dir">trpc/</span> &lt;cap&gt;/  <span class="cm"># router mỏng → /trpc</span>
+│  ├─ <span class="dir">webapi/</span> &lt;cap&gt;/ <span class="cm"># SSE / file / async → /webapi</span>
+│  ├─ rest/index.ts <span class="cm"># wire deps → /api/v1</span>
+│  └─ middleware/   <span class="cm"># requestId, error</span>
+├─ <span class="dir">services/</span>        <span class="cm"># business logic + DB</span>
+│  └─ user · chat · knowledge · agent · memory · apiKey
+├─ <span class="dir">modules/</span>         <span class="cm"># engine không đụng DB</span>
+│  ├─ agent-runtime/ <span class="cm"># LangGraph graph, tools, prompts</span>
+│  └─ system/service.ts
+├─ <span class="dir">integrations/ai/</span> <span class="cm"># model chat + embeddings</span>
+├─ <span class="dir">common/</span>          <span class="cm"># storage (local/R2), errors, internalJwt</span>
+├─ db/client.ts · host.ts · main.ts</pre>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">apps/web — Vite React SPA (port 5173)</h3>
+      <pre class="tree">apps/web/src/
+├─ <span class="dir">modules/</span>          <span class="cm"># feature theo capability</span>
+│  ├─ chat/          <span class="cm"># hooks: useConversations…</span>
+│  ├─ knowledge/     <span class="cm"># api/ + components/ (viewer, OCR…)</span>
+│  ├─ memory/        <span class="cm"># Memory Agent panel + hooks</span>
+│  └─ user/          <span class="cm"># hooks: settings</span>
+├─ <span class="dir">components/</span>
+│  ├─ ui/           <span class="cm"># shadcn primitives (generated)</span>
+│  └─ chat/ · Sidebar · Topbar · NotchBar…
+├─ <span class="dir">pages/</span>           <span class="cm"># Chat, Documents, Settings, Login</span>
+├─ <span class="dir">services/</span>        <span class="cm"># apiService, streamingService</span>
+├─ <span class="dir">lib/</span>             <span class="cm"># trpc client, authClient</span>
+├─ <span class="dir">context/</span> hooks/ layouts/ types/</pre>
+    </div>
+  </div>
+
+  <h3>Layout monorepo gốc</h3>
+  <pre class="tree">mera/
+├─ <span class="dir">apps/</span>       web (SPA) · server (Hono host)
+├─ <span class="dir">packages/</span>   types · const · utils · config · db · auth · trpc · ai
+│             context · file · rag · prompts · agent-runtime · openapi
+├─ <span class="dir">docs/</span>       architecture.md · conventions.md · data-model.md · api.md
+├─ pnpm-workspace.yaml · tsconfig.base.json · CLAUDE.md · REPO-RULES.md
+└─ deploy.sh · Dockerfile · docker-compose*.yml · nginx.conf</pre>
+
+  <!-- ===================== 4. API ===================== -->
+  <h2 id="api"><span class="num">04</span>API đang hoạt động (52 endpoint)</h2>
+  <div class="legend">
+    <span><i class="swatch" style="background:var(--trpc)"></i> tRPC — nội bộ, type-safe (34)</span>
+    <span><i class="swatch" style="background:var(--webapi)"></i> WebAPI — SSE / file / async (11)</span>
+    <span><i class="swatch" style="background:var(--rest)"></i> Public REST /api/v1 (7)</span>
+    <span><i class="swatch" style="background:var(--auth)"></i> Better Auth — hạ tầng (wildcard)</span>
+  </div>
+  <p class="lead">Một host Hono phục vụ mọi bề mặt; mount tại <code>apps/server/src/api/app.ts</code>.</p>
+
+  <h3><span class="badge b-trpc">tRPC</span> <code>/trpc</code> — 34 procedure, session cookie → <code>ctx.user</code></h3>
+  <table>
+    <thead><tr><th>Capability</th><th>Procedure</th><th>Loại</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="3"><b>user</b> <span class="kbd">(3)</span></td><td><code>user.me</code></td><td>query</td><td class="mono">api/trpc/user/index.ts</td></tr>
+      <tr><td><code>user.getSettings</code></td><td>query</td><td class="mono">api/trpc/user/index.ts</td></tr>
+      <tr><td><code>user.updateSettings</code></td><td>mutation</td><td class="mono">api/trpc/user/index.ts</td></tr>
+
+      <tr><td rowspan="6"><b>chat</b> <span class="kbd">(6)</span></td><td><code>chat.listConversations</code></td><td>query</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+      <tr><td><code>chat.getConversation</code></td><td>query</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+      <tr><td><code>chat.createConversation</code></td><td>mutation</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+      <tr><td><code>chat.updateConversation</code></td><td>mutation</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+      <tr><td><code>chat.deleteConversation</code></td><td>mutation</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+      <tr><td><code>chat.history</code></td><td>query</td><td class="mono">api/trpc/chat/index.ts</td></tr>
+
+      <tr><td rowspan="9"><b>knowledge</b> <span class="kbd">(9)</span></td><td><code>knowledge.folderCreate</code></td><td>mutation</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.folderContents</code></td><td>query</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.folderRename</code></td><td>mutation</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.folderDelete</code></td><td>mutation</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.documentList</code></td><td>query</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.documentGet</code></td><td>query</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.documentUpdate</code></td><td>mutation</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.documentDelete</code></td><td>mutation</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+      <tr><td><code>knowledge.search</code></td><td>query</td><td class="mono">api/trpc/knowledge/index.ts</td></tr>
+
+      <tr><td rowspan="5"><b>agent</b> <span class="kbd">(5)</span></td><td><code>agent.list</code></td><td>query</td><td class="mono">api/trpc/agent/index.ts</td></tr>
+      <tr><td><code>agent.get</code></td><td>query</td><td class="mono">api/trpc/agent/index.ts</td></tr>
+      <tr><td><code>agent.create</code></td><td>mutation</td><td class="mono">api/trpc/agent/index.ts</td></tr>
+      <tr><td><code>agent.update</code></td><td>mutation</td><td class="mono">api/trpc/agent/index.ts</td></tr>
+      <tr><td><code>agent.delete</code></td><td>mutation</td><td class="mono">api/trpc/agent/index.ts</td></tr>
+
+      <tr><td rowspan="8"><b>memory</b> <span class="kbd">(8)</span></td><td><code>memory.list</code></td><td>query</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.get</code></td><td>query</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.update</code></td><td>mutation</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.delete</code></td><td>mutation</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.settings</code></td><td>query</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.updateSettings</code></td><td>mutation</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.operations</code></td><td>query</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+      <tr><td><code>memory.resolveOperation</code></td><td>mutation</td><td class="mono">api/trpc/memory/index.ts</td></tr>
+
+      <tr><td rowspan="3"><b>apiKey</b> <span class="kbd">(3)</span></td><td><code>apiKey.list</code></td><td>query</td><td class="mono">api/trpc/apiKey/index.ts</td></tr>
+      <tr><td><code>apiKey.create</code></td><td>mutation</td><td class="mono">api/trpc/apiKey/index.ts</td></tr>
+      <tr><td><code>apiKey.revoke</code></td><td>mutation</td><td class="mono">api/trpc/apiKey/index.ts</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="badge b-webapi">WebAPI</span> <code>/webapi</code> — 11 route (SSE / multipart / async nội bộ)</h3>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Kiểu</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/webapi/health</code></td><td>công khai</td><td>JSON</td><td class="mono">api/webapi/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/chat/completions</code></td><td>session</td><td><span class="badge b-webapi">SSE</span></td><td class="mono">api/webapi/chat/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/knowledge/documents/upload</code></td><td>session</td><td>multipart</td><td class="mono">api/webapi/knowledge/index.ts</td></tr>
+      <tr><td>GET</td><td><code>/webapi/knowledge/documents/:documentId/file</code></td><td>session</td><td>binary</td><td class="mono">api/webapi/knowledge/index.ts</td></tr>
+      <tr><td>GET</td><td><code>/webapi/knowledge/documents/:documentId/ocr</code></td><td>session</td><td><span class="badge b-gap">404 stub</span></td><td class="mono">api/webapi/knowledge/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/agents/:agentId/run</code></td><td>session</td><td>JSON</td><td class="mono">api/webapi/agent/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/agents/:agentId/stream</code></td><td>session</td><td><span class="badge b-webapi">SSE</span></td><td class="mono">api/webapi/agent/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/memory/chat</code></td><td>session</td><td><span class="badge b-webapi">SSE</span></td><td class="mono">api/webapi/memory/index.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/async/knowledge/chunk</code></td><td>internal JWT</td><td>JSON</td><td class="mono">api/webapi/async.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/async/knowledge/embed</code></td><td>internal JWT</td><td>JSON</td><td class="mono">api/webapi/async.ts</td></tr>
+      <tr><td>POST</td><td><code>/webapi/async/memory/extract</code></td><td>internal JWT</td><td>JSON</td><td class="mono">api/webapi/async.ts</td></tr>
+    </tbody>
+  </table>
+
+  <h3><span class="badge b-rest">Public REST</span> <code>/api/v1</code> — 7 endpoint (API key <code>X-API-Key</code>)</h3>
+  <table>
+    <thead><tr><th>Method</th><th>Path</th><th>Auth</th><th>Ghi chú</th><th>File</th></tr></thead>
+    <tbody>
+      <tr><td>GET</td><td><code>/api/v1/health</code></td><td>công khai</td><td>envelope <code>{success,data,timestamp}</code></td><td class="mono">@mera/openapi/src/app.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/me</code></td><td>API key</td><td>user của key</td><td class="mono">@mera/openapi/src/app.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/conversations</code></td><td>API key</td><td>cursor <code>?limit=&amp;cursor=</code></td><td class="mono">@mera/openapi/src/app.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/conversations/:id</code></td><td>API key</td><td>404 nếu không thuộc user</td><td class="mono">@mera/openapi/src/app.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/conversations/:id/messages</code></td><td>API key</td><td>cursor</td><td class="mono">@mera/openapi/src/app.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/openapi.json</code></td><td>công khai</td><td>spec OpenAPI 3.1 (zod)</td><td class="mono">@mera/openapi/src/spec.ts</td></tr>
+      <tr><td>GET</td><td><code>/api/v1/docs</code></td><td>công khai</td><td>UI Scalar (qua CDN)</td><td class="mono">@mera/openapi/src/scalar.ts</td></tr>
+    </tbody>
+  </table>
+  <p class="lead">App dựng bằng <code>createRestApp(deps)</code> (DI, package không đụng DB); service + auth wire ở <code>apps/server/src/api/rest/index.ts</code>.</p>
+
+  <h3><span class="badge b-auth">Better Auth</span> <code>/api/auth/*</code> — hạ tầng xác thực</h3>
+  <p class="lead">Mọi method/path do <code>auth.handler</code> xử lý (<code>api/auth.ts</code>). Endpoint do thư viện định nghĩa, ví dụ: <code>POST /api/auth/sign-up/email</code>, <code>POST /api/auth/sign-in/email</code>, <code>GET /api/auth/get-session</code>, <code>POST /api/auth/sign-out</code>. Không tính là một bề mặt API.</p>
+
+  <!-- ===================== 5. FLOWS ===================== -->
+  <h2 id="flows"><span class="num">05</span>Luồng dữ liệu qua các endpoint</h2>
+
+  <h3>A · Lượt chat (SSE) — dòng chính</h3>
+  <div class="flow">
+    <div class="step"><div class="dot">1</div><div class="body"><span class="actor">web</span><b>POST /webapi/chat/completions</b> — <code>{ message, conversationId, documentIds? }</code> (session cookie)</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">2</div><div class="body"><span class="actor">service</span><code>services/chat/stream.ts</code> → tìm conversation (scoped user), lưu message <b>user</b> vào <code>messages</code>; đặt title nếu là lượt đầu.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">3</div><div class="body"><span class="actor">rag</span>Nếu có <code>documentIds</code> → <code>services/knowledge/retrieval.ts</code> sinh vector (<code>@mera/ai/embeddings</code>), tìm chunk gần nhất trong pgvector → <code>@mera/context.buildKnowledgeContext</code> ghép khối tham chiếu → phát sự kiện <code>{sources}</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">4</div><div class="body"><span class="actor">memory</span><code>services/memory/hook.ts#memoryFor</code> — recall memory (nếu user bật, hoặc agent của hội thoại bật <code>chatConfig.memoryEnabled</code>) → <code>@mera/context.buildMemoryContext</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">5</div><div class="body"><span class="actor">runtime</span><code>modules/agent-runtime</code> (LangGraph plan–execute) + <code>integrations/ai/model</code> → stream token; phát <code>{chunk}</code>, <code>{thinking}</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">6</div><div class="body"><span class="actor">db</span>Lưu message <b>assistant</b> vào <code>messages</code> (kèm <code>sources</code>, <code>thinking</code> trong metadata) → phát <code>{done, fullResponse, sources}</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">7</div><div class="body"><span class="actor">memory</span>best-effort <code>maybeExtractMemory</code> → nếu bật thì trigger <b>POST /webapi/async/memory/extract</b> (dòng E).</div></div>
+  </div>
+
+  <h3>B · Lượt agent (config tRPC + run WebAPI)</h3>
+  <div class="flow">
+    <div class="step"><div class="dot">1</div><div class="body"><span class="actor">web</span>Cấu hình agent qua tRPC: <code>agent.create/update/get/list/delete</code> → <code>agents</code> (gồm <code>tools</code>, <code>recursionLimit</code>, <code>chatConfig.memoryEnabled</code>).</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">2</div><div class="body"><span class="actor">web</span><b>POST /webapi/agents/:agentId/run</b> (JSON) hoặc <b>/stream</b> (SSE) — <code>{ input, history?, documentIds? }</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">3</div><div class="body"><span class="actor">service</span><code>services/agent/index.ts</code> → <code>requireAgent</code> (scoped) → knowledge RAG + memory recall → <code>runAgent/streamAgent</code> với <code>AgentRuntimeConfig</code> (instructions + tools).</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">4</div><div class="body"><span class="actor">runtime</span>Trả <code>{ content, steps, sources }</code> hoặc stream event; agent có thể gọi tool qua registry.</div></div>
+  </div>
+
+  <h3>C · Pipeline knowledge: upload → parse → chunk → embed (chạy nền)</h3>
+  <div class="flow">
+    <div class="step"><div class="dot">1</div><div class="body"><span class="actor">webapi</span><b>POST /webapi/knowledge/documents/upload</b> (multipart field <code>files</code>, <code>?parentId</code>) → <code>services/knowledge</code>: ghi bytes vào object storage (local <code>data/uploads</code> / R2), dedupe sha256 qua <code>globalFiles</code>, tạo <code>files</code> + <code>documents</code> (sourceType='file').</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">2</div><div class="body"><span class="actor">async</span>Server ký internal JWT (<code>services/knowledge/trigger.ts</code>) → gọi nội bộ <b>POST /webapi/async/knowledge/chunk</b> (row <code>async_tasks</code> cho bước chunking).</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">3</div><div class="body"><span class="actor">pipeline</span><code>services/knowledge/pipeline.ts#runChunking</code>: tải file từ storage → <code>@mera/file.loadFile</code> (parse) → <code>@mera/rag.chunkText</code> → ghi <code>chunks</code>/<code>documentChunks</code>; cập nhật <code>documents.metadata</code> (<code>chunkCount</code>, <code>embeddingStatus</code>).</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">4</div><div class="body"><span class="actor">async</span>Tự gọi tiếp <b>POST /webapi/async/knowledge/embed</b> → <code>runEmbedding</code>: đọc text từ <code>chunks</code>, batch gọi <code>@mera/ai/embeddings</code> → ghi <code>embeddings</code> (pgvector); set <code>embeddingStatus='completed'</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">5</div><div class="body"><span class="actor">web</span>Frontend poll trạng thái qua <code>knowledge.documentGet</code> (đọc <code>documents.metadata</code>).</div></div>
+  </div>
+
+  <h3>D · Retrieval (đường truy vấn RAG)</h3>
+  <div class="flow">
+    <div class="step"><div class="dot">1</div><div class="body"><span class="actor">web</span><code>knowledge.search</code> (tRPC) — <code>{ query, documentIds?, topK?, minScore? }</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">2</div><div class="body"><span class="actor">service</span><code>services/knowledge/retrieval.ts</code>: sinh vector cho câu hỏi (<code>@mera/ai/embeddings</code>) → <code>searchChunks</code> pgvector (cosine <code>&lt;=&gt;</code>) → xếp hạng + cắt (<code>@mera/rag</code>) → trả chunk kèm <code>filename</code>/<code>pageIndex</code>/<code>score</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">3</div><div class="body"><span class="actor">chat/agent</span>Chunk truy hồi được dựng thành context (<code>@mera/context</code>) và tiêm vào system prompt ở bước A3 / B3.</div></div>
+  </div>
+
+  <h3>E · Memory: recall &amp; extract</h3>
+  <div class="two">
+    <div class="panel">
+      <h3 style="margin-top:0">Recall (đồng bộ, trong lượt chat)</h3>
+      <pre class="tree">memoryFor(db, userId, query)
+ └─ services/memory/recall.ts
+     ├─ đọc user_settings.memory (+ agent.memoryEnabled)
+     ├─ sinh vector → pgvector trên userMemories
+     └─ @mera/context.buildMemoryContext
+          → memoryContext (system prompt)</pre>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">Extract (nền, sau lượt chat)</h3>
+      <pre class="tree">maybeExtractMemory (hook.ts)
+ └─ POST /webapi/async/memory/extract
+     └─ services/memory/pipeline.ts
+         ├─ extract.ts  (model → candidate)
+         ├─ consolidate.ts (fuse vào memory base, resolve entity)
+         └─ ghi userMem* + đồ thị entity/edge</pre>
+    </div>
+  </div>
+  <p class="lead">Memory Agent chat: <b>POST /webapi/memory/chat</b> (SSE) → <code>streamMemoryAgent</code> — agent đọc/sửa memory qua tool. Quản lý memory review qua tRPC <code>memory.*</code>.</p>
+
+  <h3>F · Public REST request (API key)</h3>
+  <div class="flow">
+    <div class="step"><div class="dot">1</div><div class="body"><span class="actor">client</span><b>GET /api/v1/…</b> với header <code>X-API-Key</code>.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">2</div><div class="body"><span class="actor">openapi</span><code>requireApiKey</code> → <code>resolveApiKey</code> (<code>services/apiKey</code>, hash sha256) → set <code>ctx.user</code>; sai/thiếu → 401 envelope lỗi.</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">3</div><div class="body"><span class="actor">service</span>Route gọi deps đã wire (<code>pageConversations</code>/<code>pageMessages</code>/<code>getConversation</code>) → service → model <code>@mera/db</code> (cursor theo timestamp).</div></div>
+    <div class="arrow">▼</div>
+    <div class="step"><div class="dot">4</div><div class="body"><span class="actor">openapi</span>Trả envelope <code>{ success:true, data, timestamp }</code>; lỗi <code>{ success:false, code, message, requestId }</code>.</div></div>
+  </div>
+
+  <!-- ===================== 6. ROADMAP ===================== -->
+  <h2 id="roadmap"><span class="num">06</span>Lộ trình &amp; tính năng</h2>
+  <div class="two">
+    <div class="panel">
+      <h3 style="margin-top:0">Phase migration 1–7</h3>
+      <table>
+        <thead><tr><th>#</th><th>Việc</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>Docs Lobehub conventions</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>2</td><td>pnpm workspace + tsconfig + Hono host</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>3</td><td><code>packages/db</code> + <code>config</code></td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>4</td><td>Better Auth + <code>@mera/trpc</code>; mount /trpc + /api/auth</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>5</td><td>Migrate capability: user · chat · knowledge · agent</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>6</td><td>Public REST <code>/api/v1</code> + spec OpenAPI 3.1</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>7</td><td>Gỡ Express legacy (Hono giữ toàn bộ)</td><td><span class="badge b-ok">xong</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="panel">
+      <h3 style="margin-top:0">User Memory M1–M8</h3>
+      <table>
+        <thead><tr><th>#</th><th>Việc</th><th></th></tr></thead>
+        <tbody>
+          <tr><td>M1</td><td>Schema lõi + index HNSW</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M2</td><td>identities/preferences/activities/contexts/dossiers/entities/edges</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M3</td><td>Persona documents + histories</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M4</td><td>services/memory: extract/consolidate/recall/entity-resolve</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M5</td><td>Hook recall vào context (chat + agent)</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M6</td><td>Router memory.* + review queue</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M7</td><td>Settings + panel modules/memory</td><td><span class="badge b-ok">xong</span></td></tr>
+          <tr><td>M8</td><td>Test + e2e + docs</td><td><span class="badge b-ok">xong</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <h3>Bảng DB theo nhóm (36 bảng, 4 migration 0000–0003)</h3>
+  <div class="two">
+    <div class="panel">
+      <pre class="tree"><span class="cm"># user / auth / key</span>
+users · user_settings · userMem* (12)
+accounts · auth_sessions · verifications
+api_keys
+
+<span class="cm"># chat</span>
+conversations · conversation_documents
+messages · message_plugins
+messages_files · message_translates</pre>
+    </div>
+    <div class="panel">
+      <pre class="tree"><span class="cm"># knowledge / rag / task</span>
+documents · files · global_files
+knowledge_bases · knowledge_base_files
+chunks · document_chunks · embeddings
+async_tasks
+
+<span class="cm"># agent</span>
+agents · agents_knowledge_bases · agents_files</pre>
+    </div>
+  </div>
+
+  <!-- ===================== 7. GAPS ===================== -->
+  <h2 id="gaps"><span class="num">07</span>Khoảng trống &amp; hướng mở</h2>
+  <table>
+    <thead><tr><th>Hạng mục</th><th>Trạng thái</th><th>Ghi chú</th></tr></thead>
+    <tbody>
+      <tr><td>Public REST mở rộng (chat completions, upload)</td><td><span class="badge b-warn">chưa</span></td><td>Hiện mới read-only conversations/messages.</td></tr>
+      <tr><td><code>packages/sdk</code> (sinh từ spec)</td><td><span class="badge b-warn">chưa</span></td><td>Thêm khi <code>/api/v1</code> ổn định.</td></tr>
+      <tr><td>Enforce <code>scopes</code> trên API key</td><td><span class="badge b-warn">chưa</span></td><td>Key đã có cột <code>scopes</code> nhưng chưa chặn.</td></tr>
+      <tr><td><code>Idempotency-Key</code></td><td><span class="badge b-warn">chưa</span></td><td>Chuẩn envelope đã đặt, chưa enforce.</td></tr>
+      <tr><td>OCR (<code>/webapi/knowledge/documents/:id/ocr</code>)</td><td><span class="badge b-gap">stub 404</span></td><td>Route tồn tại để client nhận 404 rõ ràng.</td></tr>
+      <tr><td>Memory polish: persona writer</td><td><span class="badge b-warn">chưa</span></td><td>Regroup contexts/dossiers định kỳ + persona writer.</td></tr>
+      <tr><td>Quota (<code>/api/v1/quota/status</code>)</td><td><span class="badge b-gap">404</span></td><td>UI quota tạm ẩn; hook không còn gọi.</td></tr>
+      <tr><td><code>@mera/agent-runtime</code> package (engine tách riêng)</td><td><span class="badge b-warn">placeholder</span></td><td>Engine hiện ở <code>apps/server/src/modules/agent-runtime</code>.</td></tr>
+    </tbody>
+  </table>
+
+  <footer>
+    Mera — báo cáo sinh từ mã nguồn tại <code>main@9f99a16</code> (2026-12-09). Số liệu đọc trực tiếp từ route file, schema Drizzle và git history.
+  </footer>
+
+</div>
+</body>
+</html>

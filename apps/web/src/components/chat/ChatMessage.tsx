@@ -82,14 +82,14 @@ export default function ChatMessage({
 
         {isUser ? (
           <Bubble align="end" className="max-w-full">
-            <BubbleContent className="rounded-3xl rounded-tr-md px-4 py-2 text-lg leading-loose whitespace-pre-wrap">
+            <BubbleContent className="rounded-3xl rounded-tr-md px-4 py-2 text-base leading-relaxed whitespace-pre-wrap">
               {message.content}
             </BubbleContent>
           </Bubble>
         ) : (
           <div
             className={
-              'prose prose-sm text-text-primary max-w-none px-4 py-2 wrap-break-word [&>ol>li]:text-base! [&>ol>li]:leading-loose! [&>p]:text-base! [&>p]:leading-loose! [&>ul]:list-disc! [&>ul]:pl-5! [&>ul>li]:text-base! [&>ul>li]:leading-loose!'
+              'prose prose-sm text-text-primary max-w-none px-4 py-2 wrap-break-word [&>ol>li]:text-base! [&>ol>li]:leading-relaxed! [&>p]:text-base! [&>p]:leading-relaxed! [&>ul]:list-disc! [&>ul]:pl-5! [&>ul>li]:text-base! [&>ul>li]:leading-relaxed!'
             }
           >
             <ReactMarkdown

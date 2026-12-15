@@ -1,6 +1,12 @@
 import { useState, useEffect, type ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { useCurrentUser, useSettings, useUpdateSettings } from '@/modules/user';
+import {
+  useCurrentUser,
+  useSettings,
+  useUpdateProfile,
+  useUpdateSettings,
+  ProviderCredentialsPanel,
+} from '@/modules/user';
 import {
   MemoryAgentChat,
   useDeleteMemory,
@@ -13,7 +19,7 @@ import {
 } from '@/modules/memory';
 import SimpleMDE from 'react-simplemde-editor';
 import 'easymde/dist/easymde.min.css';
-import ConnectionStatus from '../components/ConnectionStatus';
+import Topbar from '../components/Topbar';
 import logger from '../utils/logger';
 import { DEFAULT_SETTINGS } from '@mera/types';
 import type { AppSettings } from '@mera/types';
@@ -25,21 +31,25 @@ const TABS = [
     icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z',
   },
   {
-    id: 'memory',
-    label: 'Memory',
-    icon: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
-  },
-  {
     id: 'profile',
     label: 'Profile',
     icon: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+  },
+  {
+    id: 'providers',
+    label: 'Providers',
+    icon: 'M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zM7 11V7a5 5 0 0110 0v4',
+  },
+  {
+    id: 'memory',
+    label: 'Memory',
+    icon: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
   },
   {
     id: 'appearance',
     label: 'Appearance',
     icon: 'M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01',
   },
-  { id: 'connection', label: 'Connection', icon: 'M13 10V3L4 14h7v7l9-11h-7z' },
 ];
 
 export default function SettingsPage() {
@@ -49,10 +59,27 @@ export default function SettingsPage() {
   const { data: profile } = useCurrentUser();
   const { data: settingsData } = useSettings();
   const updateSettings = useUpdateSettings();
+  const updateProfile = useUpdateProfile();
   const account = profile ?? user;
   const [activeTab, setActiveTab] = useState('general');
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
-  const [saved, setSaved] = useState(false);
+  // The name field is editable; it starts from the stored value.
+  const [displayName, setDisplayName] = useState('');
+
+  useEffect(() => {
+    setDisplayName(account?.fullName ?? '');
+  }, [account?.fullName]);
+
+  const savedName = (account?.fullName ?? '').trim();
+  const nextName = displayName.trim();
+  const nameChanged = nextName.length > 0 && nextName !== savedName;
+
+  // General and Appearance stage edits locally; Profile stages the name. Memory
+  // and Providers write through immediately, so they get no footer.
+  const settingsDirty = settingsDiffer(settings, settingsData ?? DEFAULT_SETTINGS);
+  const stagedTab = activeTab === 'profile' || activeTab === 'general' || activeTab === 'appearance';
+  const dirty = activeTab === 'profile' ? nameChanged : settingsDirty;
+  const saving = updateProfile.isPending || updateSettings.isPending;
 
   // Memory is read through tRPC; the queries run only while the tab is open.
   const memoryTab = activeTab === 'memory';
@@ -117,62 +144,61 @@ export default function SettingsPage() {
   };
 
   const handleSave = () => {
+    // Profile stores the name through Better Auth; the other tabs stage preferences.
+    if (activeTab === 'profile') {
+      updateProfile.mutate(nextName, {
+        onError: (err) => logger.error('Failed to update profile:', err),
+      });
+      return;
+    }
+
     updateSettings.mutate(settings, {
-      onSuccess: () => {
-        setSaved(true);
-        setTimeout(() => setSaved(false), 2000);
-      },
       onError: (err) => logger.error('Failed to save settings:', err),
     });
   };
 
+  const activeLabel = TABS.find((tab) => tab.id === activeTab)?.label ?? 'Settings';
+
   return (
-    <div className="h-full overflow-y-auto p-3">
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white px-6 py-8 shadow-md">
-        {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-text-primary text-2xl font-bold">Settings</h1>
-          <p className="text-text-secondary mt-1 text-sm">
-            Manage your account and application preferences
-          </p>
-        </div>
-
-        <div className="flex gap-8">
-          {/* Tabs sidebar */}
-          <nav className="w-48 shrink-0">
-            <ul className="space-y-1">
-              {TABS.map((tab) => (
-                <li key={tab.id}>
-                  <button
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex w-full items-center space-x-3 rounded-lg px-3 py-2 text-sm transition-colors ${
-                      activeTab === tab.id
-                        ? 'bg-primary/10 text-primary font-medium'
-                        : 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary'
-                    }`}
+    <div className="relative flex h-full w-full flex-col pt-2 pr-2 pb-2">
+      <Topbar title="Settings" />
+      <div className="relative flex flex-1 overflow-hidden rounded-b-2xl border border-t-0 border-gray-200 bg-white">
+        {/* Tabs sidebar */}
+        <nav className="border-border w-56 shrink-0 overflow-y-auto border-r p-4">
+          <ul className="space-y-1">
+            {TABS.map((tab) => (
+              <li key={tab.id}>
+                <button
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`flex w-full items-center space-x-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                    activeTab === tab.id
+                      ? 'bg-primary/10 text-primary font-medium'
+                      : 'text-text-secondary hover:bg-bg-tertiary hover:text-text-primary'
+                  }`}
+                >
+                  <svg
+                    className="h-[18px] w-[18px]"
+                    fill="none"
+                    stroke="currentColor"
+                    viewBox="0 0 24 24"
                   >
-                    <svg
-                      className="h-[18px] w-[18px]"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={1.8}
-                        d={tab.icon}
-                      />
-                    </svg>
-                    <span>{tab.label}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </nav>
+                    <path
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeWidth={1.8}
+                      d={tab.icon}
+                    />
+                  </svg>
+                  <span>{tab.label}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </nav>
 
-          {/* Content */}
-          <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 overflow-y-auto">
+          <div className="mx-auto max-w-4xl px-8 py-8">
+            <h2 className="text-text-primary mb-7 text-xl font-semibold">{activeLabel}</h2>
             {activeTab === 'general' && (
               <div className="space-y-8">
                 <Section title="Show Timestamps" desc="Display timestamps on chat messages.">
@@ -213,6 +239,8 @@ export default function SettingsPage() {
                 </Section>
               </div>
             )}
+
+            {activeTab === 'providers' && <ProviderCredentialsPanel />}
 
             {activeTab === 'memory' && (
               <div className="space-y-8">
@@ -276,7 +304,7 @@ export default function SettingsPage() {
                                 value={editingContent}
                                 onChange={(e) => setEditingContent(e.target.value)}
                                 rows={2}
-                                className="bg-muted text-text-primary border-border focus:ring-primary w-full resize-none rounded-lg border px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:outline-none"
+                                className="bg-muted text-text-primary border-border w-full resize-none rounded-lg border px-3 py-2 text-sm focus:border-transparent focus:ring-2 focus:ring-gray-300 focus:outline-none"
                                 autoFocus
                               />
                               <div className="flex justify-end gap-2">
@@ -450,20 +478,30 @@ export default function SettingsPage() {
                 <Section title="Account Information" desc="Your personal details.">
                   <div className="mb-6 flex items-center space-x-4">
                     <div className="bg-primary flex h-16 w-16 items-center justify-center rounded-full text-xl font-bold text-white">
-                      {account?.fullName?.charAt(0).toUpperCase() || 'U'}
+                      {displayName.trim().charAt(0).toUpperCase() || 'U'}
                     </div>
                     <div>
                       <p className="text-text-primary text-lg font-semibold">
-                        {account?.fullName || 'User'}
+                        {displayName.trim() || 'User'}
                       </p>
                       <p className="text-text-secondary text-sm">{account?.email || ''}</p>
                     </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-4">
-                    <Field label="Full Name" value={account?.fullName || ''} readOnly />
+                    <Field
+                      label="Full Name"
+                      value={displayName}
+                      placeholder="Your name"
+                      onChange={setDisplayName}
+                    />
                     <Field label="Email" value={account?.email || ''} readOnly />
                   </div>
+                  {updateProfile.isError && (
+                    <p className="mt-3 text-xs text-red-600">
+                      Could not update your name: {updateProfile.error.message}
+                    </p>
+                  )}
                 </Section>
               </div>
             )}
@@ -474,7 +512,7 @@ export default function SettingsPage() {
                   <select
                     value={settings.theme}
                     onChange={(e) => setSettings({ ...settings, theme: e.target.value })}
-                    className="bg-muted text-text-primary border-border focus:ring-primary w-full max-w-xs rounded-lg border px-3 py-2.5 transition-all focus:border-transparent focus:ring-2 focus:outline-none"
+                    className="bg-muted text-text-primary border-border w-full max-w-xs rounded-lg border px-3 py-2.5 transition-all focus:border-transparent focus:ring-2 focus:ring-gray-300 focus:outline-none"
                   >
                     <option value="light-green">Light Green (Default)</option>
                     <option value="dark">Dark (Coming Soon)</option>
@@ -483,33 +521,18 @@ export default function SettingsPage() {
               </div>
             )}
 
-            {activeTab === 'connection' && (
-              <div className="space-y-8">
-                <Section
-                  title="Connection Status"
-                  desc="Current connection state to the backend server."
+            {/* Staged tabs only show Save once something actually changed. */}
+            {stagedTab && dirty && (
+              <div className="animate-fade-in border-border mt-10 flex items-center justify-end border-t pt-6">
+                <button
+                  onClick={handleSave}
+                  disabled={saving}
+                  className="bg-primary hover:bg-primary-dark rounded-lg px-6 py-2.5 text-sm font-medium text-white shadow-sm transition-colors hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  <div className="bg-muted border-border rounded-lg border p-4">
-                    <ConnectionStatus status="connected" />
-                  </div>
-                </Section>
+                  Save
+                </button>
               </div>
             )}
-
-            {/* Save button */}
-            <div className="border-border mt-10 flex items-center justify-end space-x-3 border-t pt-6">
-              {saved && (
-                <span className="animate-fade-in text-sm font-medium text-green-600">
-                  Settings saved!
-                </span>
-              )}
-              <button
-                onClick={handleSave}
-                className="bg-primary hover:bg-primary-dark rounded-lg px-6 py-2.5 font-medium text-white shadow-sm transition-colors hover:shadow-md"
-              >
-                Save Changes
-              </button>
-            </div>
           </div>
         </div>
       </div>
@@ -518,6 +541,11 @@ export default function SettingsPage() {
 }
 
 /* ---- Small helper components ---- */
+
+/** True when the staged settings differ from what the server already has. */
+function settingsDiffer(staged: AppSettings, saved: AppSettings): boolean {
+  return (Object.keys(saved) as (keyof AppSettings)[]).some((key) => staged[key] !== saved[key]);
+}
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
@@ -543,15 +571,29 @@ function Toggle({ checked, onChange }: { checked: boolean; onChange: (checked: b
   );
 }
 
-function Field({ label, value, readOnly }: { label: string; value: string; readOnly?: boolean }) {
+function Field({
+  label,
+  value,
+  placeholder,
+  readOnly,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder?: string;
+  readOnly?: boolean;
+  onChange?: (value: string) => void;
+}) {
   return (
     <div>
       <label className="text-text-secondary mb-1.5 block text-sm font-medium">{label}</label>
       <input
         type="text"
         value={value}
+        placeholder={placeholder}
         readOnly={readOnly}
-        className="bg-muted text-text-primary border-border focus:ring-primary w-full rounded-lg border px-3 py-2.5 transition-all read-only:cursor-default read-only:opacity-70 focus:border-transparent focus:ring-2 focus:outline-none"
+        onChange={(event) => onChange?.(event.target.value)}
+        className="bg-muted text-text-primary border-border w-full rounded-lg border px-3 py-2.5 transition-all read-only:cursor-default read-only:opacity-70 focus:border-transparent focus:ring-2 focus:ring-gray-300 focus:outline-none"
       />
     </div>
   );

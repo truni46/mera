@@ -55,14 +55,13 @@ const schema = z.object({
   DB_USER: z.string().default('mera'),
   DB_PASSWORD: z.string().default(''),
 
+  // Default provider/model offered first in the composer. Provider API keys are
+  // never read from the environment: every key comes from Settings > Providers.
   LLM_PROVIDER: z.string().default('ollama'),
   LLM_MODEL: z.string().default('mistral'),
-  OPENAI_API_KEY: z.string().default(''),
-  GEMINI_API_KEY: z.string().default(''),
+  OPENROUTER_BASE_URL: z.string().default('https://openrouter.ai/api/v1'),
   OLLAMA_BASE_URL: z.string().default('http://localhost:11434/v1'),
-  OLLAMA_API_KEY: z.string().default('ollama'),
   VLLM_BASE_URL: z.string().default('http://localhost:8000/v1'),
-  VLLM_API_KEY: z.string().default('EMPTY'),
 
   R2_ENABLED: z.string().default('false'),
   R2_BUCKET_NAME: z.string().default('mera'),
@@ -92,6 +91,9 @@ const schema = z.object({
   // Optional: Better Auth falls back to BETTER_AUTH_SECRET or a generated dev
   // secret when it is unset, mirroring LobeHub. Set a strong value in production.
   AUTH_SECRET: z.string().optional(),
+  // Encrypts user-supplied provider keys at rest. Falls back to AUTH_SECRET /
+  // JWKS_KEY so an existing deployment can enable BYOK without new config.
+  BYOK_SECRET: z.string().optional(),
   AUTH_BASE_URL: z.string().default('http://localhost:3001'),
 
   // Internal service JWT (RS256 JWKS) used to authenticate the async router, kept
@@ -107,11 +109,49 @@ const schema = z.object({
 
   // Base URL the server uses to call its own async router; defaults to AUTH_BASE_URL.
   INTERNAL_APP_URL: z.string().default(''),
+
+  // Observability is opt-in and metadata-only. Prompt/completion content is
+  // never captured. OTLP endpoints point at the local collector.
+  ENABLE_TELEMETRY: z.string().default('false'),
+  OTEL_SERVICE_NAME: z.string().default('mera-server'),
+  OTEL_SERVICE_VERSION: z.string().default('1.0.0'),
+  OTEL_EXPORTER_OTLP_ENDPOINT: z.string().default('http://localhost:4318'),
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_METRICS_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_LOGS_ENDPOINT: z.string().default(''),
+  OTEL_EXPORTER_OTLP_HEADERS: z.string().default(''),
+  OTEL_TRACES_SAMPLE_RATE: z.coerce.number().min(0).max(1).default(1),
+  OTEL_TRACES_ENABLED: z.string().default('true'),
+  OTEL_METRICS_ENABLED: z.string().default('true'),
+  OTEL_LOGS_ENABLED: z.string().default('true'),
 });
 
 const raw = schema.parse(process.env);
 
 const truthy = (value: string) => ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+
+/** Parses the OTLP `key=value,key2=value2` header format without logging values. */
+function parseOtlpHeaders(value: string): Record<string, string> {
+  const headers: Record<string, string> = {};
+  for (const entry of value.split(',')) {
+    const separator = entry.indexOf('=');
+    if (separator <= 0) continue;
+    const key = entry.slice(0, separator).trim();
+    if (key === '') continue;
+    const rawValue = entry.slice(separator + 1).trim();
+    try {
+      headers[key] = decodeURIComponent(rawValue);
+    } catch {
+      headers[key] = rawValue;
+    }
+  }
+  return headers;
+}
+
+function signalEndpoint(base: string, explicit: string, path: string): string {
+  if (explicit !== '') return explicit;
+  return `${base.replace(/\/+$/, '')}${path}`;
+}
 
 /** Parsed, fail-fast process environment. Only place that reads `process.env`. */
 export const env = {
@@ -133,12 +173,9 @@ export const env = {
   llm: {
     provider: raw.LLM_PROVIDER,
     model: raw.LLM_MODEL,
-    openaiApiKey: raw.OPENAI_API_KEY,
-    geminiApiKey: raw.GEMINI_API_KEY,
+    openrouterBaseUrl: raw.OPENROUTER_BASE_URL,
     ollamaBaseUrl: raw.OLLAMA_BASE_URL,
-    ollamaApiKey: raw.OLLAMA_API_KEY,
     vllmBaseUrl: raw.VLLM_BASE_URL,
-    vllmApiKey: raw.VLLM_API_KEY,
   },
   r2: {
     enabled: truthy(raw.R2_ENABLED),
@@ -173,7 +210,42 @@ export const env = {
     jwksKey: raw.JWKS_KEY,
     internalJwtExpiration: raw.INTERNAL_JWT_EXPIRATION,
   },
+  security: {
+    byokSecret: raw.BYOK_SECRET ?? raw.AUTH_SECRET ?? raw.JWKS_KEY ?? '',
+  },
   internal: {
     appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
+  },
+  observability: {
+    enabled: truthy(raw.ENABLE_TELEMETRY),
+    service: {
+      name: raw.OTEL_SERVICE_NAME,
+      version: raw.OTEL_SERVICE_VERSION,
+      environment: appEnv,
+    },
+    signals: {
+      traces: truthy(raw.OTEL_TRACES_ENABLED),
+      metrics: truthy(raw.OTEL_METRICS_ENABLED),
+      logs: truthy(raw.OTEL_LOGS_ENABLED),
+    },
+    endpoints: {
+      traces: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT,
+        '/v1/traces',
+      ),
+      metrics: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT,
+        '/v1/metrics',
+      ),
+      logs: signalEndpoint(
+        raw.OTEL_EXPORTER_OTLP_ENDPOINT,
+        raw.OTEL_EXPORTER_OTLP_LOGS_ENDPOINT,
+        '/v1/logs',
+      ),
+    },
+    headers: parseOtlpHeaders(raw.OTEL_EXPORTER_OTLP_HEADERS),
+    sampleRatio: raw.OTEL_TRACES_SAMPLE_RATE,
   },
 } as const;

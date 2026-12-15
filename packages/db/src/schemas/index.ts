@@ -1,6 +1,7 @@
 export * from './user';
 export * from './auth';
 export * from './apiKey';
+export * from './aiProvider';
 export * from './agent';
 export * from './conversation';
 export * from './message';

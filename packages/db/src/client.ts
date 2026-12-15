@@ -13,4 +13,9 @@ export function createDb(connectionString: string) {
   return drizzle(pool, { schema });
 }
 
+/** Same Drizzle client over a caller-owned pool (e.g. one wrapped for tracing). */
+export function createDbWithPool(pool: Pool) {
+  return drizzle(pool, { schema });
+}
+
 export type Database = ReturnType<typeof createDb>;
