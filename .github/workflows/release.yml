@@ -57,7 +57,7 @@ jobs:
 
       - name: Seed initial baseline tag
         run: |
-          if [ -z "$(git tag --list 'v*')" ]; then
+          if [ -z "$(git ls-remote --tags origin 'v*')" ]; then
             ROOT=$(git rev-list --max-parents=0 HEAD | tail -n 1)
             git tag v0.0.0 "$ROOT"
             git push origin v0.0.0
