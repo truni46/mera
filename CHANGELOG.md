@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.1](https://github.com/truni46/mera/compare/v0.1.0...v0.1.1) (2026-12-15)
+
+### Bug Fixes
+
+* **release:** bump package version and derive image tag from release tag ([9bd13d2](https://github.com/truni46/mera/commit/9bd13d29dcd4870cdc74acac18785fb115920047))
+
 ## [0.1.0](https://github.com/truni46/mera/compare/v0.0.0...v0.1.0) (2026-12-15)
 
 ### ⚠ BREAKING CHANGES
