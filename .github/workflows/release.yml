@@ -1,28 +1,37 @@
 name: Release
 
-# Tag-driven release, mirroring LobeHub's split (test.yml vs release*.yml):
-# pushing a `v*.*.*` tag builds + tests, publishes Docker images, and cuts a
-# GitHub Release. Bump the version and tag via `pnpm release` (see
-# docs/release.md) or manually.
+# Push-driven release: semantic-release decides the next version from
+# Conventional Commits on main (stable) and next (prerelease), writes
+# CHANGELOG.md, commits and tags it, and publishes the GitHub Release.
+# The tag pushed with GITHUB_TOKEN does not trigger a separate workflow, so
+# the Docker images are built in a follow-up job of this run.
 on:
   push:
-    tags:
-      - 'v*.*.*'
+    branches: [main, next]
 
 permissions:
-  contents: write
-  packages: write
+  contents: read
 
 concurrency:
-  group: release-${{ github.ref }}
+  group: release
   cancel-in-progress: false
 
 jobs:
   release:
-    name: Build images · GitHub Release
+    name: Version, tag and changelog
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      released: ${{ steps.release.outputs.released }}
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: true
 
       - uses: pnpm/action-setup@v4
         with:
@@ -41,13 +50,55 @@ jobs:
           pnpm -r typecheck
           pnpm -r test
 
+      - name: Configure Git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Seed initial baseline tag
+        run: |
+          if [ -z "$(git tag --list 'v*')" ]; then
+            ROOT=$(git rev-list --max-parents=0 HEAD | tail -n 1)
+            git tag v0.0.0 "$ROOT"
+            git push origin v0.0.0
+          fi
+
+      - name: Release
+        id: release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          BEFORE=$(git rev-parse HEAD)
+          pnpm release
+          AFTER=$(git rev-parse HEAD)
+          if [ "$BEFORE" != "$AFTER" ]; then
+            VERSION=$(node -p "require('./package.json').version")
+            echo "released=true" >> "$GITHUB_OUTPUT"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          else
+            echo "released=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  images:
+    name: Build images
+    needs: release
+    if: needs.release.outputs.released == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: v${{ needs.release.outputs.version }}
+
       - name: Lowercase image namespace
         run: echo "IMAGE_NS=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
 
       - name: Build images
         run: |
-          docker build -t "$IMAGE_NS/web:${{ github.ref_name }}" -f Dockerfile .
-          docker build -t "$IMAGE_NS/server:${{ github.ref_name }}" -f apps/server/Dockerfile .
+          docker build -t "$IMAGE_NS/web:v${{ needs.release.outputs.version }}" -f Dockerfile .
+          docker build -t "$IMAGE_NS/server:v${{ needs.release.outputs.version }}" -f apps/server/Dockerfile .
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -58,10 +109,5 @@ jobs:
 
       - name: Push images
         run: |
-          docker push "$IMAGE_NS/web:${{ github.ref_name }}"
-          docker push "$IMAGE_NS/server:${{ github.ref_name }}"
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
+          docker push "$IMAGE_NS/web:v${{ needs.release.outputs.version }}"
+          docker push "$IMAGE_NS/server:v${{ needs.release.outputs.version }}"
