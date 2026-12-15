@@ -7,8 +7,6 @@ import type {
   ChatStreamEvent,
   DecidePayload,
   DecideResult,
-  EmbedPayload,
-  EmbedResult,
   GenerateImagePayload,
   GenerateImageResult,
   GenerateObjectPayload,
@@ -152,12 +150,6 @@ export class ModelRuntime {
     if (!this.runtime.listModels) throw RuntimeError.unsupported('listModels', this.provider);
     await this.hooks.beforeRequest?.('listModels', undefined);
     return this.runtime.listModels(options);
-  }
-
-  async embed(payload: EmbedPayload, options?: RequestOptions): Promise<EmbedResult> {
-    if (!this.runtime.embed) throw RuntimeError.unsupported('embed', this.provider);
-    await this.hooks.beforeRequest?.('embed', payload);
-    return this.runtime.embed(payload, options);
   }
 
   async rerank(payload: RerankPayload, options?: RequestOptions): Promise<RerankResult> {

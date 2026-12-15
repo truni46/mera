@@ -2,7 +2,6 @@ import type { ProviderId } from '@mera/model-catalog';
 import type { ChatPayload, ChatStreamEvent } from './chat';
 import type { RequestOptions } from './common';
 import type { DecidePayload, DecideResult } from './decide';
-import type { EmbedPayload, EmbedResult } from './embedding';
 import type {
   GenerateImagePayload,
   GenerateImageResult,
@@ -27,7 +26,6 @@ export interface RuntimeParams {
 export type RuntimeCapability =
   | 'chat'
   | 'decide'
-  | 'embed'
   | 'generateImage'
   | 'generateObject'
   | 'generateVideo'
@@ -48,7 +46,6 @@ export interface AIModelRuntime {
 
   chat?(payload: ChatPayload, options?: RequestOptions): Promise<AsyncIterable<ChatStreamEvent>>;
   decide?(payload: DecidePayload, options?: RequestOptions): Promise<DecideResult>;
-  embed?(payload: EmbedPayload, options?: RequestOptions): Promise<EmbedResult>;
   generateImage?(
     payload: GenerateImagePayload,
     options?: RequestOptions,

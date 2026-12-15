@@ -1,18 +1,24 @@
 import { ProviderId } from '@mera/model-catalog';
 import type { AIModelRuntimeFactory } from '../types';
-import { createOpenAICompatibleRuntime } from '../core/openaiCompatible';
-import openrouter from './openrouter';
+import { anthropicRuntime } from './anthropic';
+import { deepseekRuntime } from './deepseek';
+import { googleRuntime } from './google';
+import { ollamaRuntime } from './ollama';
+import { openaiRuntime } from './openai';
+import { openrouterRuntime } from './openrouter';
+import { vllmRuntime } from './vllm';
 
 /**
- * One entry per catalog provider. Typing this as `Record<ProviderId, …>` makes
- * the compiler fail when the catalog grows a provider without a runtime.
+ * One entry per catalog provider, each built by a provider folder that owns its
+ * endpoint quirks. Typing this as `Record<ProviderId, …>` makes the compiler
+ * fail when the catalog grows a provider without a runtime.
  */
 export const providerRuntimeFactories: Record<ProviderId, AIModelRuntimeFactory> = {
-  [ProviderId.Anthropic]: createOpenAICompatibleRuntime({ provider: ProviderId.Anthropic }),
-  [ProviderId.DeepSeek]: createOpenAICompatibleRuntime({ provider: ProviderId.DeepSeek }),
-  [ProviderId.Google]: createOpenAICompatibleRuntime({ provider: ProviderId.Google }),
-  [ProviderId.Ollama]: createOpenAICompatibleRuntime({ provider: ProviderId.Ollama }),
-  [ProviderId.OpenAI]: createOpenAICompatibleRuntime({ provider: ProviderId.OpenAI }),
-  [ProviderId.OpenRouter]: openrouter,
-  [ProviderId.VLLM]: createOpenAICompatibleRuntime({ provider: ProviderId.VLLM }),
+  [ProviderId.Anthropic]: anthropicRuntime,
+  [ProviderId.DeepSeek]: deepseekRuntime,
+  [ProviderId.Google]: googleRuntime,
+  [ProviderId.Ollama]: ollamaRuntime,
+  [ProviderId.OpenAI]: openaiRuntime,
+  [ProviderId.OpenRouter]: openrouterRuntime,
+  [ProviderId.VLLM]: vllmRuntime,
 };

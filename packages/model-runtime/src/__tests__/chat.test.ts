@@ -36,7 +36,10 @@ describe('ModelRuntime.chat', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     const events = await collect(
-      await createRuntime().chat({ messages: [{ content: 'hi', role: 'user' }], model: 'deepseek-v4-flash' }),
+      await createRuntime().chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'deepseek-v4-flash',
+      }),
     );
 
     expect(events.filter((event) => event.type === 'text').map((event) => event.data)).toEqual([
@@ -78,8 +81,7 @@ describe('ModelRuntime.chat', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
-        async () =>
-          new Response('{"error":{"code":"context_length_exceeded"}}', { status: 400 }),
+        async () => new Response('{"error":{"code":"context_length_exceeded"}}', { status: 400 }),
       ),
     );
 
@@ -92,8 +94,7 @@ describe('ModelRuntime.chat', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(
-        async () =>
-          new Response(sse({ choices: [{ delta: { content: 'Hi' } }] }), { status: 200 }),
+        async () => new Response(sse({ choices: [{ delta: { content: 'Hi' } }] }), { status: 200 }),
       ),
     );
 
@@ -133,15 +134,5 @@ describe('ModelRuntime capabilities', () => {
     await expect(runtime.rerank({ documents: [], model: 'm', query: 'q' })).rejects.toMatchObject({
       type: 'CapabilityNotSupported',
     });
-  });
-
-  it('reuses the embedding client through the embed capability', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(async () => new Response(JSON.stringify({ data: [{ embedding: [1, 2] }] }), { status: 200 })),
-    );
-
-    const result = await createRuntime().embed({ input: ['a'], model: 'embed-model' });
-    expect(result.embeddings).toEqual([[1, 2]]);
   });
 });

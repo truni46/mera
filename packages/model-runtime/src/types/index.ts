@@ -1,7 +1,6 @@
 export * from './chat';
 export * from './common';
 export * from './decide';
-export * from './embedding';
 export * from './media';
 export * from './models';
 export * from './object';

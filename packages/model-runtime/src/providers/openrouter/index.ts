@@ -1,7 +1,12 @@
-import { ProviderId } from '@mera/model-catalog';
+﻿import { ProviderId } from '@mera/model-catalog';
 import type { ModelModality } from '@mera/model-catalog';
-import { createOpenAICompatibleRuntime } from '../core/openaiCompatible';
-import type { AIModelRuntimeFactory, ModelInfo } from '../types';
+import { providerDebug } from '../../core/debug';
+import { createOpenAICompatibleRuntime } from '../../core/openaiCompatible';
+import type {
+  OpenAIChatRequestBody,
+  OpenAICompatibleFactoryOptions,
+} from '../../core/openaiCompatible';
+import type { ChatPayload, ModelInfo } from '../../types';
 
 const MODALITIES = new Set<ModelModality>(['text', 'image', 'audio', 'video', 'file']);
 
@@ -93,10 +98,7 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
   };
 };
 
-/**
- * OpenRouter's `/models` is richer than OpenAI's: modalities, context, price,
- * and release date. Everything else still uses the shared chat transport.
- */
+/** OpenRouter's `/models` is richer than OpenAI's: modalities, context, price, release date. */
 export const parseOpenRouterModels = (body: unknown): ModelInfo[] => {
   const data = asRecord(body)?.data;
   if (!Array.isArray(data)) return [];
@@ -107,9 +109,35 @@ export const parseOpenRouterModels = (body: unknown): ModelInfo[] => {
   });
 };
 
-const openrouterRuntime: AIModelRuntimeFactory = createOpenAICompatibleRuntime({
-  parseModels: parseOpenRouterModels,
-  provider: ProviderId.OpenRouter,
-});
+/**
+ * OpenRouter takes its reasoning controls under one `reasoning` object, while
+ * the internal payload carries `reasoningEffort`/`thinkingBudget`.
+ */
+export const params = {
+  chatCompletion: {
+    handlePayload: (payload: ChatPayload, body: OpenAIChatRequestBody) => {
+      const { reasoning_effort: _reasoningEffort, ...rest } = body;
+      const reasoning =
+        payload.thinkingBudget !== undefined
+          ? { max_tokens: payload.thinkingBudget }
+          : payload.reasoningEffort !== undefined
+            ? { effort: payload.reasoningEffort }
+            : undefined;
 
-export default openrouterRuntime;
+      return { ...rest, ...(reasoning !== undefined ? { reasoning } : {}) };
+    },
+  },
+  constructorOptions: {
+    defaultHeaders: {
+      'X-OpenRouter-Title': 'Mera',
+    },
+  },
+  debug: providerDebug(ProviderId.OpenRouter),
+  models: {
+    parse: parseOpenRouterModels,
+  },
+  provider: ProviderId.OpenRouter,
+} satisfies OpenAICompatibleFactoryOptions;
+
+export const openrouterRuntime = createOpenAICompatibleRuntime(params);
+

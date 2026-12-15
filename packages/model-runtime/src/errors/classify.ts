@@ -1,4 +1,5 @@
 import { RuntimeError } from './RuntimeError';
+import type { ErrorTypeOverrides } from './types';
 import { RuntimeErrorType } from './types';
 
 /** Upstream error codes that mean "the prompt does not fit", not "bad request". */
@@ -10,12 +11,17 @@ const CONTEXT_WINDOW_CODES = new Set([
 
 const MAX_DETAIL_LENGTH = 300;
 
-export const classifyStatus = (status: number): RuntimeErrorType => {
-  if (status === 401 || status === 403) return RuntimeErrorType.InvalidApiKey;
+export const classifyStatus = (
+  status: number,
+  overrides?: ErrorTypeOverrides,
+): RuntimeErrorType => {
+  if (status === 401 || status === 403) {
+    return overrides?.invalidAPIKey ?? RuntimeErrorType.InvalidApiKey;
+  }
   if (status === 429) return RuntimeErrorType.RateLimit;
   if (status >= 500) return RuntimeErrorType.ProviderUnavailable;
-  if (status >= 400) return RuntimeErrorType.BadRequest;
-  return RuntimeErrorType.ProviderError;
+  if (status >= 400) return overrides?.bizError ?? RuntimeErrorType.BadRequest;
+  return overrides?.bizError ?? RuntimeErrorType.ProviderError;
 };
 
 const readErrorCode = (body: unknown): string | undefined => {
@@ -30,10 +36,14 @@ const readErrorCode = (body: unknown): string | undefined => {
   return typeof record.code === 'string' ? record.code : undefined;
 };
 
-export const classifyProviderError = (status: number, body: unknown): RuntimeErrorType => {
+export const classifyProviderError = (
+  status: number,
+  body: unknown,
+  overrides?: ErrorTypeOverrides,
+): RuntimeErrorType => {
   const code = readErrorCode(body);
   if (code && CONTEXT_WINDOW_CODES.has(code)) return RuntimeErrorType.ContextWindowExceeded;
-  return classifyStatus(status);
+  return classifyStatus(status, overrides);
 };
 
 const tryParseJson = (text: string): unknown => {
@@ -48,10 +58,14 @@ const tryParseJson = (text: string): unknown => {
  * Builds the typed error for a failed upstream response. The body is capped so a
  * provider echo cannot dump a whole request (or a key) into a log line.
  */
-export const errorFromResponse = async (response: Response, provider: string) => {
+export const errorFromResponse = async (
+  response: Response,
+  provider: string,
+  overrides?: ErrorTypeOverrides,
+) => {
   const text = await response.text().catch(() => '');
   const detail = text.slice(0, MAX_DETAIL_LENGTH);
-  const type = classifyProviderError(response.status, tryParseJson(text));
+  const type = classifyProviderError(response.status, tryParseJson(text), overrides);
 
   return RuntimeError.create(type, `Provider "${provider}" responded ${response.status}`, {
     detail,

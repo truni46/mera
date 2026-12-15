@@ -53,7 +53,7 @@ const parseChunk = (payload: string): OpenAIChunk | undefined => {
 };
 
 /** Yields the JSON payload of each `data:` line, skipping comments and `[DONE]`. */
-async function* readSsePayloads(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
+export async function* readSsePayloads(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
   const reader = body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';

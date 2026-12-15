@@ -3,10 +3,10 @@ import type { ProviderCard } from '../types';
 
 const anthropic: ProviderCard = {
   apiKeyUrl: 'https://console.anthropic.com/settings/keys',
-  // Claude answers on Anthropic's OpenAI-compatible surface.
+  // Claude answers on the native Messages API; the runtime speaks that protocol.
   defaultBaseUrl: 'https://api.anthropic.com/v1',
   description:
-    'Anthropic serves the Claude family through an OpenAI-compatible endpoint, so the same key works for chat.',
+    'Anthropic serves the Claude family through the Messages API, with native thinking and tool-call blocks.',
   enabled: true,
   id: ProviderId.Anthropic,
   name: 'Anthropic',

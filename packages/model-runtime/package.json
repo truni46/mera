@@ -11,9 +11,11 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@mera/model-catalog": "workspace:*"
+    "@mera/model-catalog": "workspace:*",
+    "debug": "^4.4.3"
   },
   "devDependencies": {
+    "@types/debug": "^4.1.13",
     "@types/node": "^26.6.11",
     "typescript": "^7.0.2",
     "vite": "^6.4.0",

@@ -6,12 +6,12 @@
 
 ## 1. Phạm vi khảo sát
 
-| Package Lobehub | Vai trò | Quy mô |
-|---|---|---|
-| `packages/model-runtime` (`@lobechat/model-runtime`) | Hành vi: adapter gọi model | 636 file `.ts`, 93 provider |
-| `packages/model-bank` (`model-bank`) | Dữ liệu: registry provider + model (tĩnh, JSON-like) | 260 file |
+| Package Lobehub                                      | Vai trò                                              | Quy mô                      |
+| ---------------------------------------------------- | ---------------------------------------------------- | --------------------------- |
+| `packages/model-runtime` (`@lobechat/model-runtime`) | Hành vi: adapter gọi model                           | 636 file `.ts`, 93 provider |
+| `packages/model-bank` (`model-bank`)                 | Dữ liệu: registry provider + model (tĩnh, JSON-like) | 260 file                    |
 
-Điểm cốt lõi: Lobehub **tách đôi** tầng này — *hành vi* (runtime) và *dữ liệu* (bank) là hai package riêng, không import vòng vào nhau ngoài việc `model-runtime` đọc type/enum từ `model-bank`.
+Điểm cốt lõi: Lobehub **tách đôi** tầng này — _hành vi_ (runtime) và _dữ liệu_ (bank) là hai package riêng, không import vòng vào nhau ngoài việc `model-runtime` đọc type/enum từ `model-bank`.
 
 ## 2. `model-runtime` — bốn tầng
 
@@ -47,18 +47,18 @@ Hầu hết provider chỉ là một object `factory` (`OpenAICompatibleFactoryO
 
 Các khoá đáng chú ý của `factory` (`factoryOptions.ts`):
 
-| Khoá | Việc |
-|---|---|
-| `provider`, `baseURL`, `apiKey` | định danh + mặc định endpoint |
-| `models` | hàm lấy danh sách model, hoặc `{ transformModel }` |
-| `chatCompletion.handlePayload` | biến đổi payload trước khi gửi (đây là chỗ mỗi hãng "sửa" request) |
-| `chatCompletion.contextPreFlight` | chặn sớm request vượt context window trước khi tốn round-trip |
-| `chatCompletion.handleStream` | tự parse stream nếu provider lạ |
-| `chatCompletion.useResponse` / `useResponseModels` | định tuyến sang OpenAI **Responses API** |
-| `generateObject.handleSchema` / `useToolsCalling` | structured output; hãng không hỗ trợ JSON mode thì mô phỏng bằng tool calling |
-| `customClient.createClient` / `createChatCompletionStream` | thay hẳn SDK client |
-| `createImage` / `createVideo` / `decide` | override năng lực phụ |
-| `errorType` | mã lỗi riêng của hãng |
+| Khoá                                                       | Việc                                                                          |
+| ---------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `provider`, `baseURL`, `apiKey`                            | định danh + mặc định endpoint                                                 |
+| `models`                                                   | hàm lấy danh sách model, hoặc `{ transformModel }`                            |
+| `chatCompletion.handlePayload`                             | biến đổi payload trước khi gửi (đây là chỗ mỗi hãng "sửa" request)            |
+| `chatCompletion.contextPreFlight`                          | chặn sớm request vượt context window trước khi tốn round-trip                 |
+| `chatCompletion.handleStream`                              | tự parse stream nếu provider lạ                                               |
+| `chatCompletion.useResponse` / `useResponseModels`         | định tuyến sang OpenAI **Responses API**                                      |
+| `generateObject.handleSchema` / `useToolsCalling`          | structured output; hãng không hỗ trợ JSON mode thì mô phỏng bằng tool calling |
+| `customClient.createClient` / `createChatCompletionStream` | thay hẳn SDK client                                                           |
+| `createImage` / `createVideo` / `decide`                   | override năng lực phụ                                                         |
+| `errorType`                                                | mã lỗi riêng của hãng                                                         |
 
 Ví dụ provider tối giản nhất — `providers/openai/index.ts`: chỉ là `{ baseURL, chatCompletion.handlePayload, models, provider }` rồi `createOpenAICompatibleRuntime(params)`.
 Ví dụ provider có logic riêng — `providers/deepseek/index.ts`: thêm `chatPayload.ts`, `generateObject.ts`, `modelFetch.ts`, `runtimeModels.ts` cạnh `index.ts`.
@@ -121,13 +121,13 @@ Pricing giàu: `units[]` với `strategy: 'fixed' | 'tiered' | 'lookup'` (cacheR
 
 `docs/architecture.md` §11 đã vạch mapping sẵn:
 
-| Lobehub | Mera |
-|---|---|
-| `model-runtime` | `@mera/model-runtime` → `core/`, `providers/`, `errors/`, `embeddings/` |
-| `model-bank` | `@mera/model-catalog` → `const/`, `providers/`, `models/` |
-| `fetch-sse` | `streaming/` |
-| `token-estimator` | `tokens/` |
-| `model-runtime` (embeddings) | `embeddings/` (đã có) |
+| Lobehub                      | Mera                                                                                                                   |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `model-runtime`              | `@mera/model-runtime` → `core/`, `providers/`, `errors/`                                                               |
+| `model-bank`                 | `@mera/model-catalog` → `const/`, `providers/`, `models/`                                                              |
+| `fetch-sse`                  | `streaming/`                                                                                                           |
+| `token-estimator`            | `tokens/`                                                                                                              |
+| `model-runtime` (embeddings) | Chưa có trong package; integration tạm ở `apps/server/src/integrations/ai/embeddings.ts`, sẽ thiết kế lại theo LobeHub |
 
 Ràng buộc Mera: `@mera/ai` **không** biết HTTP/DB/tool/agent, chỉ "gọi model".
 
@@ -152,9 +152,9 @@ Ràng buộc Mera: `@mera/ai` **không** biết HTTP/DB/tool/agent, chỉ "gọi
 
 1. **Chuẩn stream nội bộ của Mera** là gì? (giống Lobehub `{id,type,data}`, hay kiểu AI SDK `text-delta`?) — quyết định này chạm cả `providers/`, `streaming/`, agent-runtime, web.
 2. **Registry model**: nhúng tĩnh (như model-bank) hay DB/remote fetch? Lobehub có `showModelFetcher` để bổ sung runtime.
-3. **Provider dùng SDK hay fetch thuần?** Lobehub dùng `openai` SDK; mera hiện `embeddings/generic.ts` dùng `fetch` thuần. Giữ `fetch` sẽ tránh phụ thuộc nặng + hợp "không biết HTTP" hơn.
+3. **Provider dùng SDK hay fetch thuần?** Lobehub dùng `openai` SDK; mera hiện dùng `fetch` thuần trong `core/openaiCompatible.ts` và integration embedding của server. Giữ `fetch` sẽ tránh phụ thuộc nặng + hợp "không biết HTTP" hơn.
 4. **`models()` (liệt kê model động) có nằm trong scope** hay chỉ registry tĩnh ban đầu?
-5. **Tên type/interface** trong `@mera/ai`: theo `types.ts` (như `EmbeddingClient`) hay tách `contracts.ts`.
+5. **Tên type/interface** trong `@mera/model-runtime`: theo `types.ts` hay tách `contracts.ts`.
 
 ## 5. Luồng hoạt động (end-to-end)
 
@@ -186,11 +186,13 @@ initModelRuntimeFromDB(db, userId, provider, workspaceId)
 ### 5.2 Cơ chế load & đăng ký model — ba tầng
 
 **Tầng 1 — catalog tĩnh (build-time, `model-bank`):**
+
 - Mỗi provider = 2 file: `modelProviders/<id>.ts` (card provider) + `aiModels/<id>.ts` (mảng model card).
 - Gom lại ở `modelProviders/index.ts` (`getDefaultModelProviderList()`, chọn business vs self-hosted) và `aiModels/index.ts`.
 - `enum ModelProvider` là khoá định danh, khớp `providerRuntimeMap` và card id. Nếu quên export provider trong `aiModels/index.ts` thì `genServerAiProvidersConfig` throw ngay.
 
 **Tầng 2 — catalog động (server merge):** `genServerAiProvidersConfig(specificConfig, providers, models)`
+
 - `loadModels()` (business catalog) + static `AiModels` + biến env `<PROVIDER>_MODEL_LIST` (`extractEnabledModels`, `transformToAiModelList`).
 - → `ProviderConfig { enabled, enabledModels, serverModelLists, fetchOnClient }`.
 
@@ -205,11 +207,13 @@ Tương tự: `getModelPricing`, `getModelMaxOutputs`, `getModelType`, và `mode
 ### 5.3 Vận hành completion / response
 
 **Bước facade** — `ModelRuntime.chat(payload, options)`:
+
 1. Gỡ field nội bộ (`toolActivationPlan`) khỏi `messages` để không lọt xuống hãng.
 2. `applyHooks`: chạy `beforeChat` (chặn ngân sách), chèn `onChatFinal` vào `options.callback`.
 3. Gọi `runtime.chat(payload, finalOptions)`.
 
 **Bước provider** — `createOpenAICompatibleRuntime` → `chat()`:
+
 1. `normalizeToolsParameters` (sửa schema tool lỗi).
 2. Chọn protocol: OpenAI **Responses** nếu `apiMode`/`useResponseModels`, còn lại **Chat Completions**.
 3. `contextPreFlight`: chặn sớm nếu input vượt context window.
@@ -235,6 +239,7 @@ StreamingResponse()  →  Response (content-type: text/event-stream)
 **Non-stream**: dùng `transformResponseToStream` biến completion thành stream 1 chunk rồi chạy **cùng** pipeline (`enableStreaming:false`) — đầu ra vẫn là `Response` stream cho thống nhất; chỉ `responseMode: 'json'` mới gom lại thành JSON.
 
 **Phía gọi** (`ServerLLMTransport.runAttemptWithRuntime`):
+
 ```ts
 const response = await runtime.chat(payload, {
   callback: { onCompletion, onError, onText, onToolsCalling, onUsage },
@@ -243,12 +248,34 @@ const response = await runtime.chat(payload, {
 });
 await consumeStreamUntilDone(response); // đọc hết để callback chạy xong
 ```
+
 Runtime được **cache theo provider** (`modelRuntimePromises`), không dựng lại mỗi request.
 
 ## 6. Việc kế tiếp đề xuất
 
 1. Chốt 5 điểm trên (nhất là #1 format stream).
 2. Viết `packages/model-runtime/src/types/` (interface `AIModelRuntime` + payload/event types).
-3. Viết `providers/openaiCompatible.ts` (một factory, dùng `fetch`, mirror `embeddings/generic.ts`).
-4. Viết 1 provider cụ thể + test `__tests__/` (mock `fetch`, như `embeddings.test.ts`).
+3. Viết `core/openaiCompatible.ts` (một factory, dùng `fetch`) và provider folders trong `providers/<id>/`.
+4. Viết test `__tests__/` cho factory/provider (mock `fetch`).
 5. Cập nhật `docs/architecture.md` §11 khớp thực tế.
+
+## 7. Logging & diagnostics (bổ sung 2026-12-15)
+
+Lobehub **không có một logger duy nhất** trong `model-runtime`; logging chia ba lớp, tách khỏi nhau:
+
+| Lớp                          | Cơ chế                                                                                                                                                                                               | Khi nào bật                                                                                  | Nội dung                                                                                                                                                                                                                                                                                                           |
+| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Lifecycle debug**          | package `debug`, namespace `lobe-model-runtime:<provider>:<capability>` (`:chat`, `:generateObject`, `:error`, `:embeddings`, `:transcribe`…)                                                        | biến môi trường `DEBUG=lobe-model-runtime:*` (hoặc namespace cụ thể); disabled gần như no-op | metadata: model, số message/chunk, trạng thái lỗi, chuyển protocol — **không** gửi ra ngoài tiến trình                                                                                                                                                                                                             |
+| **Raw payload/stream debug** | `params.debug.chatCompletion()` (mỗi provider tự nối env riêng, vd OpenRouter: `DEBUG_OPENROUTER_CHAT_COMPLETION === '1'`); helper `debugPayload`, `debugResponse`, `debugStream` dùng `console.log` | opt-in theo provider                                                                         | in nguyên request/response/raw SSE chunks — chứa prompt và output model nên chỉ dùng local. Stream được `tee()` thành bản production + bản debug để không cướp chunk                                                                                                                                               |
+| **Production observability** | `@lobechat/observability-otel` (OpenTelemetry SDK: HTTP/PG/auto instrumentation, trace + metric OTLP export) và `providerDiagnostics` trong runtime                                                  | env `ENABLE_TELEMETRY` (dev cần thêm `ENABLE_TELEMETRY_IN_DEV`)                              | `providerDiagnostics` gắn vào `options.diagnostics`: lưu `providerRequest` (payload + sentAt), response headers allowlist (request-id, x-request-id, cf-ray…), bounded raw events/raw response (cap 128 event / 256KB), thống kê text/thinking/tool chars, timing, lỗi đã cắt ngắn. Không chứa API key/header auth |
+
+Điểm thiết kế đáng học:
+
+- **Log tách khỏi payload**: `log` chỉ nhận metadata; muốn xem body phải bật flag raw có chủ đích, tránh vô tình ghi prompt ra log production.
+- **Namespace theo provider + capability**: bật đúng provider đang debug, không nhiễu provider khác.
+- **Endpoint được desensitize** (`desensitizeUrl`) trước khi đưa vào lỗi/log (không lộ path/key trong URL).
+- **Stream debug không tiêu thụ stream thật** nhờ `tee()`, và copy debug gom lỗi riêng (`catch(console.error)`) để không làm hỏng request.
+- **Telemetry tách khỏi logging**: trace/metric đi OTel, diagnostics là dữ liệu request-scoped có giới hạn kích thước, không dựa vào log text để phân tích.
+- **Lỗi cắt ngắn** (`MAX_DETAIL_LENGTH`/`MAX_RECORDED_ERROR_MESSAGE_LENGTH`) để tránh echo cả request/secret vào log.
+
+Mera áp dụng mức gọn hơn: `core/debug.ts` dùng cùng package `debug` (namespace `mera-model-runtime:<provider>:<capability>`), `params.debug` mở raw dump qua `providerDebug()` (namespace `:raw`), raw stream dùng `tee()` và không log headers/API key; chưa mang OTel/providerDiagnostics vào runtime — để tầng server đảm nhiệm sau qua hooks/logger pino.
