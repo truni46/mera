@@ -32,7 +32,7 @@ export default function DocumentListPanel({
         className="border-border flex w-full items-center justify-between gap-2 border-b bg-gray-50 px-3 py-2 transition-colors hover:bg-gray-100"
       >
         <span className="text-text-secondary text-xs font-semibold">
-          {activeCount}/{selectedDocs.length} tài liệu đang dùng
+          {activeCount}/{selectedDocs.length} documents in use
         </span>
         {collapsed ? (
           <FiChevronDown size={12} className="text-text-muted shrink-0" />
@@ -60,7 +60,7 @@ export default function DocumentListPanel({
                       ? 'bg-primary border-primary text-white'
                       : 'border-gray-300 bg-white hover:border-gray-400'
                   }`}
-                  title={isActive ? `Bỏ dùng ${doc.filename}` : `Dùng lại ${doc.filename}`}
+                  title={isActive ? `Stop using ${doc.filename}` : `Use ${doc.filename} again`}
                   aria-checked={isActive}
                   role="checkbox"
                 >
@@ -82,7 +82,7 @@ export default function DocumentListPanel({
                   type="button"
                   onClick={() => onRemove?.(doc.id)}
                   className="shrink-0 rounded p-0.5 text-gray-300 opacity-0 transition-all group-hover:opacity-100 hover:bg-red-50 hover:text-red-500"
-                  title={`Xóa ${doc.filename} khỏi danh sách`}
+                  title={`Remove ${doc.filename} from list`}
                   aria-label={`Remove ${doc.filename}`}
                 >
                   <FiX size={12} />

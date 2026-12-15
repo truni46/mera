@@ -684,7 +684,7 @@ export default function ChatInput({
                 <button
                   type="button"
                   aria-label="Stop response"
-                  title="Dừng phản hồi"
+                  title="Stop response"
                   onClick={onStop}
                   className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-red-600 text-white transition-colors hover:bg-red-700"
                 >

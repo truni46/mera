@@ -1,54 +1,54 @@
 # API
 
-> `@mera/openapi` (Phase 6) mount `/api/v1`. Spec OpenAPI 3.1 ở
-> `GET /api/v1/openapi.json`, UI Scalar ở `GET /api/v1/docs` (Scalar tải qua CDN).
-> Tài liệu này là danh sách endpoint **thật**, đọc từ route file — cập nhật mỗi khi
-> thêm/đổi route.
+> `@mera/openapi` (Phase 6) mounts `/api/v1`. The OpenAPI 3.1 spec is at
+> `GET /api/v1/openapi.json`, the Scalar UI at `GET /api/v1/docs` (Scalar loaded via CDN).
+> This document is the list of **actual** endpoints, read from the route files — update it whenever
+> a route is added/changed.
 
-## Bề mặt
+## Surfaces
 
-Một host Hono/Node (`apps/server`) phục vụ ba bề mặt, chia theo prefix
+A single Hono/Node host (`apps/server`) serves three surfaces, split by prefix
 (`apps/server/src/host.ts`):
 
-| Bề mặt | Prefix | Transport | Auth |
+| Surface | Prefix | Transport | Auth |
 |---|---|---|---|
-| WebAPI | `/webapi/*` | Hono | Công khai / internal JWT cho `/async` |
-| Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **chưa mount** (Phase 6); `/health` đã có |
+| WebAPI | `/webapi/*` | Hono | Public / internal JWT for `/async` |
+| Public REST | `/api/v1/*` | Hono (`@mera/openapi`) | **not mounted yet** (Phase 6); `/health` already exists |
 | tRPC | `/trpc/*` | Hono (`@hono/trpc-server` + `@mera/trpc`) | Session cookie → `ctx.user` |
-| Better Auth | `/api/auth/*` | Hono | Hạ tầng xác thực |
+| Better Auth | `/api/auth/*` | Hono | Auth infrastructure |
 
-URL cơ sở:
+Base URLs:
 
-- **Dev**: web `http://localhost:5173`, server `http://localhost:3001`. Vite proxy
-  `/api/v1` và `/trpc` → `3001`; frontend gọi đường dẫn tương đối (`/api/v1`, `/trpc`).
-- **Prod**: nginx (cổng 80) proxy `/api/` → `server:3001`.
+- **Dev**: web `http://localhost:5173`, server `http://localhost:3001`. Vite proxies
+  `/api/v1` and `/trpc` → `3001`; the frontend calls relative paths (`/api/v1`, `/trpc`).
+- **Prod**: nginx (port 80) proxies `/api/` → `server:3001`.
 
 ## `/api/v1` — Public REST (Hono, `@mera/openapi`)
 
-Auth: API key qua header `X-API-Key` (trừ `/health`, `/openapi.json`, `/docs`).
-Envelope thành công `{ success, data, timestamp }`; lỗi
-`{ success:false, code, message, requestId }`. List hỗ trợ `?limit` (1–200, default 50) + `?cursor`.
+Auth: API key via the `X-API-Key` header (except `/health`, `/openapi.json`, `/docs`).
+Success envelope `{ success, data, timestamp }`; error
+`{ success:false, code, message, requestId }`. Lists support `?limit` (1–200, default 50) + `?cursor`.
 
 | Method | Path | Auth | File |
 |---|---|---|---|
-| GET | `/api/v1/health` | công khai | `@mera/openapi/src/app.ts` |
+| GET | `/api/v1/health` | public | `@mera/openapi/src/app.ts` |
 | GET | `/api/v1/me` | API key | `@mera/openapi/src/app.ts` |
 | GET | `/api/v1/conversations` | API key | `@mera/openapi/src/app.ts` |
 | GET | `/api/v1/conversations/:id` | API key | `@mera/openapi/src/app.ts` |
 | GET | `/api/v1/conversations/:id/messages` | API key | `@mera/openapi/src/app.ts` |
-| GET | `/api/v1/openapi.json` | công khai | `@mera/openapi/src/spec.ts` |
-| GET | `/api/v1/docs` | công khai | `@mera/openapi/src/scalar.ts` (Scalar) |
+| GET | `/api/v1/openapi.json` | public | `@mera/openapi/src/spec.ts` |
+| GET | `/api/v1/docs` | public | `@mera/openapi/src/scalar.ts` (Scalar) |
 
-App dựng ở `createRestApp(deps)` (`@mera/openapi/src/app.ts`); service + auth wire ở
-`apps/server/src/api/rest/index.ts`. Quản lý API key qua tRPC (xem bảng `apiKey.*`).
+The app is built in `createRestApp(deps)` (`@mera/openapi/src/app.ts`); the services + auth are wired in
+`apps/server/src/api/rest/index.ts`. Manage API keys via tRPC (see the `apiKey.*` table).
 
 ## `/webapi` — Hono
 
 | Method | Path | Auth | File |
 |---|---|---|---|
-| GET | `/webapi/health` | công khai | `api/webapi/index.ts` |
-| GET | `/webapi/models` | session cookie | `api/webapi/models/index.ts` — toàn bộ model của các provider người dùng đã lưu key BYOK, gom theo provider, kèm `current` (model chat mặc định). Lấy live từ `GET {baseURL}/models`, cache 5 phút, fallback danh sách tĩnh |
-| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; nhận `provider`+`model`+`effort`+`agentId` tuỳ chọn; chỉ chấp nhận model `type: 'chat'` trong `/webapi/models`) |
+| GET | `/webapi/health` | public | `api/webapi/index.ts` |
+| GET | `/webapi/models` | session cookie | `api/webapi/models/index.ts` — all models from providers for which the user has saved a BYOK key, grouped by provider, plus `current` (the default chat model). Fetched live from `GET {baseURL}/models`, cached for 5 minutes, falls back to a static list |
+| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; accepts optional `provider`+`model`+`effort`+`agentId`; only accepts models with `type: 'chat'` in `/webapi/models`) |
 | POST | `/webapi/knowledge/documents/upload` | session cookie | `api/webapi/knowledge/index.ts` (multipart) |
 | GET | `/webapi/knowledge/documents/:documentId/file` | session cookie | `api/webapi/knowledge/index.ts` |
 | GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |
@@ -59,16 +59,16 @@ App dựng ở `createRestApp(deps)` (`@mera/openapi/src/app.ts`); service + aut
 | POST | `/webapi/async/knowledge/embed` | internal JWT | `api/webapi/async.ts` |
 | POST | `/webapi/async/memory/extract` | internal JWT | `api/webapi/async.ts` |
 
-`/async` là router server-to-server cho pipeline knowledge (upload handler gọi
-nội bộ qua `services/knowledge/trigger.ts`), bảo vệ bằng internal JWT ký từ
+`/async` is a server-to-server router for the knowledge pipeline (the upload handler calls it
+internally via `services/knowledge/trigger.ts`), protected by an internal JWT signed from
 `JWKS_KEY`.
 
-## `/trpc` — tRPC nội bộ
+## `/trpc` — internal tRPC
 
-Mount trong `api/trpc/index.ts` (`@hono/trpc-server`). Context phân giải Better Auth
-session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, merge vào
+Mounted in `api/trpc/index.ts` (`@hono/trpc-server`). The context resolves the Better Auth
+session → `ctx.user` (`api/trpc/context.ts`); routers live in `api/trpc/<cap>/` and are merged into
 `api/trpc/router.ts`. Transformer: superjson. Client: `@mera/trpc/client`
-(`createClient<AppRouter>`) + React Query, transport ở `apps/web/src/lib/trpc.ts`.
+(`createClient<AppRouter>`) + React Query, transport in `apps/web/src/lib/trpc.ts`.
 
 | Procedure | Type | Auth | File |
 |---|---|---|---|
@@ -112,16 +112,16 @@ session → `ctx.user` (`api/trpc/context.ts`); router ở `api/trpc/<cap>/`, me
 
 ## `/api/auth/*` — Better Auth
 
-Toàn bộ do `auth.handler` xử lý (`api/auth.ts`). Endpoint do Better Auth định
-nghĩa, ví dụ: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`,
+Handled entirely by `auth.handler` (`api/auth.ts`). Endpoints are defined by Better Auth, for
+example: `POST /api/auth/sign-up/email`, `POST /api/auth/sign-in/email`,
 `GET /api/auth/get-session`, `POST /api/auth/sign-out`.
 
-## Chưa mount
+## Not mounted
 
-- Chat completions / upload qua public REST, và SDK sinh từ spec (`packages/sdk`) —
-  thêm khi `/api/v1` ổn định.
+- Chat completions / uploads via public REST, and the SDK generated from the spec (`packages/sdk`) —
+  add when `/api/v1` stabilizes.
 
-## Khoảng trống đã biết
+## Known gaps
 
-- `GET /api/v1/quota/status` không tồn tại trên server → `404`. UI quota tạm ẩn;
-  component `QuotaWidget` giữ lại cho sau, hook `useChatMessaging` không còn gọi.
+- `GET /api/v1/quota/status` does not exist on the server → `404`. The quota UI is temporarily hidden;
+  the `QuotaWidget` component is kept for later, and the `useChatMessaging` hook no longer calls it.

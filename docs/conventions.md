@@ -1,15 +1,15 @@
 # Mera Conventions
 
-> Cập nhật 2026-12-08. Thay thế bản dựa LibreChat trước đó.
-> Dựa trên kiến trúc & tài liệu của [lobehub/lobehub](https://github.com/lobehub/lobehub) @ `canary`,
-> điều chỉnh cho stack Vite + Hono + PostgreSQL của Mera.
-> Kiến trúc tổng thể: `docs/architecture.md`. Rule kèm bằng chứng: `REPO-RULES.md`.
+> Updated 2026-12-08. Replaces the earlier LibreChat-based version.
+> Based on the architecture & docs of [lobehub/lobehub](https://github.com/lobehub/lobehub) @ `canary`,
+> adapted for Mera's Vite + Hono + PostgreSQL stack.
+> Overall architecture: `docs/architecture.md`. Rules with evidence: `REPO-RULES.md`.
 
-Khi tài liệu này xung đột với ghi chú cũ, tài liệu này thắng.
+When this document conflicts with older notes, this document wins.
 
 ## Layout
 
-Xem `docs/architecture.md` §4. Tóm tắt:
+See `docs/architecture.md` §4. Summary:
 
 ```
 apps/web/         # Vite React SPA: src/modules/<cap>, components/, libs/, routes/
@@ -17,119 +17,119 @@ apps/server/      # Hono host: api/{trpc,webapi,rest}, services/, modules/
 packages/         # @mera/* : types, const, utils, db, config, auth, trpc, ai, context, file, prompts, agent-runtime, openapi
 ```
 
-Quy tắc phụ thuộc: `apps/*` → `packages/*`. Package **không** import `apps/*`. Capability không đọc repository/schema của nhau (chỉ qua `services/<cap>/index.ts`). Không có backend AI bằng Python — AI là TS (xem `docs/architecture.md` §11).
+Dependency rule: `apps/*` → `packages/*`. Packages **do not** import `apps/*`. Capabilities do not read each other's repositories/schemas (only via `services/<cap>/index.ts`). There is no Python AI backend — AI is TS (see `docs/architecture.md` §11).
 
 ## Naming
 
-- Hàm/biến/method: **camelCase**. Class/type/component: **PascalCase**.
-- Package kỹ thuật: `@mera/<name>` (lowercase, một từ khi được). Capability domain **không** phải package — nó là cặp thư mục `api/trpc/<cap>` + `services/<cap>`.
-- File: **tên ngắn nhất có thể** — lý tưởng là một từ; thư mục đã mang ngữ cảnh nên không nhét lại vào tên (`chat/create.ts`, không phải `chat/conversationCreateService.ts`). Tránh hậu tố thừa (`Service`, `Repository`, `Handler`) trong tên file. Component React: PascalCase (`ChatMessage.tsx`). (Đây là điểm giữ từ thực hành LibreChat, và khớp Lobehub: `packages/trpc/src/lambda/{init,context}.ts`.)
-- Model file: camelCase số ít (`conversation.ts`).
-- Cột DB: giữ camelCase trong nháy kép (`"userId"`, `"createdAt"`); không dùng snake_case.
-- tRPC router: một file theo domain, export một object router (`agentRouter`).
+- Functions/variables/methods: **camelCase**. Classes/types/components: **PascalCase**.
+- Technical packages: `@mera/<name>` (lowercase, one word when possible). Domain capabilities are **not** packages — they are the directory pair `api/trpc/<cap>` + `services/<cap>`.
+- Files: **the shortest name possible** — ideally one word; the directory already carries the context, so don't stuff it back into the name (`chat/create.ts`, not `chat/conversationCreateService.ts`). Avoid redundant suffixes (`Service`, `Repository`, `Handler`) in file names. React components: PascalCase (`ChatMessage.tsx`). (This is one point kept from LibreChat practice, and it matches Lobehub: `packages/trpc/src/lambda/{init,context}.ts`.)
+- Model files: camelCase singular (`conversation.ts`).
+- DB columns: keep camelCase in double quotes (`"userId"`, `"createdAt"`); do not use snake_case.
+- tRPC router: one file per domain, exporting one router object (`agentRouter`).
 
-## Cấu trúc module (capability = quy ước thư mục)
+## Module structure (capability = directory convention)
 
-Một capability trải trên các thư mục chuẩn, **không phải một package riêng** (đúng cách Lobehub):
+A capability spans the standard directories, **not a separate package** (just like Lobehub):
 
 ```
 apps/server/src/
 ├── api/
-│   ├── middleware/            # Hono middleware chung: requestId, cors, error, rate-limit, session
+│   ├── middleware/            # shared Hono middleware: requestId, cors, error, rate-limit, session
 │   ├── trpc/<cap>/index.ts    # tRPC router + procedure handler  → /trpc
 │   ├── webapi/<cap>/          # Hono route + handler (SSE/file)  → /webapi
-│   └── rest/                  # mount Public REST v1 (spec ở @mera/openapi)  → /api/v1
-├── services/<cap>/index.ts    # business logic + DB access (không đụng req/res)
-├── modules/<name>/            # module không đụng DB (vd engine thuần)
+│   └── rest/                  # mount Public REST v1 (spec in @mera/openapi)  → /api/v1
+├── services/<cap>/index.ts    # business logic + DB access (does not touch req/res)
+├── modules/<name>/            # modules that don't touch DB (e.g. pure engine)
 └── utils/
-# mọi thư mục trên đều có __tests__/ cạnh nó (không rải *.test.ts lẻ)
+# every directory above has __tests__/ next to it (no scattered *.test.ts)
 
 packages/db/src/
 ├── schemas/<entity>.ts        # pgTable (Drizzle), camelCase quoted
-├── models/<entity>.ts         # CRUD một bảng
-└── repositories/<name>.ts     # query phức tạp, cross-table
+├── models/<entity>.ts         # CRUD for a single table
+└── repositories/<name>.ts     # complex, cross-table queries
 ```
 
-Package kỹ thuật (`@mera/types|const|utils|db|config|auth|trpc|ai|context|file|prompts|agent-runtime|openapi`) chỉ chứa thứ dùng chung; **domain logic nằm trong `apps/server/src/services`**.
+Technical packages (`@mera/types|const|utils|db|config|auth|trpc|ai|context|file|prompts|agent-runtime|openapi`) only hold shared things; **domain logic lives in `apps/server/src/services`**.
 
-- **Never-nesting**: early return, hàm nhỏ, nhánh phẳng.
-- **Functional first**: hàm thuần + dữ liệu bất biến; `map/filter/reduce`. Chỉ dùng class khi thực sự cần đóng gói state (provider, connection).
-- **Một trách nhiệm mỗi file**: tách service khi nó gánh trách nhiệm thứ hai; không tạo file rỗng cho một op một dòng.
-- Không dynamic import trừ cold path.
-- Không lặp logic: trích về `@mera/config`, `@mera/types` — tham số hoá, không copy.
+- **Never-nesting**: early return, small functions, flat branches.
+- **Functional first**: pure functions + immutable data; `map/filter/reduce`. Use classes only when encapsulating state is truly needed (provider, connection).
+- **One responsibility per file**: split a service when it takes on a second responsibility; do not create an empty file for a one-line op.
+- No dynamic imports except for cold paths.
+- Don't repeat logic: extract to `@mera/config`, `@mera/types` — parameterize, don't copy.
 
 ## TypeScript
 
-- `strict: true`. Không `any`. Hạn chế `unknown`/`Record<string, unknown>`/`as unknown as T` — thường là type thiếu.
-- Type tường minh cho hàm export; type suy luận cho biến local.
-- Check `@mera/types` trước khi định nghĩa DTO. Một shape mỗi khái niệm.
-- Dùng `zod` cho mọi thứ qua biên giới (env, body, response tích hợp); suy type từ schema.
-- `import type` là câu lệnh riêng — không `import { X, type Y }`.
-- Path alias `@mera/*` trỏ vào `packages/*` (xem tsconfig root); không import xuyên package bằng đường dẫn tương đối dài.
+- `strict: true`. No `any`. Limit `unknown`/`Record<string, unknown>`/`as unknown as T` — usually a sign of a missing type.
+- Explicit types for exported functions; inferred types for local variables.
+- Check `@mera/types` before defining a DTO. One shape per concept.
+- Use `zod` for everything crossing a boundary (env, body, integration responses); infer types from schemas.
+- `import type` is a separate statement — not `import { X, type Y }`.
+- Path alias `@mera/*` points into `packages/*` (see root tsconfig); don't import across packages with long relative paths.
 
 ## Backend
 
-- **Router mỏng**: validate input bằng zod, kiểm tra quyền, gọi service. Không logic nghiệp vụ trong router.
-- Middleware tách khỏi handler: HTTP middleware ở `api/middleware/` (Hono: requestId/cors/error/rate-limit/session); tRPC middleware ở `@mera/trpc`; REST middleware ở `@mera/openapi/src/middleware/`.
-- Host HTTP là **Hono** (`apps/server/src/api/app.ts`): tRPC ở `/trpc` (`api/trpc/`), webapi ở `/webapi` (`api/webapi/`), public REST ở `/api/v1` (`api/rest/` mount `@mera/openapi`). Không dùng Express.
-- Service **không** nhận `req/res`; cần người gọi thì truyền `userId` tường minh.
-- **Mọi lượt chat chạy qua `@mera/agent-runtime`** (tool tùy chọn); "Chat mode / Agent mode" là cờ per-conversation. Preset task (title/dịch/tóm tắt) gọi `@mera/model-runtime` thẳng, không qua runtime.
-- Auth dùng **Better Auth** (`@mera/auth`): session phân giải ở tRPC context, middleware `userAuth` chỉ kiểm `ctx.userId`; service không đọc session/token. Procedure auth đặc thù ở `api/trpc/auth`.
-- Mọi `catch` log kèm ngữ cảnh và ánh xạ sang `AppError`/`TRPCError`. Background job log, không rethrow.
-- Pagination kiểu con trỏ (`limit`, `cursor`) cho message/document; không list vô hạn.
-- SQL qua Drizzle, chỉ query tham số hoá; transaction cho ghi nhiều bảng.
-- Wire contract ở `@mera/types` là nguồn duy nhất cho shape response; không leak row DB.
+- **Thin routers**: validate input with zod, check permissions, call the service. No business logic in routers.
+- Middleware separated from handlers: HTTP middleware in `api/middleware/` (Hono: requestId/cors/error/rate-limit/session); tRPC middleware in `@mera/trpc`; REST middleware in `@mera/openapi/src/middleware/`.
+- The HTTP host is **Hono** (`apps/server/src/api/app.ts`): tRPC at `/trpc` (`api/trpc/`), webapi at `/webapi` (`api/webapi/`), public REST at `/api/v1` (`api/rest/` mounts `@mera/openapi`). No Express.
+- Services **do not** receive `req/res`; if they need the caller, pass `userId` explicitly.
+- **Every chat turn runs through `@mera/agent-runtime`** (tools optional); "Chat mode / Agent mode" is a per-conversation flag. Preset tasks (title/translation/summary) call `@mera/model-runtime` directly, not through the runtime.
+- Auth uses **Better Auth** (`@mera/auth`): the session is resolved in the tRPC context, the `userAuth` middleware only checks `ctx.userId`; services do not read session/token. Auth-specific procedures live in `api/trpc/auth`.
+- Every `catch` logs with context and maps to `AppError`/`TRPCError`. Background jobs log, do not rethrow.
+- Cursor-based pagination (`limit`, `cursor`) for messages/documents; no unbounded lists.
+- SQL via Drizzle, parameterized queries only; transactions for writes across multiple tables.
+- Wire contracts in `@mera/types` are the single source for response shapes; no leaking DB rows.
 
 ## tRPC
 
-- `initTRPC` gọi **một lần** ở `@mera/trpc`; transformer `superjson`.
-- Context: `{ db, user, services }`. Procedure công khai dùng `publicProcedure`, cần đăng nhập dùng `authedProcedure` (đã gắn `userAuth`).
-- Lỗi qua `TRPCError` với `code` chuẩn; error formatter gắn `errorData` khi cause có `data`.
-- Router ở `apps/server/src/api/trpc/<cap>/`, merge vào root router. Mount tại `/trpc` bằng `@hono/trpc-server`.
-- Client ở `@mera/trpc/client`, dùng với React Query trong `apps/web`.
+- `initTRPC` is called **once** in `@mera/trpc`; transformer `superjson`.
+- Context: `{ db, user, services }`. Public procedures use `publicProcedure`, procedures requiring login use `authedProcedure` (with `userAuth` attached).
+- Errors via `TRPCError` with standard `code`; the error formatter attaches `errorData` when the cause has `data`.
+- Routers in `apps/server/src/api/trpc/<cap>/`, merged into the root router. Mounted at `/trpc` via `@hono/trpc-server`.
+- Client in `@mera/trpc/client`, used with React Query in `apps/web`.
 
 ## Public REST API (`/api/v1`)
 
-- App Hono ở `@mera/openapi`; spec OpenAPI 3.1 dựng từ zod (`z.toJSONSchema`) ở `src/spec.ts`; UI Scalar qua CDN. Đổi spec phải regenerate SDK (khi có).
-- Envelope thành công: `{ success: true, data, message?, timestamp }`. DELETE trả `{ deleted, id }`.
-- Lỗi: `{ success: false, code, message, details?, requestId }`; branch theo `code`, không theo `message`.
-- Version trong path `/api/v1`; trong một major chỉ thay đổi tương thích ngược. Code lỗi chỉ thêm, không đổi tên.
-- Auth bằng API key `X-API-Key` + scope; `Idempotency-Key` cho POST không an toàn lặp.
+- Hono app in `@mera/openapi`; OpenAPI 3.1 spec built from zod (`z.toJSONSchema`) in `src/spec.ts`; Scalar UI via CDN. Changing the spec requires regenerating the SDK (once it exists).
+- Success envelope: `{ success: true, data, message?, timestamp }`. DELETE returns `{ deleted, id }`.
+- Error: `{ success: false, code, message, details?, requestId }`; branch on `code`, not `message`.
+- Version in the path `/api/v1`; within a major version only backward-compatible changes. Error codes are only added, never renamed.
+- Auth via API key `X-API-Key` + scope; `Idempotency-Key` for POSTs that aren't safe to repeat.
 
 ## Frontend
 
-- Tổ chức theo **module**: `src/modules/<cap>/` (user | chat | knowledge | agent — tên khớp capability backend), mỗi module có `components/ hooks/ api/ store/` và **chỉ export qua `index.ts`**. Không dùng `features/`.
-- Vite + React + Tailwind + shadcn/ui. Primitives chỉ ở `components/ui/`; không tự viết lại.
-- Theme qua CSS variable/design token; không hex trực tiếp trong component.
-- Gọi server qua tRPC client + React Query; một hook một truy vấn/mutation, invalidate khi mutate. (Lobehub dùng SWR; Mera chọn React Query vì tRPC hỗ trợ first-class — ghi rõ ở `REPO-RULES`.)
-- Transport (trpc client, auth-client, base URL, chuẩn hoá lỗi) ở `src/libs/`; module gọi qua `modules/<cap>/api/`. Không state UI trong transport.
-- SSE ở `src/libs/`, expose qua hook.
-- Props là interface tường minh; không `React.FC`.
-- Form: React Hook Form + zod resolver.
-- i18n: chưa có; giữ copy ở module component, dành biên giới hook cho sau (Lobehub dùng `react-i18next`).
+- Organized by **module**: `src/modules/<cap>/` (user | chat | knowledge | agent — names match backend capabilities), each module has `components/ hooks/ api/ store/` and **exports only through `index.ts`**. No `features/`.
+- Vite + React + Tailwind + shadcn/ui. Primitives only in `components/ui/`; do not rewrite them yourself.
+- Theme via CSS variables/design tokens; no raw hex in components.
+- Call the server via the tRPC client + React Query; one hook per query/mutation, invalidate on mutate. (Lobehub uses SWR; Mera chose React Query because tRPC supports it first-class — documented in `REPO-RULES`.)
+- Transport (trpc client, auth-client, base URL, error normalization) in `src/libs/`; modules call via `modules/<cap>/api/`. No UI state in transport.
+- SSE in `src/libs/`, exposed via a hook.
+- Props are explicit interfaces; no `React.FC`.
+- Forms: React Hook Form + zod resolver.
+- i18n: not yet; keep copy in module components, leave the hook boundary for later (Lobehub uses `react-i18next`).
 
 ## Tests
 
-- Đặt trong thư mục **`__tests__/`** cạnh code: `services/chat/__tests__/create.test.ts`. Không rải `*.test.ts` lẻ; `.spec.ts` cũ migrate dần.
-- Backend: Vitest + Supertest với Postgres test thật; chỉ mock HTTP bên ngoài.
-- Frontend: Vitest + Testing Library; phủ loading/success/error.
-- E2E: Playwright cho login, chat, upload tài liệu.
-- Sửa bug bắt đầu bằng test tái hiện lỗi.
+- Placed in a **`__tests__/`** directory next to the code: `services/chat/__tests__/create.test.ts`. No scattered `*.test.ts`; migrate old `.spec.ts` gradually.
+- Backend: Vitest + Supertest against a real test Postgres; only mock external HTTP.
+- Frontend: Vitest + Testing Library; cover loading/success/error.
+- E2E: Playwright for login, chat, document upload.
+- Bug fixes start with a test that reproduces the bug.
 
 ## Git & review
 
-- Một mối quan tâm một commit. Commit format-only tách khỏi commit logic.
-- Không trộn rename với đổi hành vi.
-- Migration forward-only, commit kèm code cần nó.
+- One concern per commit. Format-only commits kept separate from logic commits.
+- Don't mix renames with behavior changes.
+- Forward-only migrations, committed alongside the code that needs them.
 
-## Deviations so với Lobehub
+## Deviations from Lobehub
 
-| Chủ đề | Lobehub | Mera | Lý do |
+| Topic | Lobehub | Mera | Reason |
 |---|---|---|---|
-| Framework | Next.js (RSC + App Router) | Vite SPA + Hono | không dùng Next; tRPC + React Query thay RSC |
-| Backend HTTP | route handler Next (`src/app/(backend)`) | Hono app `apps/server` | một vỏ HTTP cho cả 3 bề mặt |
-| Router naming | `routers/` + `router-hono/` | `api/{trpc,webapi,rest}` | nhìn tên biết transport nào |
-| Frontend layout | `src/features/` | `src/modules/<cap>` | tên module khớp capability backend |
-| Data fetching | SWR | React Query | tích hợp tRPC first-class |
-| AI runtime | TS in-process | TS tự xây theo kiến trúc tham chiếu của Lobehub (không copy mã) | cùng ngôn ngữ, không service riêng |
-| Package granularity | hàng trăm package theo feature | capability + package kỹ thuật | ít package hơn, ranh giới theo năng lực |
+| Framework | Next.js (RSC + App Router) | Vite SPA + Hono | no Next; tRPC + React Query instead of RSC |
+| Backend HTTP | Next route handlers (`src/app/(backend)`) | Hono app `apps/server` | one HTTP shell for all 3 surfaces |
+| Router naming | `routers/` + `router-hono/` | `api/{trpc,webapi,rest}` | the name tells you which transport |
+| Frontend layout | `src/features/` | `src/modules/<cap>` | module names match backend capabilities |
+| Data fetching | SWR | React Query | first-class tRPC integration |
+| AI runtime | in-process TS | TS built in-house following Lobehub's reference architecture (no code copied) | same language, no separate service |
+| Package granularity | hundreds of feature packages | capabilities + technical packages | fewer packages, boundaries by capability |

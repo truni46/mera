@@ -1,27 +1,28 @@
-# Phân tích LobeHub — agent-runtime & observability
+# LobeHub analysis — agent-runtime & observability
 
-> Nguồn: `lobehub/lobehub` @ `canary` (`a432ad998721b635385e1e55224f37fd87a8707f`, 2026-12-16).
-> Phạm vi đọc: `packages/agent-runtime`, `packages/observability-otel`,
-> `packages/llm-generation-tracing`, `packages/agent-tracing` và các adapter server
+> Source: `lobehub/lobehub` @ `canary` (`a432ad998721b635385e1e55224f37fd87a8707f`, 2026-12-16).
+> Scope read: `packages/agent-runtime`, `packages/observability-otel`,
+> `packages/llm-generation-tracing`, `packages/agent-tracing` and the server adapters
 > `apps/server/src/modules/AgentRuntime/` + `apps/server/src/services/agentRuntime/`.
-> Mục đích: chốt cách LobeHub tách runtime / transport / observability để Mera
-> triển khai tiếp `@mera/agent-runtime` và observability mà không trộn trách nhiệm.
+> Purpose: settle how LobeHub separates runtime / transport / observability so Mera
+> can build `@mera/agent-runtime` and observability further without mixing responsibilities.
 
-## 1. Bức tranh package
+## 1. Package overview
 
-| Package LobeHub                                   | Vai trò                                                                                                                     | Có phụ thuộc OTel?                                                                            |
+| LobeHub package                                   | Role                                                                                                                     | Depends on OTel?                                                                             |
 | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| `@lobechat/agent-runtime`                         | Engine + giao thức instruction + Agent interface + transport ports + executor thuần                                         | **Không** (`package.json` chỉ có context-engine, types, ajv, es-toolkit, p-map, partial-json) |
-| `@lobechat/observability-otel`                    | OTel SDK register (traces + metrics OTLP HTTP), API re-export, gen-ai semconv, attribute builder + tracer cho agent-runtime | Có (đây là package duy nhất biết OTel)                                                        |
-| `@lobechat/llm-generation-tracing`                | Lưu full prompt/input/output/raw_output/system_prompt vào blob + summary row cho vài scenario `generateObject`              | Không (tracing nội bộ, **chứa content**)                                                      |
-| `@lobechat/agent-tracing`                         | Snapshot/trajectory offline cho CLI inspect/replay/context-lint                                                             | Không (công cụ debug, **chứa snapshot đầy đủ**)                                               |
-| `apps/server/...AgentRuntime` + `...agentRuntime` | Host thật: DB/Redis/lock/queue/hooks + adapter transport + gắn OTel span                                                    | Có (instrumentation nằm ở đây)                                                                |
+| `@lobechat/agent-runtime`                         | Engine + instruction protocol + Agent interface + transport ports + pure executor                                         | **No** (`package.json` only has context-engine, types, ajv, es-toolkit, p-map, partial-json) |
+| `@lobechat/observability-otel`                    | OTel SDK register (traces + metrics over OTLP HTTP), API re-export, gen-ai semconv, attribute builder + tracer for agent-runtime | Yes (this is the only package that knows OTel)                                                        |
+| `@lobechat/llm-generation-tracing`                | Stores full prompt/input/output/raw_output/system_prompt in blob + summary row for a few `generateObject` scenarios              | No (internal tracing, **contains content**)                                                      |
+| `@lobechat/agent-tracing`                         | Offline snapshot/trajectory for CLI inspect/replay/context-lint                                                             | No (debug tooling, **contains full snapshots**)                                               |
+| `apps/server/...AgentRuntime` + `...agentRuntime` | Real host: DB/Redis/lock/queue/hooks + transport adapters + OTel span wiring                                                    | Yes (instrumentation lives here)                                                                |
 
-Điểm quan trọng nhất: **runtime lõi không import OTel**. Nó chỉ mở các seam
-transport; server là nơi gắn span/metric. Vì vậy cùng một runtime chạy được ở
-server, browser, device mà không kéo SDK observability vào client.
+The most important point: **the core runtime does not import OTel**. It only exposes
+transport seams; the server is where spans/metrics are attached. As a result, the same
+runtime can run on server, browser, or device without pulling the observability SDK
+into the client.
 
-## 2. Kiến trúc ba lớp
+## 2. Three-layer architecture
 
 ```text
 Agent (brain, stateless)
@@ -31,7 +32,7 @@ Agent (brain, stateless)
         ▼
 AgentRuntime (engine)
   step(state, context) -> { events, newState, nextContext }
-  chạy instruction qua executor: built-in hoặc host-bound
+  runs instructions through executors: built-in or host-bound
         │
         ▼
 AgentRuntimeHost (ports / IO)
@@ -44,57 +45,57 @@ Server / Client adapter
   DB, Redis, queue, model-runtime, tool execution, OTel spans
 ```
 
-### 2.1 `Agent` — bộ não thuần, không state
+### 2.1 `Agent` — pure brain, no state
 
-`types/instruction.ts` định nghĩa `Agent { runner(context, state), modelRuntime?,
-tools?, calculateUsage?, calculateCost?, executors? }`. `runner` nhận
-`AgentRuntimeContext` (phase + payload + session + stepContext) và trả về một
-hoặc nhiều instruction. Agent không tự gọi DB/transport; nó chỉ quyết định bước
-kế tiếp.
+`types/instruction.ts` defines `Agent { runner(context, state), modelRuntime?,
+tools?, calculateUsage?, calculateCost?, executors? }`. `runner` receives
+`AgentRuntimeContext` (phase + payload + session + stepContext) and returns one
+or more instructions. The agent does not call DB/transport itself; it only decides
+the next step.
 
-`GeneralChatAgent` là brain mặc định:
+`GeneralChatAgent` is the default brain:
 
-- `init` / `user_input` → `call_llm` (kèm tools, compression budget, attachment
+- `init` / `user_input` → `call_llm` (with tools, compression budget, attachment
   preview).
-- `llm_result` → nếu có tool call: lọc allow-list, chặn empty-args / over-budget,
-  phân loại tool cần human approval; trả instruction `call_tool` /
-  `call_tools_batch` / `resolve_blocked_tools` / `request_human_approve`; nếu
-  không có tool call → `finish`.
-- `tool_result` / `tools_batch_result` → quay lại `call_llm`.
-- `interrupted` → `resolve_aborted_tools` hoặc `finish`.
-- Có feedback loop cho tool name không resolve được (giới hạn 2 lần liên tiếp),
-  force-finish khi chạm max steps/time limit, và dynamic intervention audit.
+- `llm_result` → if there is a tool call: filter the allow-list, block empty-args / over-budget,
+  classify tools requiring human approval; return instruction `call_tool` /
+  `call_tools_batch` / `resolve_blocked_tools` / `request_human_approve`; if
+  there is no tool call → `finish`.
+- `tool_result` / `tools_batch_result` → back to `call_llm`.
+- `interrupted` → `resolve_aborted_tools` or `finish`.
+- There is a feedback loop for unresolved tool names (limited to 2 consecutive times),
+  force-finish when max steps/time limit is reached, and dynamic intervention audit.
 
-### 2.2 `AgentRuntime` — engine thực thi instruction
+### 2.2 `AgentRuntime` — instruction execution engine
 
-`core/runtime.ts` (~1.156 dòng):
+`core/runtime.ts` (~1,156 lines):
 
-- Nhận `agent` + `config { executors?, getOperation?, operationId? }`.
-- Executor ưu tiên: `agent.executors` > `config.executors` > built-in.
-- Mỗi `step()` clone state, tăng `stepCount`, kiểm tra `maxSteps`/`timeLimit`,
-  lấy instruction từ `agent.runner`, normalize, chạy **tuần tự** trong step,
-  gom `events`, cập nhật state/usage/cost, dừng nếu state bị block
+- Takes `agent` + `config { executors?, getOperation?, operationId? }`.
+- Executor priority: `agent.executors` > `config.executors` > built-in.
+- Each `step()` clones state, increments `stepCount`, checks `maxSteps`/`timeLimit`,
+  gets instructions from `agent.runner`, normalizes them, runs them **sequentially** within the step,
+  collects `events`, updates state/usage/cost, and stops if the state is blocked
   (`waiting_for_human`, `waiting_for_async_tool`, `interrupted`).
-- Error path vẫn giữ progress đã làm (`latestState`) và ghi nhận số LLM attempt
-  đã thực sự xảy ra (`getLlmAttemptCount`).
-- `nextContext` chỉ trả khi state không bị block; đây là tín hiệu để loop ngoài
-  dừng hoặc tiếp tục.
-- Built-in executor gồm `call_llm`, `call_tool`, `finish`,
-  `request_human_approve|prompt|select`, `resolve_blocked_tools` và fallback
+- The error path still preserves progress made so far (`latestState`) and records the number of LLM attempts
+  that actually occurred (`getLlmAttemptCount`).
+- `nextContext` is only returned when the state is not blocked; this is the signal for the outer loop
+  to stop or continue.
+- Built-in executors include `call_llm`, `call_tool`, `finish`,
+  `request_human_approve|prompt|select`, `resolve_blocked_tools` and the fallback
   `executeToolsBatch`.
 
-`loop/index.ts` (`runAgentLoop`) là vòng lặp dùng chung giữa các host:
+`loop/index.ts` (`runAgentLoop`) is the shared loop across hosts:
 
-- Host truyền `step` (server step = claim lock + persist + hooks + trace; client
-  step = gọi `runtime.step` trực tiếp).
-- Loop chỉ sở hữu **điều kiện dừng** và context kế tiếp. Stop reason:
+- The host passes `step` (server step = claim lock + persist + hooks + trace; client
+  step = call `runtime.step` directly).
+- The loop only owns **stop conditions** and the next context. Stop reasons:
   `done`, `error`, `interrupted`, `parked`, `cost_limit`, `max_steps`,
   `no_next_context`.
-- Nhờ vậy server/browser/device không tự viết lại logic “khi nào dừng” khác nhau.
+- Thanks to this, server/browser/device do not each rewrite different "when to stop" logic.
 
-### 2.3 Giao thức instruction / event / state
+### 2.3 Instruction / event / state protocol
 
-Instruction types trong `types/instruction.ts`:
+Instruction types in `types/instruction.ts`:
 
 - LLM: `call_llm`
 - Tool: `call_tool`, `call_tools_batch`, `resolve_blocked_tools`,
@@ -103,9 +104,9 @@ Instruction types trong `types/instruction.ts`:
 - Sub-agent: `exec_sub_agent`, `exec_sub_agents`
 - Human: `request_human_approve`, `request_human_prompt`,
   `request_human_select`
-- Kết thúc: `finish`
+- End: `finish`
 
-Event types trong `types/event.ts`:
+Event types in `types/event.ts`:
 
 - `init`, `llm_start`, `llm_stream`, `llm_result`, `stream_retry`
 - `tool_pending`, `tool_result`
@@ -114,13 +115,13 @@ Event types trong `types/event.ts`:
 - `compression_complete`, `compression_error`
 - `done`, `error`
 
-State (`types/state.ts`) là plain serializable object, gồm `origin` (agent,
-topic, thread, lineage cha/con, principal/policy/plan/host), `messages`,
-`usage`, `cost`, `modelRuntimeConfig`, `pendingToolsCalling`, các status
-`waiting_for_human` / `waiting_for_async_tool` / `interrupted`. State sống ở
-host (server lưu DB/Redis), không nằm trong package runtime.
+State (`types/state.ts`) is a plain serializable object, containing `origin` (agent,
+topic, thread, parent/child lineage, principal/policy/plan/host), `messages`,
+`usage`, `cost`, `modelRuntimeConfig`, `pendingToolsCalling`, and the statuses
+`waiting_for_human` / `waiting_for_async_tool` / `interrupted`. State lives on the
+host (the server stores it in DB/Redis), not inside the runtime package.
 
-## 3. Transport ports — ranh giới IO
+## 3. Transport ports — IO boundary
 
 `AgentRuntimeHost` (`transport/host.ts`):
 
@@ -132,79 +133,79 @@ interface AgentRuntimeHost {
 }
 ```
 
-`RuntimeTransports` gồm các port optional (chỉ executor cần mới assert):
+`RuntimeTransports` consists of optional ports (only asserted by executors that need them):
 
-| Port             | Vai trò chính                                                                 |
+| Port             | Main role                                                                 |
 | ---------------- | ----------------------------------------------------------------------------- |
 | `llm`            | `runAttempt`, `retryPolicy`, `createTrace`, `stream`, `streamWithContext`     |
-| `context`        | `build()` dựng request cuối cùng (messages/tools/model params/context replay) |
-| `messages`       | tìm/tạo/update message, commit context replay snapshot, query UI messages     |
+| `context`        | `build()` assembles the final request (messages/tools/model params/context replay) |
+| `messages`       | find/create/update messages, commit context replay snapshot, query UI messages |
 | `tools`          | `run(call, context)`, retry policy, beforeToolCall, cost/hook                 |
-| `stream`         | publish chunk/event/error ra ngoài (SSE/Redis/UI)                             |
-| `blob`           | lưu payload lớn (attachment preview, ảnh…)                                    |
-| `compression`    | model phụ cho cold compression, transport riêng                               |
-| `subAgent`       | dispatch sub-agent qua operation riêng                                        |
-| `operationStore` | đọc/ghi state operation để guard interrupt/resume                             |
+| `stream`         | publish chunk/event/error outward (SSE/Redis/UI)                              |
+| `blob`           | store large payloads (attachment preview, images…)                            |
+| `compression`    | auxiliary model for cold compression, separate transport                      |
+| `subAgent`       | dispatch sub-agent via a separate operation                                   |
+| `operationStore` | read/write operation state to guard interrupt/resume                          |
 
-Nhờ port này, package `agent-runtime` không import `@lobechat/model-runtime`,
-DB, Redis hay HTTP. Server adapter (`ServerLLMTransport`, `ServerToolTransport`,
-`ServerMessageTransport`, …) mới là nơi nối vào hạ tầng thật.
+Because of these ports, the `agent-runtime` package does not import `@lobechat/model-runtime`,
+DB, Redis, or HTTP. The server adapter (`ServerLLMTransport`, `ServerToolTransport`,
+`ServerMessageTransport`, …) is where the real infrastructure is wired in.
 
-## 4. Luồng một turn trên server
+## 4. Flow of one turn on the server
 
-1. `AgentRuntimeService.executeStep` tạo OTel span `invoke_agent`, rồi gọi
-   `runtime.step(state, context)` qua `createAgentRuntime` (với executor từ
+1. `AgentRuntimeService.executeStep` creates the OTel span `invoke_agent`, then calls
+   `runtime.step(state, context)` via `createAgentRuntime` (with executors from
    `createAgentRuntimeExecutors(buildHost(ctx))`).
 2. `call_llm` executor:
-   - tìm/tạo assistant message (idempotency key theo
+   - finds/creates the assistant message (idempotency key based on
      `operationId:stepIndex:instructionIndex`);
-   - `contextBuilder.build()` dựng request cuối (system/memory/knowledge,
+   - `contextBuilder.build()` builds the final request (system/memory/knowledge,
      history compression, tool schema, replay snapshot…);
-   - kiểm tra compression budget **sau khi build**; nếu cần thì trả
-     `nextContext.phase = 'compression_required'` để host chạy
-     `compress_context` (warm-prefix dùng lại đúng prefix cache, hoặc cold dùng
-     model rẻ/model chính);
-   - publish `stream_start`, gọi `llm.createTrace(input)` nếu host hỗ trợ;
-   - retry loop: `runAttempt` → classify error → retry/backoff hoặc persist
+   - checks the compression budget **after building**; if needed, returns
+     `nextContext.phase = 'compression_required'` so the host runs
+     `compress_context` (warm-prefix reuses the exact cached prefix, or cold uses a
+     cheaper model/the main model);
+   - publishes `stream_start`, calls `llm.createTrace(input)` if the host supports it;
+   - retry loop: `runAttempt` → classify error → retry/backoff or persist
      partial/error → finalize assistant message + tool calls;
-   - đóng trace trong `finally`.
-3. `llm_result`: `GeneralChatAgent.runner` quyết định instruction tiếp theo;
-   runtime chạy tiếp các instruction trong cùng step (tool batch, blocked tools,
+   - closes the trace in `finally`.
+3. `llm_result`: `GeneralChatAgent.runner` decides the next instruction;
+   the runtime continues running instructions in the same step (tool batch, blocked tools,
    human approval…).
 4. `call_tool` / `call_tools_batch`:
-   - plan batch lane: call `ordered` hoặc todo mutation chạy tuần tự; call cùng
-     resource (`serializeBy`) chung lane; còn lại song song;
-   - dispatch + retry + race abort; trả `ToolRunResult` và persist tool message;
-   - cập nhật usage/cost; có thể park sang `waiting_for_async_tool` nếu tool
+   - batch lane plan: calls marked `ordered` or todo mutations run sequentially; calls sharing
+     the same resource (`serializeBy`) share a lane; the rest run in parallel;
+   - dispatch + retry + race abort; return `ToolRunResult` and persist the tool message;
+   - update usage/cost; may park into `waiting_for_async_tool` if the tool is
      deferred (client/device/sub-agent).
-5. `AgentRuntimeService` lưu step, publish event, ghi operation trace nội bộ,
-   ghi usage lên span, rồi quyết định step kế tiếp/queue/resume.
+5. `AgentRuntimeService` saves the step, publishes events, records internal operation trace,
+   records usage on the span, then decides the next step/queue/resume.
 
-## 5. Các cơ chế đáng học
+## 5. Mechanisms worth learning from
 
-- **Agent / Runtime / Host tách độc lập**: brain quyết định, engine thực thi
-  instruction, host sở hữu IO và persistence. Mera hiện đang gộp ReAct loop vào
-  LangGraph server; tách theo hướng này giúp test runtime không cần DB/LLM thật,
-  và cho phép instrumentation nằm ở host.
-- **Instruction protocol rõ ràng**: mọi hành động (LLM, tool, compress,
-  sub-agent, human) là dữ liệu serialize được; event stream cũng là dữ liệu.
-- **Context build là transport**: runtime không tự ghép prompt. `context.build()`
-  trả cả `contextAccounting` để quyết định compression trước khi gọi model.
-- **Context replay snapshot**: lưu snapshot request đã gửi để lần sau rebuild
-  byte-identical (cache hit), đồng thời tách payload nặng khỏi state/Redis.
-- **Retry policy thuộc transport**: classify error + max attempts + retry budget
-  - waitForRetry nằm ở adapter; executor lõi chỉ điều phối loop và trace.
-- **Human-in-the-loop & async park**: state có status rõ ràng; mọi pause đều đi
-  qua instruction/transport để resume được.
-- **Guardrail phong phú**: security blacklist audit, allow-list tool, empty-args
+- **Agent / Runtime / Host are independently separated**: the brain decides, the engine executes
+  instructions, the host owns IO and persistence. Mera currently folds the ReAct loop into the
+  LangGraph server; separating along these lines makes it possible to test the runtime without a real DB/LLM,
+  and lets instrumentation live in the host.
+- **Explicit instruction protocol**: every action (LLM, tool, compress,
+  sub-agent, human) is serializable data; the event stream is also data.
+- **Context build is a transport**: the runtime does not assemble prompts itself. `context.build()`
+  also returns `contextAccounting` to decide compression before calling the model.
+- **Context replay snapshot**: stores the snapshot of the request that was sent so the next rebuild is
+  byte-identical (cache hit), while simultaneously separating heavy payloads from state/Redis.
+- **Retry policy belongs to transport**: classify error + max attempts + retry budget
+  - waitForRetry live in the adapter; the core executor only coordinates the loop and trace.
+- **Human-in-the-loop & async park**: state has explicit statuses; every pause goes
+  through instruction/transport so it can resume.
+- **Rich guardrails**: security blacklist audit, tool allow-list, empty-args
   reject, repeat guard, tool-call budget, unresolved-tool feedback, force-finish
-  khi max steps/time limit, cost limit.
+  on max steps/time limit, cost limit.
 
-## 6. Observability trong LobeHub
+## 6. Observability in LobeHub
 
-### 6.1 Seam trong package runtime
+### 6.1 Seams in the runtime package
 
-`LLMTransport` có:
+`LLMTransport` has:
 
 ```ts
 createTrace?: (input: LLMTraceInput) => LLMTrace;
@@ -216,96 +217,96 @@ interface LLMTrace {
 }
 ```
 
-`call_llm` executor gọi `createTrace` một lần cho cả cụm retry attempts; mỗi
-attempt chạy trong `trace.run(...)`; `onFirstChunk` được truyền xuống
-`runAttempt`; `recordResult` gọi sau khi finalize; `close` gọi trong `finally`.
-Input có `assistantMessageId`, `conversationId` (`state.origin.topicId`),
-`model`, `provider`, và `context` (built output). **Lưu ý:** LobeHub truyền cả
-`context` vào trace input, nhưng adapter server hiện chỉ dùng metadata để set
-span; Mera tuyệt đối không được ghi `context`/messages.
+The `call_llm` executor calls `createTrace` once for the whole cluster of retry attempts; each
+attempt runs inside `trace.run(...)`; `onFirstChunk` is passed down to
+`runAttempt`; `recordResult` is called after finalizing; `close` is called in `finally`.
+The input has `assistantMessageId`, `conversationId` (`state.origin.topicId`),
+`model`, `provider`, and `context` (built output). **Note:** LobeHub passes
+`context` into the trace input too, but the server adapter currently only uses metadata to set
+spans; Mera must absolutely not record `context`/messages.
 
-### 6.2 Span/metric phía server
+### 6.2 Server-side spans/metrics
 
-| Vị trí                                     | Span / metric                                         | Thuộc tính thực tế                                                                                                                                                                                                                                                                                                      |
+| Location                                   | Span / metric                                         | Actual attributes                                                                                                                                                                                                                                                                                                      |
 | ------------------------------------------ | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AgentRuntimeService/executeStep`          | `invoke_agent` (INTERNAL), active context bao cả step | `operationId`, `stepIndex`; sau khi load state thêm `agent.id/name/description`, `conversationId` (`topicId`), `provider`, `requestModel`; cuối step set token input/output, `stepCount`, completion reason. Mỗi lần `executeStep` là một span (không phải một span cho cả operation nhiều step)                        |
-| `ServerLLMTransport` → `ServerLLMTrace`    | `chat <model>` (CLIENT)                               | `provider`, `requestModel`, `stream`, `maxTokens`, `temperature`, `topP`, `conversationId`, `operationId`, `stepIndex`; response: token input/output, cache-read, reasoning, finish reasons, TTFT (ms → seconds). Error: `recordException` + status message (chứa raw message — **khác policy metadata-only của Mera**) |
-| `ServerToolTransport.run`                  | `execute_tool <toolName>` (INTERNAL)                  | `toolName`, `toolType=function`, `toolSource`, `toolCallId`, `operationId`, `stepIndex`; result: `success`, `attempts`. Builder có sẵn field `gen_ai.tool.call.arguments` / `result` nhưng call site hiện **không truyền** args/result. Error cũng `recordException` + raw message                                      |
-| `serverCallLlmContextBuilder`              | `context_engineering` (active span)                   | số message, token usage, window ratio, knowledge/memory injected, system role length, tool count, has images; message count set sau `messagesEngine`                                                                                                                                                                    |
-| `observability-otel/modules/agent-runtime` | metric `agent_runtime_async_tool_resume_total`        | đếm resume attempt của parent async tool theo outcome                                                                                                                                                                                                                                                                   |
+| `AgentRuntimeService/executeStep`          | `invoke_agent` (INTERNAL), active context wraps the whole step | `operationId`, `stepIndex`; after loading state adds `agent.id/name/description`, `conversationId` (`topicId`), `provider`, `requestModel`; at the end of the step sets input/output tokens, `stepCount`, completion reason. Each `executeStep` is one span (not one span for a whole multi-step operation)                        |
+| `ServerLLMTransport` → `ServerLLMTrace`    | `chat <model>` (CLIENT)                               | `provider`, `requestModel`, `stream`, `maxTokens`, `temperature`, `topP`, `conversationId`, `operationId`, `stepIndex`; response: input/output tokens, cache-read, reasoning, finish reasons, TTFT (ms → seconds). Error: `recordException` + status message (contains raw message — **different from Mera's metadata-only policy**) |
+| `ServerToolTransport.run`                  | `execute_tool <toolName>` (INTERNAL)                  | `toolName`, `toolType=function`, `toolSource`, `toolCallId`, `operationId`, `stepIndex`; result: `success`, `attempts`. The builder has fields `gen_ai.tool.call.arguments` / `result` ready-made but the call site currently **does not pass** args/result. Errors also use `recordException` + raw message                                      |
+| `serverCallLlmContextBuilder`              | `context_engineering` (active span)                   | message count, token usage, window ratio, knowledge/memory injected, system role length, tool count, has images; message count is set after `messagesEngine`                                                                                                                                                                    |
+| `observability-otel/modules/agent-runtime` | metric `agent_runtime_async_tool_resume_total`        | counts parent async tool resume attempts by outcome                                                                                                                                                                                                                                                                   |
 
-### 6.3 Những phần content-bearing không dùng cho Mera
+### 6.3 Content-bearing parts not used by Mera
 
-- `llm-generation-tracing`: lưu `system_prompt`, `input`, `output`, `raw_output`,
-  `schema`, `prompt_hash`, scenario/promptVersion vào blob + DB summary. Đây là
-  công cụ eval/debug scenario `generateObject`, **không phải** metadata-only.
-- `agent-tracing`: snapshot/trajectory đầy đủ cho CLI replay/context-lint.
-- `OperationTraceRecorder`: trace nội bộ từng step (gồm context-engine
-  input/output, state, events) để debug vận hành; nằm ngoài OTel.
-- `observability-otel/src/modules/agent-runtime/attributes.ts` khai báo cả
-  `ATTR_GEN_AI_TOOL_CALL_ARGUMENTS` và `ATTR_GEN_AI_TOOL_CALL_RESULT`; dù call
-  site hiện bỏ trống, Mera **không** nên copy các field này vào semconv/helper
-  công khai để tránh vô tình bật content capture sau này.
+- `llm-generation-tracing`: stores `system_prompt`, `input`, `output`, `raw_output`,
+  `schema`, `prompt_hash`, scenario/promptVersion in blob + DB summary. This is an
+  eval/debug tool for `generateObject` scenarios, **not** metadata-only.
+- `agent-tracing`: full snapshots/trajectories for CLI replay/context-lint.
+- `OperationTraceRecorder`: internal per-step trace (including context-engine
+  input/output, state, events) for operational debugging; sits outside OTel.
+- `observability-otel/src/modules/agent-runtime/attributes.ts` declares both
+  `ATTR_GEN_AI_TOOL_CALL_ARGUMENTS` and `ATTR_GEN_AI_TOOL_CALL_RESULT`; although the call
+  site currently leaves them empty, Mera **should not** copy these fields into public
+  semconv/helpers to avoid accidentally enabling content capture later.
 
-### 6.4 OTel package của LobeHub
+### 6.4 LobeHub's OTel package
 
-`@lobechat/observability-otel` chỉ làm traces + metrics (OTLP HTTP), dùng
+`@lobechat/observability-otel` only handles traces + metrics (OTLP HTTP), using
 `NodeSDK` + auto-instrumentations-node + `HttpInstrumentation` +
-`PgInstrumentation`, resource detector/attributes cho Vercel/build/env, sampler
-và histogram view. Package **không** có logs exporter; logging là lớp riêng.
-Mera đã gộp traces/metrics/logs vào `@mera/observability` + pino bridge, nên
-không cần copy cấu trúc SDK; chỉ nên học cách tách **seam trace** khỏi runtime
-lõi và cách đặt tên/attribute theo gen-ai semconv.
+`PgInstrumentation`, resource detector/attributes for Vercel/build/env, sampler,
+and histogram view. The package has **no** logs exporter; logging is a separate layer.
+Mera has already merged traces/metrics/logs into `@mera/observability` + pino bridge, so it
+does not need to copy the SDK structure; it should only learn how to separate the **trace seam** from the core
+runtime and how to name/attribute according to gen-ai semconv.
 
-## 7. Đối chiếu với Mera hiện tại
+## 7. Comparison with Mera today
 
-| Điểm                           | LobeHub                                                                                             | Mera hiện tại                                                                                                                       |
+| Point                          | LobeHub                                                                                             | Mera today                                                                                                                       |
 | ------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Agent brain                    | `Agent.runner` stateless + `GeneralChatAgent`/`GraphAgent`                                          | LangGraph StateGraph trong `apps/server/src/modules/agent-runtime/graph.ts`                                                         |
-| Engine                         | `AgentRuntime` + instruction/event/state + `runAgentLoop`                                           | LangGraph tự điều phối, chưa có package runtime thật (`@mera/agent-runtime` stub)                                                   |
-| IO boundary                    | `AgentRuntimeHost` + 10 transport ports, package không biết DB/HTTP                                 | `@mera/agent-runtime` chưa có; các phụ thuộc nằm thẳng trong module server                                                          |
-| Model runtime                  | `@lobechat/model-runtime` qua `LLMTransport` adapter                                                | Chat vẫn đi LangChain `ChatOpenAI`; `@mera/model-runtime` mới có core/providers, chưa nối chat                                      |
-| Observation seam               | `LLMTrace` do `LLMTransport.createTrace` cấp; tool span ở tool transport; outer span ở host service | `LangChainTelemetryHandler` callback + `startAgentSpan`/`withToolSpan`/`startLlmSpan` gọi trực tiếp trong module server             |
-| Context nesting                | `executeStep` bọc `context.with(invokeAgentCtx)` quanh cả step                                      | `runAgent` có `context.with`; `streamAgent` chưa bọc `graph.stream` trong active context (handler/tool nhận parentContext thủ công) |
-| Error privacy                  | recordException + raw message trong span status                                                     | chỉ `error.type`, không raw exception/message (theo policy metadata-only)                                                           |
-| Multi-host                     | Server/browser/device cùng runtime, host khác nhau                                                  | Chỉ server; chưa cần browser/device                                                                                                 |
-| Sub-agent / human / async park | Có đầy đủ instruction + status + resume                                                             | Chưa có; graph ReAct đơn giản                                                                                                       |
+| Agent brain                    | Stateless `Agent.runner` + `GeneralChatAgent`/`GraphAgent`                                          | LangGraph StateGraph in `apps/server/src/modules/agent-runtime/graph.ts`                                                         |
+| Engine                         | `AgentRuntime` + instruction/event/state + `runAgentLoop`                                           | LangGraph coordinates itself; no real runtime package yet (`@mera/agent-runtime` is a stub)                                                   |
+| IO boundary                    | `AgentRuntimeHost` + 10 transport ports, package knows nothing about DB/HTTP                                 | `@mera/agent-runtime` does not exist yet; dependencies live directly in the server module                                         |
+| Model runtime                  | `@lobechat/model-runtime` via `LLMTransport` adapter                                                | Chat still uses LangChain `ChatOpenAI`; `@mera/model-runtime` only has core/providers, not wired to chat yet                                      |
+| Observation seam               | `LLMTrace` provided by `LLMTransport.createTrace`; tool span in tool transport; outer span in host service | `LangChainTelemetryHandler` callback + `startAgentSpan`/`withToolSpan`/`startLlmSpan` called directly in the server module             |
+| Context nesting                | `executeStep` wraps the whole step in `context.with(invokeAgentCtx)`                                      | `runAgent` has `context.with`; `streamAgent` does not yet wrap `graph.stream` in an active context (handler/tool receive parentContext manually) |
+| Error privacy                  | recordException + raw message in span status                                                     | only `error.type`, no raw exception/message (per metadata-only policy)                                                           |
+| Multi-host                     | Server/browser/device share the same runtime, different hosts                                                  | Server only; browser/device not needed yet                                                                                                 |
+| Sub-agent / human / async park | Full instruction + status + resume support                                                             | Not yet; simple ReAct graph                                                                                                       |
 
-## 8. Hàm ý trước khi làm tiếp observability
+## 8. Implications before continuing observability work
 
-1. **Giữ instrumentation ở host/adapter, không nhúng vào runtime lõi.** Khi tách
-   `@mera/agent-runtime`, để package chỉ export transport/executor thuần và một
-   seam kiểu `createTrace`/lifecycle event (hoặc server tự bọc executor bằng
-   `startLlmSpan`/`withToolSpan`). Không thêm `@opentelemetry/api` vào package
-   runtime nếu chưa thật cần.
-2. **Chốt span scope trước khi migrate.** Với runtime nhiều step/park/resume,
-   LobeHub tạo `invoke_agent` **per step**; Mera hiện tạo per agent turn. Nếu
-   Mera một turn vẫn là một invocation (`runAgent`/`streamAgent`), giữ per turn
-   và thêm attribute `stepCount`; nếu sau này queue/resume từng step, cần quyết
-   cách nối trace giữa các invocation (traceparent persist trong state/DB).
-3. **Bọc active context cho toàn bộ stream và execute.** Học `executeStep` của
-   LobeHub: mọi call site trong agent (LLM, tool, DB, HTTP) phải chạy trong
-   `context.with(spanContext, …)`, kể cả `streamAgent` đang yield async. Hiện
-   `streamAgent` chỉ truyền `parentContext` thủ công cho LLM/tool nên DB/HTTP
-   span bên trong có thể mất cha.
-4. **Không copy các field content-bearing.** Giữ nguyên danh sách loại trừ của
-   Mera: không `argumentsJson`, `resultJson`, `context`, prompt/completion,
-   raw error message/stack, SQL, headers. Nếu cần tool description/name cho
-   debugging, chỉ dùng tên tool/type/source/success/attempts.
-5. **Giữ Langfuse là OTLP backend, không SDK.** LobeHub có thêm các kho
-   content-bearing (`llm-generation-tracing`, `OperationTraceRecorder`); Mera
-   chủ động không dùng chúng trong phase metadata-only.
-6. **Thiết kế trước khi migrate chat:** cần chốt `@mera/agent-runtime` có
-   instruction/transport host tương tự LobeHub hay không, cách `@mera/model-runtime`
-   nối vào `LLMTransport` (kèm `createTrace`/`LLMTrace`), và cách bảo toàn
-   context của span khi stream SSE. Đây là các quyết định ảnh hưởng trực tiếp
-   đến việc instrument `model-runtime` và agent sau này.
+1. **Keep instrumentation in the host/adapter, not embedded in the core runtime.** When splitting out
+   `@mera/agent-runtime`, have the package export only pure transport/executors and a
+   `createTrace`/lifecycle event-style seam (or let the server wrap executors with
+   `startLlmSpan`/`withToolSpan` itself). Do not add `@opentelemetry/api` to the runtime
+   package unless truly necessary.
+2. **Settle the span scope before migrating.** With a multi-step/park/resume runtime,
+   LobeHub creates `invoke_agent` **per step**; Mera currently creates it per agent turn. If
+   a Mera turn is still one invocation (`runAgent`/`streamAgent`), keep per turn
+   and add a `stepCount` attribute; if later steps are queued/resumed individually, decide
+   how to connect traces across invocations (traceparent persisted in state/DB).
+3. **Wrap active context around the entire stream and execute flow.** Learn from LobeHub's
+   `executeStep`: every call site in the agent (LLM, tool, DB, HTTP) must run within
+   `context.with(spanContext, …)`, including `streamAgent` while yielding asynchronously. Currently
+   `streamAgent` only passes `parentContext` manually to LLM/tools, so DB/HTTP
+   spans inside can lose their parent.
+4. **Do not copy content-bearing fields.** Keep Mera's exclusion list unchanged:
+   no `argumentsJson`, `resultJson`, `context`, prompt/completion,
+   raw error message/stack, SQL, headers. If tool description/name is needed for
+   debugging, only use tool name/type/source/success/attempts.
+5. **Keep Langfuse as an OTLP backend, not an SDK.** LobeHub has additional
+   content-bearing stores (`llm-generation-tracing`, `OperationTraceRecorder`); Mera
+   deliberately does not use them in the metadata-only phase.
+6. **Design before migrating chat:** need to settle whether `@mera/agent-runtime` will have
+   an instruction/transport host similar to LobeHub, how `@mera/model-runtime`
+   connects to `LLMTransport` (with `createTrace`/`LLMTrace`), and how to preserve
+   span context when streaming SSE. These decisions directly affect
+   instrumenting `model-runtime` and the agent later.
 
-## 9. File tham khảo chính
+## 9. Key reference files
 
-- `packages/agent-runtime/src/core/runtime.ts` — engine `AgentRuntime`.
+- `packages/agent-runtime/src/core/runtime.ts` — the `AgentRuntime` engine.
 - `packages/agent-runtime/src/loop/index.ts` — `runAgentLoop` + stop reasons.
-- `packages/agent-runtime/src/agents/GeneralChatAgent.ts` — brain mặc định.
+- `packages/agent-runtime/src/agents/GeneralChatAgent.ts` — default brain.
 - `packages/agent-runtime/src/types/{instruction,event,state,usage,hooks}.ts`.
 - `packages/agent-runtime/src/transport/{host,llm,tool,message,stream,lifecycle}.ts`.
 - `packages/agent-runtime/src/executors/{registry,callLlm,tool,compressContext,subAgent}.ts`.

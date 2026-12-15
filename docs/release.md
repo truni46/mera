@@ -1,72 +1,72 @@
 # Release
 
-> Học từ LobeHub: `lobehub/lobehub` @ `canary`. Ngày khảo sát 2026-12-08.
+> Learned from LobeHub: `lobehub/lobehub` @ `canary`. Survey date: 2026-12-08.
 
-## LobeHub làm release thế nào
+## How LobeHub does releases
 
-1. **Conventional Commits + commitlint.** `commitlint.config.mjs` trỏ `@lobehub/commitlint-config`; commit theo chuẩn (kèm gitmoji) là đầu vào cho versioning tự động.
+1. **Conventional Commits + commitlint.** `commitlint.config.mjs` points to `@lobehub/commitlint-config`; commits following the standard (with gitmoji) are the input for automated versioning.
 2. **semantic-release** (`package.json`: `"release": "semantic-release"`, `.releaserc.cjs`):
-   - Nhánh `main` = stable, nhánh `next` = prerelease.
-   - Plugin thêm `@semantic-release/exec` chạy `npm run workflow:changelog` để sinh changelog riêng (`.changelogrc.cjs`).
-   - Changelog viết bởi script `scripts/changelogWorkflow` (không dùng mặc định của semantic-release).
-3. **Workflow tách theo mục tiêu** (không một file khổng lồ):
-   - `test.yml` — CI (lint oxlint/stylelint, typecheck, test, coverage, sharding, DB test với Postgres service, một job `gate` làm check bắt buộc).
-   - `release.yml` — trigger `push tags v*.*.*`; chạy lint + test rồi release (dùng GitHub App token để tạo release).
-   - `release-docker.yml`, `release-sdk.yml`, `release-cli.yml`, `release-model-bank.yml`, `publish-canvas-runtime.yml` — publish từng artifact riêng (Docker / npm / desktop).
-   - `auto-tag-release.yml`, `release-pr-version.yml` — tự bump version và mở PR version.
-4. **Nhánh release + hotfix**: script `release:branch` (`scripts/releaseWorkflow`) cắt nhánh `release/weekly-*`; `hotfix:branch` cho `hotfix/*`. PR release lấy từ `canary` → `main`.
+   - `main` branch = stable, `next` branch = prerelease.
+   - A plugin adds `@semantic-release/exec` running `npm run workflow:changelog` to generate a separate changelog (`.changelogrc.cjs`).
+   - The changelog is written by the `scripts/changelogWorkflow` script (not semantic-release's default).
+3. **Workflows split by goal** (not one giant file):
+   - `test.yml` — CI (lint oxlint/stylelint, typecheck, test, coverage, sharding, DB tests with a Postgres service, a `gate` job as the required check).
+   - `release.yml` — trigger `push tags v*.*.*`; runs lint + test then releases (uses a GitHub App token to create the release).
+   - `release-docker.yml`, `release-sdk.yml`, `release-cli.yml`, `release-model-bank.yml`, `publish-canvas-runtime.yml` — publish each artifact separately (Docker / npm / desktop).
+   - `auto-tag-release.yml`, `release-pr-version.yml` — auto-bump the version and open a version PR.
+4. **Release + hotfix branches**: script `release:branch` (`scripts/releaseWorkflow`) cuts a `release/weekly-*` branch; `hotfix:branch` for `hotfix/*`. The release PR goes from `canary` → `main`.
 
-Tóm: **commit chuẩn → semantic-release bump version + tạo tag + changelog → workflow theo tag build/publish artifact**. Tách CI khỏi release, tách từng loại artifact thành workflow riêng.
+Summary: **standard commits → semantic-release bumps version + creates tag + changelog → workflow per tag builds/publishes artifacts**. Separate CI from release, separate each artifact type into its own workflow.
 
-## Mera áp dụng
+## Mera applies this
 
-Mera dùng **semantic-release + commitlint** chạy trên GitHub Actions, giữ quy trình tách CI khỏi release, gọn hơn LobeHub vì chỉ có một artifact là cặp Docker image `web`/`server`.
+Mera uses **semantic-release + commitlint** running on GitHub Actions, keeps the process of separating CI from release, and is simpler than LobeHub because there is only one artifact: the Docker image pair `web`/`server`.
 
-| File                            | Việc                                                                                                                                                                                 |
+| File                            | Purpose                                                                                                                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `commitlint.config.mjs`         | Kế thừa `@commitlint/config-conventional`; commit phải theo Conventional Commits.                                                                                                    |
-| `.releaserc.cjs`                | Cấu hình semantic-release: nhánh `main` (stable), `next` (prerelease), `tagFormat: v${version}`, plugins `commit-analyzer`, `release-notes-generator`, `changelog`, `git`, `github`. |
-| `CHANGELOG.md`                  | Changelog sinh tự động, không sửa tay.                                                                                                                                               |
-| `package.json`                  | Script `release: semantic-release`; field `version` là version của dự án.                                                                                                            |
-| `.github/workflows/ci.yml`      | PR + push `main`/`next`: commitlint (PR) → typecheck → build → test.                                                                                                                 |
-| `.github/workflows/release.yml` | Push `main`/`next`: typecheck + test → `pnpm release` → build & push image GHCR theo tag vừa tạo.                                                                                    |
+| `commitlint.config.mjs`         | Extends `@commitlint/config-conventional`; commits must follow Conventional Commits.                                                                                                 |
+| `.releaserc.cjs`                | semantic-release config: `main` (stable), `next` (prerelease) branches, `tagFormat: v${version}`, plugins `commit-analyzer`, `release-notes-generator`, `changelog`, `git`, `github`. |
+| `CHANGELOG.md`                  | Auto-generated changelog; do not edit manually.                                                                                                                                      |
+| `package.json`                  | Script `release: semantic-release`; the `version` field is the project's version.                                                                                                   |
+| `.github/workflows/ci.yml`      | PR + push `main`/`next`: commitlint (PR) → typecheck → build → test.                                                                                                                |
+| `.github/workflows/release.yml` | Push `main`/`next`: typecheck + test → `pnpm release` → build & push GHCR images for the tag just created.                                                                           |
 
-Quy ước commit: **Conventional Commits** (`<type>(<scope>): <subject>`), ví dụ `feat(chat): ...`, `fix(api): ...`, `docs: ...`. `feat` tăng minor, `fix`/`perf` tăng patch, các type còn lại không tự bump version.
+Commit convention: **Conventional Commits** (`<type>(<scope>): <subject>`), e.g. `feat(chat): ...`, `fix(api): ...`, `docs: ...`. `feat` bumps minor, `fix`/`perf` bump patch, other types don't bump the version automatically.
 
-Dự án đang ở giai đoạn **0.x (chưa stable)**. Trong `.releaserc.cjs`, `releaseRules` map `breaking` thành `minor`, nên `!`/`BREAKING CHANGE` chỉ tăng minor (`0.y.z` → `0.(y+1).0`) thay vì nhảy lên `1.0.0`. Khi sẵn sàng stable, xoá rule đó khỏi `.releaserc.cjs` rồi merge một commit breaking để lên `1.0.0`.
+The project is in the **0.x (pre-stable)** stage. In `.releaserc.cjs`, `releaseRules` maps `breaking` to `minor`, so `!`/`BREAKING CHANGE` only bumps minor (`0.y.z` → `0.(y+1).0`) instead of jumping to `1.0.0`. When ready for stable, remove that rule from `.releaserc.cjs` then merge a breaking commit to reach `1.0.0`.
 
-Version được bump ở **root `package.json`** (version của app Mera), hiện bắt đầu từ `0.0.0`. Các package nội bộ trong workspace vẫn là package private, chưa publish npm nên không được bump theo.
+The version is bumped in **root `package.json`** (the Mera app version), currently starting at `0.0.0`. Internal workspace packages remain private packages and are not yet published to npm, so they are not bumped along.
 
-### semantic-release làm gì
+### What semantic-release does
 
-Trên mỗi lần push vào nhánh được cấu hình:
+On each push to a configured branch:
 
-1. Phân tích commit từ tag gần nhất để tính version kế tiếp.
-2. Cập nhật `CHANGELOG.md` và `package.json`.
-3. Commit `chore(release): <version> [skip ci]` và push cùng tag `v<version>` lên nhánh hiện tại.
-4. Tạo GitHub Release (prerelease nếu là nhánh `next`).
+1. Analyze commits since the last tag to calculate the next version.
+2. Update `CHANGELOG.md` and `package.json`.
+3. Commit `chore(release): <version> [skip ci]` and push with tag `v<version>` to the current branch.
+4. Create a GitHub Release (prerelease if on the `next` branch).
 
-Workflow không dùng `push tags` làm trigger phụ vì tag do `GITHUB_TOKEN` tạo không kích hoạt workflow khác. Vì vậy job `images` chạy nối tiếp trong cùng workflow, checkout đúng tag `v<version>` vừa tạo rồi build/push ảnh:
+The workflow doesn't use `push tags` as a secondary trigger because tags created by `GITHUB_TOKEN` don't trigger other workflows. So the `images` job runs sequentially in the same workflow, checks out the exact `v<version>` tag just created, then builds/pushes images:
 
 - `ghcr.io/<owner>/mera/web:v<version>`
 - `ghcr.io/<owner>/mera/server:v<version>`
 
-### Cắt release
+### Cutting a release
 
-Không chỉnh `package.json`, không tạo tag thủ công.
+Don't edit `package.json`, don't create tags manually.
 
-- **Stable:** merge commit Conventional vào `main`. semantic-release tạo bản stable `vX.Y.Z`.
-- **Prerelease:** tạo nhánh `next` một lần (`git checkout -b next main && git push -u origin next`), sau đó push/merge commit vào `next`. semantic-release tạo `vX.Y.Z-next.N` và GitHub prerelease. Khi sẵn sàng, merge `next` vào `main` để phát hành stable.
-- Lần đầu chưa có tag nào, workflow tự tạo tag nền `v0.0.0` tại root commit trước khi chạy semantic-release; các commit `feat`/breaking trong lịch sử cho ra release đầu tiên là `v0.1.0` (hoặc `v0.1.0-next.1` nếu chạy trên `next`).
+- **Stable:** merge a Conventional commit into `main`. semantic-release creates stable `vX.Y.Z`.
+- **Prerelease:** create the `next` branch once (`git checkout -b next main && git push -u origin next`), then push/merge commits into `next`. semantic-release creates `vX.Y.Z-next.N` and a GitHub prerelease. When ready, merge `next` into `main` to release stable.
+- The first time there are no tags, the workflow creates the base tag `v0.0.0` at the root commit before running semantic-release; `feat`/breaking commits in history produce a first release of `v0.1.0` (or `v0.1.0-next.1` if running on `next`).
 
-Nếu bật branch protection cho `main`/`next`, cần cho phép GitHub Actions (`github-actions[bot]`) push hoặc chuyển sang GitHub App token; mặc định workflow dùng `secrets.GITHUB_TOKEN`.
+If branch protection is enabled for `main`/`next`, allow GitHub Actions (`github-actions[bot]`) to push or switch to a GitHub App token; by default the workflow uses `secrets.GITHUB_TOKEN`.
 
-### Kiểm tra local
+### Local checks
 
 ```bash
-# Kiểm tra commit vừa tạo
+# Check the commit just created
 pnpm exec commitlint --from HEAD~1 --to HEAD --verbose
 
-# Xem semantic-release sẽ làm gì (không push/commit thật)
+# See what semantic-release would do (no actual push/commit)
 pnpm exec semantic-release --dry-run --no-ci
 ```

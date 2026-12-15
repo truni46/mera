@@ -1,402 +1,401 @@
-# Mera — Kiến trúc đích (modular monolith)
+# Mera — Target architecture (modular monolith)
 
-> Trạng thái: **đề xuất, chờ duyệt**. Chưa có code nào được thay đổi theo tài liệu này.
-> Nguồn tham chiếu: [lobehub/lobehub](https://github.com/lobehub/lobehub) @ branch `canary`
-> (khảo sát 2026-12-08). Bằng chứng prompt-by-prompt ở `REPO-RULES.md`.
-> Tài liệu này thay thế phần kiến trúc trong `docs/conventions.md` bản cũ (dựa LibreChat).
+> Status: **proposed, awaiting approval**. No code has been changed according to this document yet.
+> Reference source: [lobehub/lobehub](https://github.com/lobehub/lobehub) @ branch `canary`
+> (surveyed 2026-12-08). Prompt-by-prompt evidence in `REPO-RULES.md`.
+> This document replaces the architecture section in the old version of `docs/conventions.md` (based on LibreChat).
 
-## 1. Mục tiêu
+## 1. Goals
 
-- **Modular monolith**: một artifact triển khai, chia thành các module ranh giới rõ, có thể tách ra sau.
-- **Gom feature theo capability** (một năng lực = một module), không theo từng feature nhỏ.
-- **Ba bề mặt API**: tRPC (nội bộ, type-safe), RESTful WebAPI (streaming/file), Public REST `/api/v1` (OpenAPI).
-- **Học layout thư mục của Lobehub**, dùng **Hono** làm host HTTP thống nhất cho cả ba bề mặt.
+- **Modular monolith**: one deployment artifact, split into modules with clear boundaries that can be extracted later.
+- **Group features by capability** (one capability = one module), not by small individual features.
+- **Three API surfaces**: tRPC (internal, type-safe), RESTful WebAPI (streaming/file), Public REST `/api/v1` (OpenAPI).
+- **Learn Lobehub's folder layout**, use **Hono** as the unified HTTP host for all three surfaces.
 
-## 2. Phi mục tiêu
+## 2. Non-goals
 
-- Không copy phần Next.js App Router (`src/app/(backend)`), RSC — Mera không dùng Next. (Better Auth thì **dùng**, nhưng như một thư viện bên ngoài, không copy mã.)
-- Không chia package tới mức feature (như Lobehub có hàng trăm package); gom theo capability.
-- Không dùng backend AI bằng Python. AI chạy trong tiến trình TS, **tự xây theo kiến trúc tham chiếu của Lobehub** — không copy/vendor package của họ (xem §16).
+- Do not copy the Next.js App Router part (`src/app/(backend)`), RSC — Mera does not use Next. (Better Auth **is used**, but as an external library, not by copying code.)
+- Do not split packages down to the feature level (Lobehub has hundreds of packages); group by capability.
+- No Python AI backend. AI runs in the TS process, **built by us following Lobehub's reference architecture** — no copying/vendoring their packages (see §16).
 
-> **Bỏ Python.** Mọi tham chiếu tới `services/ai` (FastAPI), `@mera/ai-client`, và proxy Python đã được gỡ khỏi tài liệu này.
+> **Drop Python.** All references to `services/ai` (FastAPI), `@mera/ai-client`, and the Python proxy have been removed from this document.
 
-## 3. Nguyên tắc
+## 3. Principles
 
-1. **Capability là đơn vị module**, thể hiện bằng **quy ước thư mục** (không phải một package riêng cho mỗi capability, theo đúng cách Lobehub làm): `apps/server/src/api/trpc/<cap>`, `apps/server/src/services/<cap>`, bảng của nó ở `packages/db/src/schemas/`.
-2. **Hợp đồng tách khỏi cài đặt.** Domain model và wire type sống ở `packages/types`, không dùng `$infer` của Drizzle làm type công khai.
-3. **Phụ thuộc một chiều.** `apps/*` → `packages/*`; package không import `apps/*`. Giao tiếp liên capability qua service facade, không đụng repository/schema của nhau.
-4. **Type-safe đầu-cuối.** SPA gọi server qua tRPC client; không viết tay DTO cho đường nội bộ.
-5. **Không có logic nghiệp vụ trong tầng HTTP.** Router/Hono route chỉ validate + ủy quyền + gọi service.
+1. **A capability is the module unit**, expressed by **folder convention** (not a separate package per capability, exactly how Lobehub does it): `apps/server/src/api/trpc/<cap>`, `apps/server/src/services/<cap>`, its tables in `packages/db/src/schemas/`.
+2. **Contract separated from implementation.** Domain models and wire types live in `packages/types`; do not use Drizzle's `$infer` as a public type.
+3. **One-way dependency.** `apps/*` → `packages/*`; packages do not import `apps/*`. Cross-capability communication goes through the service facade, without touching each other's repositories/schemas.
+4. **End-to-end type safety.** The SPA calls the server through the tRPC client; no hand-written DTOs for internal paths.
+5. **No business logic in the HTTP layer.** Router/Hono routes only validate + authorize + call the service.
 
-## 4. Layout đích
+## 4. Target layout
 
 ```
 mera/
 ├── pnpm-workspace.yaml
 ├── package.json                 # root scripts: build, typecheck, test, dev
-├── tsconfig.json                # path aliases trỏ vào packages/*
+├── tsconfig.json                # path aliases pointing into packages/*
 ├── drizzle.config.ts
 │
 ├── apps/
-│   ├── web/                     # Vite React SPA (từ src/ hiện tại)
+│   ├── web/                     # Vite React SPA (from current src/)
 │   │   └── src/
 │   │       ├── modules/<m>/     # user | chat | knowledge | agent (components,hooks,api,store)
-│   │       ├── components/      # dùng chung: ui/ (shadcn) + composite
+│   │       ├── components/      # shared: ui/ (shadcn) + composite
 │   │       └── libs/  routes/  layouts/  stores/  styles/  utils/
-│   └── server/                  # Hono host (một app Hono)
+│   └── server/                  # Hono host (a single Hono app)
 │       └── src/
 │           ├── main.ts          # bootstrap (@hono/node-server)
-│           ├── host.ts          # createServer(Hono) — một Hono phục vụ mọi bề mặt
+│           ├── host.ts          # createServer(Hono) — one Hono serving every surface
 │           ├── api/
 │           │   ├── app.ts       # new Hono(): cors + error + mount /trpc, /webapi, /api/v1, /api/auth/*
-│           │   ├── middleware/  # Hono middleware chung: requestId, cors, error, rate-limit, session
+│           │   ├── middleware/  # shared Hono middleware: requestId, cors, error, rate-limit, session
 │           │   ├── trpc/<cap>/  # tRPC router + procedure handler   → /trpc
 │           │   ├── webapi/<cap>/ # Hono route + handler (SSE/file)  → /webapi
 │           │   └── rest/        # mount Public REST v1              → /api/v1
 │           ├── services/<cap>/  # business logic + DB access (+ __tests__/)
-│           ├── modules/<name>/  # engine không đụng DB (+ __tests__/)
+│           ├── modules/<name>/  # DB-free engine (+ __tests__/)
 │           └── utils/
 │
 ├── packages/
 │   ├── types/                   # @mera/types       — domain model + wire contracts + zod
-│   ├── const/                   # @mera/const       — hằng số/enum dùng chung
-│   ├── utils/                   # @mera/utils       — helper thuần (date, string, id, result)
+│   ├── const/                   # @mera/const       — shared constants/enums
+│   ├── utils/                   # @mera/utils       — pure helpers (date, string, id, result)
 │   ├── db/                      # @mera/db          — client + schemas + models + repositories
 │   ├── config/                  # @mera/config      — env (zod), logger, AppError
 │   ├── auth/                    # @mera/auth        — Better Auth: config + Drizzle adapter + client
 │   ├── trpc/                    # @mera/trpc        — init, context, middleware, client
-│   ├── model-catalog/            # @mera/model-catalog — dữ liệu tĩnh: ProviderCard + ModelCard (zero SDK)
-│   ├── model-runtime/            # @mera/model-runtime — hành vi gọi model (xem §11): core, providers, errors
-│   ├── observability/            # @mera/observability — OTel SDK + metadata-only traces/metrics/logs; Langfuse là OTLP backend (xem docs/observability.md)
-│   ├── context/                 # @mera/context     — pipeline ngữ cảnh (chọn/nén lịch sử, ghép prompt)
-│   ├── file/                    # @mera/file        — parser tài liệu (pdf/docx/xlsx/pptx/text)
+│   ├── model-catalog/            # @mera/model-catalog — static data: ProviderCard + ModelCard (zero SDK)
+│   ├── model-runtime/            # @mera/model-runtime — model invocation behavior (see §11): core, providers, errors
+│   ├── observability/            # @mera/observability — OTel SDK + metadata-only traces/metrics/logs; Langfuse is an OTLP backend (see docs/observability.md)
+│   ├── context/                 # @mera/context     — context pipeline (select/compress history, assemble prompt)
+│   ├── file/                    # @mera/file        — document parsers (pdf/docx/xlsx/pptx/text)
 │   ├── rag/                     # @mera/rag         — chunking + vector store + retrieval
-│   ├── prompts/                 # @mera/prompts     — template prompt
-│   ├── agent-runtime/           # @mera/agent-runtime — agent orchestration engine (không DB)
+│   ├── prompts/                 # @mera/prompts     — prompt templates
+│   ├── agent-runtime/           # @mera/agent-runtime — agent orchestration engine (no DB)
 │   └── openapi/                 # @mera/openapi     — Public REST: routes/ controllers/ middleware/ spec.ts
 │
 ├── e2e/
 └── docs/
 ```
 
-Ghi chú: `packages/sdk` (SDK sinh từ OpenAPI) chỉ thêm khi `/api/v1` ổn định và có nhu cầu tiêu thụ bên ngoài.
-Test đặt trong `__tests__/` cạnh code (không rải `*.test.ts` lẻ). tRPC middleware + context ở `@mera/trpc`; REST handler ở `@mera/openapi/src/controllers/`.
+Note: `packages/sdk` (SDK generated from OpenAPI) is only added once `/api/v1` is stable and there is external consumption demand.
+Tests live in `__tests__/` next to code (no scattered `*.test.ts`). tRPC middleware + context in `@mera/trpc`; REST handlers in `@mera/openapi/src/controllers/`.
 
-## 5. Mô hình tầng
+## 5. Layer model
 
-Ánh xạ từ bảng 7 tầng trong `docs/development/basic/feature-development.mdx` của Lobehub — nay khớp gần như 1:1:
+Mapped from the 7-layer table in Lobehub's `docs/development/basic/feature-development.mdx` — now matching almost 1:1:
 
-| Tầng                | Vị trí Mera                       | Trách nhiệm                                                         | Lobehub tương ứng                     |
+| Layer               | Mera location                     | Responsibility                                                      | Corresponding Lobehub                   |
 | ------------------- | --------------------------------- | ------------------------------------------------------------------- | ------------------------------------- |
-| Client service      | `apps/web/src/modules/<m>/api/`   | logic frontend, gọi tRPC client                                     | `src/services/`                       |
-| HTTP middleware     | `apps/server/src/api/middleware/` | Hono middleware chung (requestId, cors, error, rate-limit, session) | `src/app/(backend)/middleware/`       |
-| WebAPI (Hono route) | `apps/server/src/api/webapi/`     | REST đặc thù: SSE, file, health, webhook                            | `src/app/(backend)/webapi/`           |
-| tRPC router         | `apps/server/src/api/trpc/`       | entry, validate, ủy quyền, gọi service                              | `apps/server/src/routers/`            |
+| Client service      | `apps/web/src/modules/<m>/api/`   | frontend logic, calls the tRPC client                               | `src/services/`                       |
+| HTTP middleware     | `apps/server/src/api/middleware/` | shared Hono middleware (requestId, cors, error, rate-limit, session) | `src/app/(backend)/middleware/`       |
+| WebAPI (Hono route) | `apps/server/src/api/webapi/`     | REST specifics: SSE, file, health, webhook                          | `src/app/(backend)/webapi/`           |
+| tRPC router         | `apps/server/src/api/trpc/`       | entry, validate, authorize, call service                            | `apps/server/src/routers/`            |
 | tRPC middleware     | `packages/trpc/src/middleware/`   | `userAuth`/`databaseError`/`upstreamError`                          | `packages/trpc/src/middleware/`       |
-| REST handler        | `@mera/openapi/src/controllers/`  | handler cho public REST (route → controller)                        | `packages/openapi/src/controllers/`   |
+| REST handler        | `@mera/openapi/src/controllers/`  | handler for public REST (route → controller)                        | `packages/openapi/src/controllers/`   |
 | Server service      | `apps/server/src/services/<cap>/` | business logic + DB access                                          | `apps/server/src/services/<domain>/`  |
-| Server module       | `apps/server/src/modules/`        | module không đụng DB                                                | `apps/server/src/modules/`            |
-| Repository          | `packages/db/src/repositories/`   | query phức tạp, cross-table                                         | `packages/database/src/repositories/` |
-| DB model            | `packages/db/src/models/`         | CRUD một bảng                                                       | `packages/database/src/models/`       |
-| Schema              | `packages/db/src/schemas/`        | định nghĩa bảng Drizzle                                             | `packages/database/src/schemas/`      |
+| Server module       | `apps/server/src/modules/`        | DB-free module                                                      | `apps/server/src/modules/`            |
+| Repository          | `packages/db/src/repositories/`   | complex queries, cross-table                                        | `packages/database/src/repositories/` |
+| DB model            | `packages/db/src/models/`         | single-table CRUD                                                   | `packages/database/src/models/`       |
+| Schema              | `packages/db/src/schemas/`        | Drizzle table definitions                                           | `packages/database/src/schemas/`      |
 
-Lobehub **giữ DB tập trung** ở `packages/database` và để router/service trong `apps/server`; Mera theo đúng cách này (chỉ đổi tên package thành `packages/db`). Ràng buộc "capability" được giữ bằng **quy ước tên thư mục** (`api/trpc/chat`, `services/chat`, `schemas` chia theo capability), không bằng cách tách package.
+Lobehub **keeps the DB centralized** in `packages/database` and keeps routers/services in `apps/server`; Mera follows the same approach (only renaming the package to `packages/db`). The "capability" constraint is enforced by **folder naming convention** (`api/trpc/chat`, `services/chat`, `schemas` split by capability), not by splitting packages.
 
 ## 6. Capability modules
 
-Một capability = một lát cắt dọc trải trên các thư mục chuẩn theo tên:
+A capability = a vertical slice spanning the standard folders by name:
 
-| Capability  | Routers               | Services              | Bảng (packages/db/src/schemas)                                                                           |
+| Capability  | Routers               | Services              | Tables (packages/db/src/schemas)                                                                         |
 | ----------- | --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------- |
 | `user`      | `api/trpc/user/`      | `services/user/`      | `users`*, `userSettings`                                                                                 |
 | `chat`      | `api/trpc/chat/`      | `services/chat/`      | `conversations`, `messages`                                                                              |
-| `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents` (cây folder qua `fileType='custom/folder'`), `files`/`globalFiles` (+ `chunks`/`embeddings`) |
-| `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ bảng runtime)                                                                                |
+| `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents` (folder tree via `fileType='custom/folder'`), `files`/`globalFiles` (+ `chunks`/`embeddings`) |
+| `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ runtime tables)                                                                              |
 
-\* `users` do domain `user` sở hữu; Better Auth ghi/đọc cùng bảng qua schema chung.
+\* `users` is owned by the `user` domain; Better Auth reads/writes the same table through the shared schema.
 
-**Auth KHÔNG phải capability** — nó là hạ tầng xuyên tầng, đúng cách Lobehub làm:
+**Auth is NOT a capability** — it is cross-cutting infrastructure, exactly how Lobehub does it:
 
-- `packages/auth/` — provider **Better Auth**: `defineConfig` + `drizzleAdapter` (dùng schema của `@mera/db`), plugin, `auth-client` cho web.
-- HTTP: mount `auth.handler` tại `/api/auth/*` trên app Hono.
-- `packages/trpc` — middleware `userAuth` (chỉ kiểm `ctx.userId`) và **context** phân giải session/API key → `ctx.user`.
-- `apps/server/src/api/trpc/auth/index.ts` — router **mỏng** cho procedure auth đặc thù (CLI pairing, scope…).
-- `services/auth/` chỉ tạo khi có logic riêng (refresh, SSO, CLI pairing); **mặc định không có**.
+- `packages/auth/` — **Better Auth** provider: `defineConfig` + `drizzleAdapter` (uses the `@mera/db` schema), plugins, `auth-client` for web.
+- HTTP: mount `auth.handler` at `/api/auth/*` on the Hono app.
+- `packages/trpc` — `userAuth` middleware (only checks `ctx.userId`) and **context** resolving session/API key → `ctx.user`.
+- `apps/server/src/api/trpc/auth/index.ts` — **thin** router for specific auth procedures (CLI pairing, scopes…).
+- `services/auth/` is only created when there is dedicated logic (refresh, SSO, CLI pairing); **absent by default**.
 
-Bảng Better Auth cần: `user`, `session`, `account`, `verification` (+ `apikey` nếu dùng plugin API key).
+Better Auth tables needed: `user`, `session`, `account`, `verification` (+ `apikey` if using the API key plugin).
 
-Quy tắc:
+Rules:
 
-- Một capability có thể chứa nhiều feature; chỉ tách thêm khi thật sự độc lập.
-- Capability khác muốn đọc dữ liệu → gọi hàm public trong `services/<cap>/index.ts`, không import `repositories`/`models` trực tiếp.
-- AI runtime là TS: `packages/model-runtime` (adapters + streaming + token) + `packages/model-catalog` (card tĩnh) và `packages/agent-runtime` (engine vòng lặp, không DB).
-- **Mọi lượt chat chạy qua `@mera/agent-runtime`** (theo Lobehub); tool là tùy chọn. "Chat mode / Agent mode" chỉ là cờ per-conversation, không phải nhánh code riêng. Ngoại lệ duy nhất: **preset task** (sinh title/dịch/tóm tắt/structured output) gọi `@mera/model-runtime` thẳng. Chi tiết §11.
+- A capability can contain multiple features; only split further when truly independent.
+- Another capability wanting to read data → call a public function in `services/<cap>/index.ts`, do not import `repositories`/`models` directly.
+- AI runtime is TS: `packages/model-runtime` (adapters + streaming + tokens) + `packages/model-catalog` (static cards) and `packages/agent-runtime` (loop engine, no DB).
+- **Every chat turn runs through `@mera/agent-runtime`** (following Lobehub); tools are optional. "Chat mode / Agent mode" is just a per-conversation flag, not a separate code branch. The only exception: **preset tasks** (title generation/translation/summarization/structured output) call `@mera/model-runtime` directly. Details in §11.
 
-## 7. Ba bề mặt API (host: Hono)
+## 7. Three API surfaces (host: Hono)
 
-Cả ba mount trong một app Hono ở `apps/server/src/api/app.ts`. Ngoài ba bề mặt, **Better Auth** mount `auth.handler` tại `/api/auth/*` — hạ tầng xác thực, không tính là một bề mặt API. Middleware HTTP dùng chung (requestId, cors, error, rate-limit, session) ở `apps/server/src/api/middleware/`; tRPC middleware ở `@mera/trpc`; REST middleware ở `@mera/openapi/src/middleware/`.
+All three are mounted in one Hono app at `apps/server/src/api/app.ts`. Beyond the three surfaces, **Better Auth** mounts `auth.handler` at `/api/auth/*` — authentication infrastructure, not counted as an API surface. Shared HTTP middleware (requestId, cors, error, rate-limit, session) lives in `apps/server/src/api/middleware/`; tRPC middleware in `@mera/trpc`; REST middleware in `@mera/openapi/src/middleware/`.
 
-### 7.1 tRPC nội bộ — `/trpc`
+### 7.1 Internal tRPC — `/trpc`
 
-- Hạ tầng ở `@mera/trpc`: `initTRPC` gọi **một lần**, transformer `superjson`, error formatter gắn `errorData`; `baseProcedure` đã gắn `databaseError`/`upstreamError`; `publicProcedure`/`authedProcedure` gắn `userAuth`.
-- Context (`apps/server/src/api/trpc/context.ts`): `{ db, user, services }` — service inject vào context theo kiểu Lobehub.
-- Router viết ở `apps/server/src/api/trpc/`, merge vào root router.
-- Adapter: **`@hono/trpc-server`** mount tại `/trpc`.
-- Client: `@mera/trpc/client` + React Query cho `apps/web`.
+- Infrastructure in `@mera/trpc`: `initTRPC` called **once**, `superjson` transformer, error formatter attaching `errorData`; `baseProcedure` already has `databaseError`/`upstreamError`; `publicProcedure`/`authedProcedure` attach `userAuth`.
+- Context (`apps/server/src/api/trpc/context.ts`): `{ db, user, services }` — services injected into context in Lobehub style.
+- Routers are written in `apps/server/src/api/trpc/` and merged into the root router.
+- Adapter: **`@hono/trpc-server`** mounted at `/trpc`.
+- Client: `@mera/trpc/client` + React Query for `apps/web`.
 
 ### 7.2 RESTful WebAPI — `/webapi`
 
-- Hono route ở `apps/server/src/api/webapi/`: SSE chat streaming (`streamSSE`), upload/download file, health, webhook.
-- Chỉ dùng cho thứ không hợp tRPC (transport đặc thù), không có logic — gọi service.
+- Hono routes in `apps/server/src/api/webapi/`: SSE chat streaming (`streamSSE`), file upload/download, health, webhook.
+- Only used for things that don't fit tRPC (specific transports), no logic — call the service.
 
 ### 7.3 Public REST — `/api/v1`
 
-- App Hono riêng ở `@mera/openapi` (`new Hono().basePath('/api/v1')`), mount vào `apps/server` qua `createRestApp(deps)` — deps inject service + auth, giữ package không đụng DB.
-- Spec OpenAPI 3.1 dựng từ zod (`z.toJSONSchema`) ở `src/spec.ts` → `GET /openapi.json`; UI Scalar ở `/docs` (Scalar tải qua CDN, không thêm dep). Không dùng `hono-openapi` (xem §14).
-- Auth bằng API key `X-API-Key` (service `services/apiKey`, hash sha256). `scopes` chưa enforce. Version ghi trong path.
-- Envelope `{ success, data, timestamp }`, lỗi `{ success:false, code, message, requestId }`, cursor pagination (`limit` ≤200, `cursor` = timestamp). `Idempotency-Key` chưa làm.
-- Error code ổn định, chỉ thêm không đổi tên. Hiện có `/health`, `/me`, `/conversations`, `/conversations/{id}`, `/conversations/{id}/messages`.
+- Separate Hono app in `@mera/openapi` (`new Hono().basePath('/api/v1')`), mounted into `apps/server` via `createRestApp(deps)` — deps inject services + auth, keeping the package DB-free.
+- OpenAPI 3.1 spec built from zod (`z.toJSONSchema`) at `src/spec.ts` → `GET /openapi.json`; Scalar UI at `/docs` (Scalar loaded via CDN, no extra dep). Not using `hono-openapi` (see §14).
+- Auth via `X-API-Key` API key (service `services/apiKey`, sha256 hash). `scopes` not yet enforced. Version written in the path.
+- Envelope `{ success, data, timestamp }`, errors `{ success:false, code, message, requestId }`, cursor pagination (`limit` ≤200, `cursor` = timestamp). `Idempotency-Key` not done yet.
+- Stable error codes, add-only, never renamed. Currently `/health`, `/me`, `/conversations`, `/conversations/{id}`, `/conversations/{id}/messages`.
 
 ## 8. Database & data access
 
-- `@mera/db`: khởi tạo Drizzle client, đọc `DATABASE_URL`; chứa **schemas/** (pgTable, camelCase quoted), **models/** (CRUD một bảng), **repositories/** (query phức tạp, transaction nhiều bảng); cấu hình migration (forward-only).
-- Service trong `apps/server` gọi model/repository của `@mera/db`.
-- Không leak row DB ra wire: repository trả domain type, service map sang wire type ở `@mera/types`.
+- `@mera/db`: initializes the Drizzle client, reads `DATABASE_URL`; contains **schemas/** (pgTable, camelCase quoted), **models/** (single-table CRUD), **repositories/** (complex queries, multi-table transactions); migration config (forward-only).
+- Services in `apps/server` call models/repositories from `@mera/db`.
+- Do not leak DB rows to the wire: repositories return domain types, services map to wire types in `@mera/types`.
 
 ## 9. Contracts & types
 
-- `@mera/types`: domain model độc lập + wire contract + zod schema cho mọi thứ qua biên giới (request, env, response tích hợp LLM).
-- Một khái niệm một shape; check `@mera/types` trước khi định nghĩa DTO mới.
-- `import type` là câu lệnh riêng; không `import { X, type Y }`.
+- `@mera/types`: independent domain model + wire contracts + zod schema for everything crossing a boundary (request, env, LLM integration response).
+- One concept, one shape; check `@mera/types` before defining a new DTO.
+- `import type` is a separate statement; no `import { X, type Y }`.
 
 ## 10. Config / env / logger
 
-- `@mera/config`: parse env bằng zod (fail fast), logger có cấu trúc, class `AppError` + `notFound`/`errorHandler`; expand `${VAR}` trong `.env` (dotenv-expand); gồm env cho Better Auth (`AUTH_SECRET` — optional, Better Auth tự fallback ở dev), `JWKS_KEY`/`INTERNAL_JWT_EXPIRATION` cho JWT nội bộ, base URL, key provider.
-- Không đọc `process.env` rải rác; mọi nơi import từ `@mera/config`.
-- Observability là **opt-in** (`ENABLE_TELEMETRY=1`, mặc định tắt): `@mera/observability` dựng OTel SDK (traces/metrics/logs) và instrumentation HTTP/tRPC/pg/LLM/agent/tool; logger pino có hook sink + trace/span id để bridge sang OTel Logs. Chỉ ghi metadata, **không bao giờ** ghi prompt/completion/tool arguments/output/SQL/headers/API key. App gửi OTLP tới `otel-collector`; collector fan-out traces → Tempo + Langfuse self-host (OTLP, không dùng Langfuse SDK), metrics → Prometheus, logs → Loki; Grafana đọc cả ba. Chi tiết + compose overlay: `docs/observability.md`.
+- `@mera/config`: parse env with zod (fail fast), structured logger, `AppError` class + `notFound`/`errorHandler`; expand `${VAR}` in `.env` (dotenv-expand); includes env for Better Auth (`AUTH_SECRET` — optional, Better Auth falls back automatically in dev), `JWKS_KEY`/`INTERNAL_JWT_EXPIRATION` for internal JWT, base URL, provider keys.
+- Do not read `process.env` all over the place; everything imports from `@mera/config`.
+- Observability is **opt-in** (`ENABLE_TELEMETRY=1`, off by default): `@mera/observability` builds the OTel SDK (traces/metrics/logs) and HTTP/tRPC/pg/LLM/agent/tool instrumentation; the pino logger has a sink hook + trace/span id to bridge to OTel Logs. Only metadata is recorded, **never** prompts/completions/tool arguments/output/SQL/headers/API keys. The app sends OTLP to `otel-collector`; the collector fans out traces → Tempo + self-hosted Langfuse (OTLP, no Langfuse SDK), metrics → Prometheus, logs → Loki; Grafana reads all three. Details + compose overlay: `docs/observability.md`.
 
 ## 11. AI runtime (TypeScript)
 
-- AI chạy trong tiến trình TS; **không có backend Python**.
+- AI runs in the TS process; **there is no Python backend**.
 
-### `@mera/model-runtime` — hạ tầng model (hành vi)
+### `@mera/model-runtime` — model infrastructure (behavior)
 
-Tương ứng `model-runtime` của Lobehub, gồm cả `fetch-sse` + `token-estimator` (chưa tách riêng):
+Corresponds to Lobehub's `model-runtime`, including `fetch-sse` + `token-estimator` (not yet split out):
 
-| Cây con      | Vai trò                                                                                                                                                                                                                                                                                       |
+| Subtree      | Role                                                                                                                                                                                                                                                                                       |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `core/`      | `ModelRuntime` (wrapper: hooks vòng đời, lỗi typed), `createOpenAICompatibleRuntime` + `createAnthropicCompatibleRuntime` (factory), `generateObject` (structured output qua json_schema/tool call), `debug` (log namespace + raw dump), `stream`/`anthropicStream` (chuẩn hoá chunk → event) |
-| `providers/` | **mỗi provider một thư mục** `providers/<id>/index.ts`, khai báo `params` (endpoint, quirk transport) rồi export biến runtime factory (`openaiRuntime`, `anthropicRuntime`, …); map `ProviderId` → factory ở `providers/index.ts`                                                             |
-| `errors/`    | `RuntimeError` + `RuntimeErrorType` + phân loại lỗi upstream                                                                                                                                                                                                                                  |
+| `core/`      | `ModelRuntime` (wrapper: lifecycle hooks, typed errors), `createOpenAICompatibleRuntime` + `createAnthropicCompatibleRuntime` (factories), `generateObject` (structured output via json_schema/tool call), `debug` (log namespace + raw dump), `stream`/`anthropicStream` (normalize chunks → events) |
+| `providers/` | **one folder per provider** `providers/<id>/index.ts`, declares `params` (endpoint, transport quirks) then exports the runtime factory variable (`openaiRuntime`, `anthropicRuntime`, …); map `ProviderId` → factory in `providers/index.ts`                                                             |
+| `errors/`    | `RuntimeError` + `RuntimeErrorType` + upstream error classification                                                                                                                                                                                                                                  |
 
-OpenAI-compatible là đường mặc định (`createOpenAICompatibleRuntime`); provider nói **Anthropic Messages API** dùng `createAnthropicCompatibleRuntime` (Anthropic, và các route Anthropic-compatible của DeepSeek/MiniMax/Moonshot/Kimi). Quirk của hãng nằm trong `params` của thư mục provider theo cấu trúc Lobehub: `chatCompletion.handlePayload` để chuẩn hoá body trước khi gửi, `chatCompletion.excludeUsage`/`noUserId` cho quirk transport, `constructorOptions.defaultHeaders` cho header cố định của hãng, `models.parse`/`transform` cho catalog khác shape, `errorType` để đổi phân loại lỗi auth (`invalidAPIKey`) và fallback nghiệp vụ (`bizError`; lỗi context/rate/5xx vẫn giữ type riêng), `generateObject` (`useToolsCalling`, `handleSchema`, `handlePayload`), `debug` (`chatCompletion`/`generateObject` bật raw dump); `contextPreFlight` thêm sau.
+OpenAI-compatible is the default path (`createOpenAICompatibleRuntime`); providers that speak the **Anthropic Messages API** use `createAnthropicCompatibleRuntime` (Anthropic, and the Anthropic-compatible routes of DeepSeek/MiniMax/Moonshot/Kimi). Vendor quirks live in the provider folder's `params` following Lobehub's structure: `chatCompletion.handlePayload` to normalize the body before sending, `chatCompletion.excludeUsage`/`noUserId` for transport quirks, `constructorOptions.defaultHeaders` for vendor fixed headers, `models.parse`/`transform` for catalogs of a different shape, `errorType` to change auth error classification (`invalidAPIKey`) and business fallback (`bizError`; context/rate/5xx errors still keep their own types), `generateObject` (`useToolsCalling`, `handleSchema`, `handlePayload`), `debug` (`chatCompletion`/`generateObject` enable raw dump); `contextPreFlight` added later.
 
-`generateObject` chạy trên chính stream `chat` của provider: mặc định gửi `response_format: json_schema` rồi parse JSON text; nếu hãng từ chối `json_schema` thì thử lại một lần bằng forced tool call (`useToolsCalling: true` cho DeepSeek; Anthropic luôn dùng tool call). Kết quả trả `{ object, usage }`; lỗi parse là `RuntimeError(ProviderError)` và **không** kèm output của model. `debug` có hai tầng: namespace `mera-model-runtime:<provider>:<capability>` bật bằng `DEBUG=mera-model-runtime:*` chỉ log metadata; raw body/chunk dumps chỉ chạy khi `params.debug` trả true (provider dùng `providerDebug()` → bật namespace `...:<capability>:raw`), stream được `tee()` để bản debug không tiêu thụ chunk của luồng thật. Raw dump chứa prompt/output nên tuyệt đối không bật ở production; headers/API key không bao giờ vào log.
+`generateObject` runs on the provider's own `chat` stream: by default it sends `response_format: json_schema` then parses the JSON text; if the vendor rejects `json_schema`, it retries once with a forced tool call (`useToolsCalling: true` for DeepSeek; Anthropic always uses tool call). The result returns `{ object, usage }`; parse errors are `RuntimeError(ProviderError)` and **do not** include the model output. `debug` has two levels: the namespace `mera-model-runtime:<provider>:<capability>` enabled via `DEBUG=mera-model-runtime:*` only logs metadata; raw body/chunk dumps only run when `params.debug` returns true (providers use `providerDebug()` → enables the namespace `...:<capability>:raw`), the stream is `tee()`'d so the debug copy does not consume chunks from the real stream. Raw dumps contain prompt/output so must never be enabled in production; headers/API keys never go into logs.
 
-**Ranh giới payload / options** (theo Lobehub): `ChatPayload` là ý định trung lập (`reasoningEffort`, `thinkingBudget`, `toolChoice`, `responseFormat`, sampling, tools) — provider dịch sang field của hãng trong `handlePayload`; `RequestOptions` là chuyện vận chuyển (`signal`, `headers`, `user`, `metadata`, `onUsage`) và **không** được serialize, trừ khi provider chủ động map (Anthropic đưa `user` vào `metadata.user_id`). Lobehub tách payload theo **năng lực** (`chat`, `createImage`, `createVideo`, `tts`, `asr`, `embeddings`, `generateObject`), không tách theo modality trong chat — Mera giữ cùng cách.
+**Payload / options boundary** (following Lobehub): `ChatPayload` is neutral intent (`reasoningEffort`, `thinkingBudget`, `toolChoice`, `responseFormat`, sampling, tools) — the provider translates it into vendor fields in `handlePayload`; `RequestOptions` is transport concerns (`signal`, `headers`, `user`, `metadata`, `onUsage`) and **must not** be serialized, unless the provider deliberately maps it (Anthropic puts `user` into `metadata.user_id`). Lobehub splits payload by **capability** (`chat`, `createImage`, `createVideo`, `tts`, `asr`, `embeddings`, `generateObject`), not by modality inside chat — Mera keeps the same approach.
 
-`AIModelRuntime` là interface mỗi provider implement. **Mọi năng lực đều optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `rerank`, `listModels` — provider chỉ khai cái nó phục vụ; `ModelRuntime` biến method thiếu thành lỗi `CapabilityNotSupported`. Embedding chưa nằm trong runtime: integration tạm ở `apps/server/src/integrations/ai/embeddings.ts`, sẽ thiết kế lại theo LobeHub trước khi đưa vào `@mera/model-runtime`.
+`AIModelRuntime` is the interface each provider implements. **Every capability is optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `rerank`, `listModels` — a provider only declares what it serves; `ModelRuntime` turns missing methods into a `CapabilityNotSupported` error. Embedding is not yet in the runtime: the temporary integration is at `apps/server/src/integrations/ai/embeddings.ts`, to be redesigned following LobeHub before moving into `@mera/model-runtime`.
 
-`listModels()` (học từ Lobehub): runtime gọi `GET {baseURL}/models` và trả **mọi** entry (`ModelInfo[]`) — không lọc, vì một provider phục vụ cả model chat lẫn embedding/image/audio. Runtime **không cache** — service `aiProvider` cache theo `(userId, provider)` 5 phút, xoá cache khi user lưu/xoá key, lỗi mạng thì log rồi fallback về danh sách tĩnh `KNOWN_MODELS`. Hầu hết provider chỉ trả `{ id, created, owned_by }`; factory OpenAI-compatible nhận thêm `models.parse(body)` cho provider có catalog giàu hơn — hiện OpenRouter đọc được `architecture.input_modalities/output_modalities`, `pricing.prompt/completion/input_cache_read/input_cache_write`, `context_length`, `max_completion_tokens` và `created`, quy giá về USD / 1M token. Với provider không công bố metadata (OpenAI, Anthropic, Google, DeepSeek), service nạp thêm catalog công khai **models.dev** (`integrations/ai/modelsDev.ts`, MIT, cache 24h **theo từng provider shard** của v2 `experimental/v2.0/providers/{id}.json`, lỗi thì dùng bản cũ) để điền modalities/giá/context/release cho các id đang có. Card tĩnh trong `@mera/model-catalog` vẫn được ưu tiên hơn models.dev; metadata live của provider được ưu tiên hơn cả hai. Trước khi tra, id live được chuẩn hoá: bỏ prefix `models/`, hậu tố ngày `-YYYYMMDD` / `-YYYY-MM-DD`, và variant `:free`/`:beta`… để khớp card/models.dev. Tầng server phân loại `type` từ id, đặt `name` (card tĩnh → models.dev → chuẩn hoá id), gộp metadata vào `AvailableModel`, rồi `GET /webapi/models` trả về gom theo provider cho mọi loại model.
+`listModels()` (learned from Lobehub): the runtime calls `GET {baseURL}/models` and returns **every** entry (`ModelInfo[]`) — no filtering, because one provider serves both chat and embedding/image/audio models. The runtime **does not cache** — the `aiProvider` service caches per `(userId, provider)` for 5 minutes and clears the cache when the user saves/deletes a key; on network error it logs and falls back to the static `KNOWN_MODELS` list. Most providers only return `{ id, created, owned_by }`; the OpenAI-compatible factory additionally accepts `models.parse(body)` for providers with richer catalogs — currently OpenRouter yields `architecture.input_modalities/output_modalities`, `pricing.prompt/completion/input_cache_read/input_cache_write`, `context_length`, `max_completion_tokens` and `created`, converted to USD / 1M tokens. For providers that don't publish metadata (OpenAI, Anthropic, Google, DeepSeek), the service loads the public **models.dev** catalog (`integrations/ai/modelsDev.ts`, MIT, 24h cache **per provider shard** of v2 `experimental/v2.0/providers/{id}.json`, falling back to the old copy on error) to fill in modalities/pricing/context/release for existing ids. Static cards in `@mera/model-catalog` still take priority over models.dev; live provider metadata takes priority over both. Before lookup, live ids are normalized: strip the `models/` prefix, the date suffix `-YYYYMMDD` / `-YYYY-MM-DD`, and variants like `:free`/`:beta`… to match card/models.dev. The server layer classifies `type` from the id, sets `name` (static card → models.dev → normalized id), merges metadata into `AvailableModel`, then `GET /webapi/models` returns them grouped by provider for all model types.
 
-BYOK: runtime **không** đọc env/DB, chỉ nhận `{ apiKey, baseUrl }`. Service ở `apps/server` đọc cấu hình provider của user (giải mã key) rồi truyền xuống. **API key provider không tồn tại trong `.env`**: `.env` chỉ còn `LLM_PROVIDER`/`LLM_MODEL` (thứ hạng mặc định trong composer) và base URL của OpenRouter/Ollama/vLLM; mọi credential đến từ bảng `aiProviders`.
+BYOK: the runtime **does not** read env/DB, it only receives `{ apiKey, baseUrl }`. A service in `apps/server` reads the user's provider config (decrypting the key) then passes it down. **Provider API keys do not exist in `.env`**: `.env` only has `LLM_PROVIDER`/`LLM_MODEL` (default ranking in the composer) and the OpenRouter/Ollama/vLLM base URLs; all credentials come from the `aiProviders` table.
 
-Nguyên tắc: **không** biết HTTP, **không** đọc DB, **không** biết tool/agent, **không** giữ vector — chỉ "gọi model".
+Principle: **does not** know HTTP, **does not** read DB, **does not** know tools/agents, **does not** hold vectors — it only "calls models".
 
-### `@mera/model-catalog` — dữ liệu model (tĩnh)
+### `@mera/model-catalog` — model data (static)
 
-Tương ứng `model-bank` của Lobehub: `ProviderCard` + `ModelCard`, zero SDK (web đọc được mà không kéo adapter).
+Corresponds to Lobehub's `model-bank`: `ProviderCard` + `ModelCard`, zero SDK (web can read it without pulling in adapters).
 
-| Cây con             | Vai trò                                                                                                                                             |
+| Subtree             | Role                                                                                                                                             |
 | ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `const/provider.ts` | `ProviderId` — khoá định danh dùng chung với runtime                                                                                                |
-| `providers/`        | `ProviderCard`: id, tên, `defaultBaseUrl`, `showModelFetcher`, api key url — hiện có OpenAI, Anthropic, DeepSeek, OpenRouter, Google, Ollama, vLLM  |
-| `models/`           | `ModelCard`: id, khả năng, `inputModalities`/`outputModalities`, context window, `maxOutput`, giá (gồm `textInput_cacheRead`), `releasedAt`, `type` |
+| `const/provider.ts` | `ProviderId` — identifier key shared with the runtime                                                                                                |
+| `providers/`        | `ProviderCard`: id, name, `defaultBaseUrl`, `showModelFetcher`, api key url — currently OpenAI, Anthropic, DeepSeek, OpenRouter, Google, Ollama, vLLM  |
+| `models/`           | `ModelCard`: id, capabilities, `inputModalities`/`outputModalities`, context window, `maxOutput`, pricing (including `textInput_cacheRead`), `releasedAt`, `type` |
 
-Ranh giới: **card = mô tả, factory = hành vi**. Catalog không import runtime; runtime chỉ import `ProviderId` (và tra card khi cần giá/limit). Thêm provider = thêm card + một entry trong `providerRuntimeFactories` — compiler ép, vì map có kiểu `Record<ProviderId, AIModelRuntimeFactory>`.
+Boundary: **card = description, factory = behavior**. The catalog does not import the runtime; the runtime only imports `ProviderId` (and looks up cards when pricing/limits are needed). Adding a provider = adding a card + one entry in `providerRuntimeFactories` — the compiler enforces it, since the map is typed `Record<ProviderId, AIModelRuntimeFactory>`.
 
-### `@mera/context` — pipeline ngữ cảnh
+### `@mera/context` — context pipeline
 
-Chọn/nén lịch sử, ghép system prompt + context trước khi gọi model (pattern `context-engine` của Lobehub). Dùng bởi chat và agent; nhận dữ liệu qua tham số, không đọc DB.
+Select/compress history, assemble system prompt + context before calling the model (Lobehub's `context-engine` pattern). Used by chat and agent; receives data via parameters, does not read DB.
 
-### `@mera/agent-runtime` — engine vòng lặp (chạy cho MỌI lượt chat)
+### `@mera/agent-runtime` — loop engine (runs for EVERY chat turn)
 
-Pattern `agent-runtime` của Lobehub. "Brain" là `GeneralChatAgent` (quyết định bước kế), "engine" là `AgentRuntime` (thực thi instruction). Không đụng DB.
+Lobehub's `agent-runtime` pattern. The "brain" is `GeneralChatAgent` (decides the next step), the "engine" is `AgentRuntime` (executes instructions). No DB access.
 
-| Vai trò               | Nội dung                                                                                     |
+| Role                  | Contents                                                                                    |
 | --------------------- | -------------------------------------------------------------------------------------------- |
-| Vòng lặp plan–execute | `call_llm` → (có tool_call?) → `call_tool`/`call_tools_batch` → nạp kết quả → lặp → `finish` |
-| Gọi tool              | theo **tool registry** (interface + đăng ký); tool cụ thể do service cấp                     |
-| Human-in-the-loop     | cổng duyệt trước tool nguy hiểm; tạm dừng/chờ duyệt                                          |
-| Kiểm soát bước        | step budget, timeout, số vòng tối đa, chống lặp tool                                         |
-| Nén ngữ cảnh          | gọi `@mera/context` khi vượt ngưỡng                                                          |
-| Tổng hợp usage        | gom token/cost cả lượt (số từng lời gọi do `@mera/model-runtime` cấp)                        |
-| Multi-agent           | `GroupOrchestration`: supervisor + executor (giai đoạn sau)                                  |
+| Plan–execute loop     | `call_llm` → (has tool_call?) → `call_tool`/`call_tools_batch` → load results → loop → `finish` |
+| Tool invocation       | via the **tool registry** (interface + registration); concrete tools provided by the service |
+| Human-in-the-loop     | approval gate before dangerous tools; pause/await approval                                   |
+| Step control          | step budget, timeout, max rounds, anti tool-loop                                             |
+| Context compression   | call `@mera/context` when the threshold is exceeded                                          |
+| Usage aggregation     | collect token/cost for the whole turn (per-call numbers supplied by `@mera/model-runtime`)   |
+| Multi-agent           | `GroupOrchestration`: supervisor + executor (later phase)                                   |
 
-Không đụng DB; dùng `@mera/model-runtime` gọi model, `@mera/context` dựng context, `@mera/prompts` template. Không chứa tool cụ thể.
+No DB access; uses `@mera/model-runtime` to call models, `@mera/context` to build context, `@mera/prompts` templates. Contains no concrete tools.
 
-**Mọi lượt chat đều đi qua runtime** (giống Lobehub). Khác biệt không nằm ở "có agent hay không" mà ở **Chat Mode** (cờ per-conversation):
+**Every chat turn goes through the runtime** (like Lobehub). The difference is not "whether there is an agent" but **Chat Mode** (a per-conversation flag):
 
-- **Chat mode**: tắt tool, không memory/runtime env → vòng lặp chỉ `call_llm → finish`.
-- **Agent mode**: bật tool + memory + runtime env → agent làm việc tự chủ.
+- **Chat mode**: tools off, no memory/runtime env → the loop is only `call_llm → finish`.
+- **Agent mode**: tools + memory + runtime env on → the agent works autonomously.
 
-Một lượt chat đi qua: `api/trpc/chat` (hoặc `api/webapi/chat` cho SSE) → `services/chat` → `@mera/agent-runtime` → `@mera/context` (dựng ngữ cảnh) → `@mera/model-runtime` (gọi model, stream) → `services/chat` lưu vào `@mera/db`.
+A chat turn passes through: `api/trpc/chat` (or `api/webapi/chat` for SSE) → `services/chat` → `@mera/agent-runtime` → `@mera/context` (build context) → `@mera/model-runtime` (call model, stream) → `services/chat` saves to `@mera/db`.
 
-**Ngoại lệ — preset task** (sinh title, dịch, detect ngôn ngữ, tóm tắt, structured output): gọi thẳng `@mera/model-runtime`, **không** qua runtime agent.
+**Exception — preset tasks** (title generation, translation, language detection, summarization, structured output): call `@mera/model-runtime` directly, **not** through the agent runtime.
 
-### Khác
+### Others
 
-- `@mera/file`: parser tài liệu (pdf/docx/xlsx/pptx + text) cho knowledge.
-- **`@mera/rag`**: chunking + vector store (pgvector) + retrieval. Dùng embedding integration ở server (`integrations/ai/embeddings.ts`) để sinh vector cho tới khi capability embedding được thiết kế lại trong `@mera/model-runtime` theo LobeHub; RAG **không** tự gọi model.
-- RAG/embedding/OCR: tự xây (parser + pgvector) — xem §15.
+- `@mera/file`: document parsers (pdf/docx/xlsx/pptx + text) for knowledge.
+- **`@mera/rag`**: chunking + vector store (pgvector) + retrieval. Uses the server embedding integration (`integrations/ai/embeddings.ts`) to generate vectors until the embedding capability is redesigned in `@mera/model-runtime` following LobeHub; RAG **does not** call models itself.
+- RAG/embedding/OCR: built in-house (parser + pgvector) — see §15.
 
-### Pipeline knowledge (upload → parse → chunk → embed)
+### Knowledge pipeline (upload → parse → chunk → embed)
 
-Giống LobeHub nhưng gọn cho một process:
+Like LobeHub but compact for a single process:
 
-1. **Upload** (`POST /webapi/knowledge/documents/upload`, multipart field `files`) → ghi bytes vào object storage (local `data/uploads` hoặc R2), dedupe theo sha256 qua `globalFiles`, rồi tạo `files` + `documents` (`sourceType='file'`).
-2. **Chạy nền** (`services/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) ghi `chunks`/`documentChunks` (task `chunking`), rồi `embed` (OpenAI-compatible qua `integrations/ai/embeddings.ts`) ghi `embeddings` (task `embedding`). Mỗi bước là một row `async_tasks`.
-3. Trạng thái pipeline nằm trong `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) để frontend poll qua `knowledge.documentGet`.
+1. **Upload** (`POST /webapi/knowledge/documents/upload`, multipart field `files`) → write bytes to object storage (local `data/uploads` or R2), dedupe by sha256 via `globalFiles`, then create `files` + `documents` (`sourceType='file'`).
+2. **Background run** (`services/knowledge/pipeline.ts`): `parse` (`@mera/file`) → `chunk` (`@mera/rag`) writes `chunks`/`documentChunks` (task `chunking`), then `embed` (OpenAI-compatible via `integrations/ai/embeddings.ts`) writes `embeddings` (task `embedding`). Each step is an `async_tasks` row.
+3. Pipeline status lives in `documents.metadata` (`embeddingStatus`/`embeddingError`/`chunkCount`) so the frontend can poll via `knowledge.documentGet`.
 
-Giống LobeHub, mỗi bước là một `async_tasks` row và được kích qua **HTTP async router** (server-to-server) chứ không chạy trong request upload: route nội bộ ở `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), xác thực bằng **JWT nội bộ RS256** (`Authorization: Bearer`, ký từ `JWKS_KEY`, hạn `INTERNAL_JWT_EXPIRATION` mặc định `30s`) — tách hẳn khỏi `AUTH_SECRET` giống LobeHub. Phía server ký token trong `services/knowledge/trigger.ts` và gọi tới `INTERNAL_APP_URL`. Endpoint `chunk` parse rồi chunk, sau đó tự gọi tiếp endpoint `embed`. Khác LobeHub: Mera chạy chung một process (chưa tách worker riêng), nên async router chỉ tách request, không tách tiến trình.
+Like LobeHub, each step is an `async_tasks` row and is triggered via the **HTTP async router** (server-to-server) rather than running inside the upload request: internal route at `apps/server/src/api/webapi/async.ts` (`POST /webapi/async/knowledge/{chunk,embed}`), authenticated with an **internal RS256 JWT** (`Authorization: Bearer`, signed from `JWKS_KEY`, TTL `INTERNAL_JWT_EXPIRATION` default `30s`) — fully separated from `AUTH_SECRET` like LobeHub. The server signs the token in `services/knowledge/trigger.ts` and calls `INTERNAL_APP_URL`. The `chunk` endpoint parses then chunks, then calls the `embed` endpoint itself. Unlike LobeHub: Mera runs in a single process (no separate worker yet), so the async router only splits the request, not the process.
 
-Storage dùng chung một adapter `S3`-compatible (local + R2) ở `apps/server/src/common/storage/`.
+Storage uses a shared `S3`-compatible adapter (local + R2) at `apps/server/src/common/storage/`.
 
-### Retrieval (đường truy vấn RAG)
+### Retrieval (RAG query path)
 
-1. `knowledge.search` (tRPC, cần đăng nhập) — input `{ query, documentIds?, topK?, minScore? }`. `services/knowledge/retrieval.ts` sinh vector cho câu hỏi (`@mera/model-runtime`), lấy các chunk gần nhất từ pgvector (`searchChunks`, cosine `<=>`), rồi xếp hạng và cắt bớt (`@mera/rag`).
-2. **Tiêm ngữ cảnh vào chat**: một lượt chat có thể mang `documentIds`; server truy hồi chunk của các tài liệu đó, dựng khối tham chiếu (`@mera/context`), ghép vào system prompt (`@mera/agent-runtime`), và trả về các chunk như trích dẫn nguồn.
+1. `knowledge.search` (tRPC, requires login) — input `{ query, documentIds?, topK?, minScore? }`. `services/knowledge/retrieval.ts` generates a vector for the question (`@mera/model-runtime`), fetches the nearest chunks from pgvector (`searchChunks`, cosine `<=>`), then ranks and trims (`@mera/rag`).
+2. **Inject context into chat**: a chat turn can carry `documentIds`; the server retrieves chunks from those documents, builds a reference block (`@mera/context`), joins it into the system prompt (`@mera/agent-runtime`), and returns chunks as source citations.
 
-Khác LobeHub: LobeHub lưu quan hệ tài liệu–hội thoại trong bảng (`topicDocuments`) và truy hồi theo đó; Mera v1 truyền `documentIds` theo từng lượt rồi truy hồi trực tiếp (bảng `conversation_documents` đã dựng sẵn, sẽ nối vào sau khi cần "đính kèm cố định" theo hội thoại).
+Unlike LobeHub: LobeHub stores document–conversation relations in a table (`topicDocuments`) and retrieves accordingly; Mera v1 passes `documentIds` per turn and retrieves directly (the `conversation_documents` table is already scaffolded, to be wired in later when "pinned attachment" per conversation is needed).
 
-### Lượt chat (SSE)
+### Chat turn (SSE)
 
-`POST /webapi/chat/completions` (SSE, cần đăng nhập) lưu message người dùng, dựng ngữ cảnh RAG nếu có `documentIds`, chạy lượt qua `@mera/agent-runtime` (model lấy từ `provider`/`model` trong body — validate với `GET /webapi/models`, chỉ nhận `type: 'chat'` — nếu không có thì dùng mặc định env, luôn bằng key BYOK của user), rồi lưu message trả lời kèm `model` đã dùng. `agentId` tuỳ chọn gắn agent của user vào conversation (`conversations.agentId`) và đưa `instructions` của agent vào runtime; `null` là trợ lý mặc định. Sự kiện phát ra: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — khớp với client web hiện có. (Trước đây lượt chat do service Python phục vụ; nay đã port sang TS.)
+`POST /webapi/chat/completions` (SSE, requires login) saves the user message, builds RAG context if `documentIds` are present, runs the turn through `@mera/agent-runtime` (the model comes from `provider`/`model` in the body — validated against `GET /webapi/models`, accepting only `type: 'chat'` — if absent it uses the env default, always with the user's BYOK key), then saves the answer message along with the `model` used. `agentId` optionally attaches a user agent to the conversation (`conversations.agentId`) and passes the agent's `instructions` into the runtime; `null` is the default assistant. Emitted events: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — matching the existing web client. (Previously the chat turn was served by the Python service; now ported to TS.)
 
-## 12. Mapping directory Lobehub → Mera
+## 12. Lobehub → Mera directory mapping
 
-| Lobehub                                                   | Mera                                              | Ghi chú                                                |
+| Lobehub                                                   | Mera                                              | Notes                                                  |
 | --------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
-| `apps/server/src/{routers,services,modules,utils}`        | `apps/server/src/{api,services,modules,utils}`    | router gom vào `api/{trpc,webapi,rest}` theo transport |
-| `src/` (Next + SPA)                                       | `apps/web/src/`                                   | frontend theo `modules/` (không dùng `features/`)      |
-| `src/app/(backend)/webapi`                                | `apps/server/src/api/webapi/`                     | Hono route thay Next route handler                     |
-| `packages/database`                                       | `packages/db`                                     | đổi tên (schemas/models/repositories tập trung)        |
-| `packages/trpc`                                           | `packages/trpc`                                   | giữ                                                    |
-| `src/auth.ts` + `src/libs/better-auth/`                   | `packages/auth`                                   | config Better Auth + Drizzle adapter + client          |
-| `packages/types`                                          | `packages/types`                                  | giữ                                                    |
-| `packages/const`                                          | `packages/const`                                  | giữ                                                    |
-| `packages/utils`                                          | `packages/utils`                                  | giữ                                                    |
-| `packages/file-loaders`                                   | `packages/file`                                   | parser tài liệu                                        |
+| `apps/server/src/{routers,services,modules,utils}`        | `apps/server/src/{api,services,modules,utils}`    | routers grouped into `api/{trpc,webapi,rest}` by transport |
+| `src/` (Next + SPA)                                       | `apps/web/src/`                                   | frontend by `modules/` (no `features/`)                |
+| `src/app/(backend)/webapi`                                | `apps/server/src/api/webapi/`                     | Hono route replaces Next route handler                 |
+| `packages/database`                                       | `packages/db`                                     | renamed (schemas/models/repositories centralized)      |
+| `packages/trpc`                                           | `packages/trpc`                                   | keep                                                   |
+| `src/auth.ts` + `src/libs/better-auth/`                   | `packages/auth`                                   | Better Auth config + Drizzle adapter + client          |
+| `packages/types`                                          | `packages/types`                                  | keep                                                   |
+| `packages/const`                                          | `packages/const`                                  | keep                                                   |
+| `packages/utils`                                          | `packages/utils`                                  | keep                                                   |
+| `packages/file-loaders`                                   | `packages/file`                                   | document parsers                                       |
 | `server/modules/ContentChunk` (+`services/chunk`)         | `packages/rag` + `services/knowledge/pipeline.ts` | chunking + pipeline                                    |
-| `server/modules/S3`                                       | `apps/server/src/common/storage`                  | adapter object storage (local + R2)                    |
-| `packages/prompts`                                        | `packages/prompts`                                | giữ                                                    |
-| `packages/model-runtime` (+`fetch-sse`,`token-estimator`) | `packages/model-runtime`                          | giữ tên; gom `fetch-sse`/`token-estimator` vào `core/` |
-| `packages/model-bank`                                     | `packages/model-catalog`                          | tách riêng: dữ liệu tĩnh, zero SDK                     |
-| `packages/context-engine`                                 | `packages/context`                                | tách riêng khỏi `ai`                                   |
-| `packages/agent-runtime`                                  | `packages/agent-runtime`                          | giữ                                                    |
-| `packages/openapi` (+`sdk`)                               | `packages/openapi` (+`sdk` sau)                   | giữ                                                    |
-| `packages/business-server`                                | `apps/server/src/services/`                       | Mera chưa cần tách cloud business                      |
-| `packages/app-config` + `packages/env`                    | `packages/config`                                 | gộp                                                    |
-| path aliases `@/database/*`, `@/types/*`…                 | aliases `@mera/*`                                 | theo tsconfig root                                     |
+| `server/modules/S3`                                       | `apps/server/src/common/storage`                  | object storage adapter (local + R2)                    |
+| `packages/prompts`                                        | `packages/prompts`                                | keep                                                   |
+| `packages/model-runtime` (+`fetch-sse`,`token-estimator`) | `packages/model-runtime`                          | keep name; group `fetch-sse`/`token-estimator` into `core/` |
+| `packages/model-bank`                                     | `packages/model-catalog`                          | split out: static data, zero SDK                      |
+| `packages/context-engine`                                 | `packages/context`                                | split out from `ai`                                   |
+| `packages/agent-runtime`                                  | `packages/agent-runtime`                          | keep                                                   |
+| `packages/openapi` (+`sdk`)                               | `packages/openapi` (+`sdk` later)                 | keep                                                   |
+| `packages/business-server`                                | `apps/server/src/services/`                       | Mera doesn't need the cloud business split yet         |
+| `packages/app-config` + `packages/env`                    | `packages/config`                                 | merged                                                 |
+| path aliases `@/database/*`, `@/types/*`…                 | aliases `@mera/*`                                 | via root tsconfig                                      |
 
-## 13. Lộ trình migration
+## 13. Migration roadmap
 
-| Phase | Việc                                                                                                                                               | Cổng verify                                 |
+| Phase | Work                                                                                                                                               | Verification gate                           |
 | ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| 1     | Viết lại `docs/conventions.md` + `REPO-RULES.md` theo Lobehub; thống nhất tài liệu này                                                             | docs nhất quán                              |
-| 2     | ✅ Scaffold pnpm workspaces + tsconfig aliases; chuyển `src/`→`apps/web`, `backend/`→`apps/server`, `shared/`→`packages/types`; đổi host sang Hono | `pnpm -r typecheck` + build web/server xanh |
-| 3     | `packages/db` + `packages/config`; rút schema/model/repository khỏi module vào package                                                             | test DB hiện có pass                        |
-| 4     | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*`                                         | router `user` chạy end-to-end qua client    |
-| 5     | ✅ Migrate từng capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services)                                                         | spec của capability xanh sau mỗi lần        |
-| 6     | ✅ `packages/openapi`: Public REST `/api/v1` (health/me/conversations/messages)                                                                    | spec OpenAPI 3.1 + e2e với API key          |
-| 7     | ✅ Dọn controller/Express cũ (Hono giữ toàn bộ)                                                                                                    | `pnpm -r typecheck` + test xanh             |
+| 1     | Rewrite `docs/conventions.md` + `REPO-RULES.md` following Lobehub; align this document                                                             | consistent docs                             |
+| 2     | ✅ Scaffold pnpm workspaces + tsconfig aliases; move `src/`→`apps/web`, `backend/`→`apps/server`, `shared/`→`packages/types`; switch host to Hono | `pnpm -r typecheck` + web/server build green |
+| 3     | `packages/db` + `packages/config`; extract schema/model/repository from modules into packages                                                       | existing DB tests pass                      |
+| 4     | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*`                                         | `user` router runs end-to-end via client    |
+| 5     | ✅ Migrate each capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services)                                                         | capability spec green after each            |
+| 6     | ✅ `packages/openapi`: Public REST `/api/v1` (health/me/conversations/messages)                                                                    | OpenAPI 3.1 spec + e2e with API key         |
+| 7     | ✅ Clean up old Express controllers (Hono keeps everything)                                                                                        | `pnpm -r typecheck` + tests green           |
 
-### User Memory (tính năng sau migration — chạy theo stage, xem §3.6 data-model)
+### User Memory (post-migration feature — run by stage, see §3.6 data-model)
 
-| Stage | Việc                                                                                                       | Cổng verify |
+| Stage | Work                                                                                                       | Verification gate |
 | ----- | ---------------------------------------------------------------------------------------------------------- | ----------- |
-| M1    | Schema lõi: `userMemories` + `userMemoryOperations` + index HNSW                                           | ✅          |
-| M2    | Lớp cấu trúc: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅          |
+| M1    | Core schema: `userMemories` + `userMemoryOperations` + HNSW index                                          | ✅          |
+| M2    | Structure layer: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅          |
 | M3    | Persona: `userMemoryPersonaDocuments` + histories                                                          | ✅          |
 | M4    | `services/memory`: extract / consolidate / recall / entity-resolve                                         | ✅          |
-| M5    | Hook recall vào `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn)                   | ✅          |
+| M5    | Hook recall into `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn)                  | ✅          |
 | M6    | Router `memory.*` + review queue                                                                           | ✅          |
 | M7    | Settings (`user_settings.memory` + `agents.chatConfig.memoryEnabled`) + panel `modules/memory`             | ✅          |
-| M8    | Test + e2e + cập nhật docs                                                                                 | ✅          |
+| M8    | Tests + e2e + docs update                                                                                  | ✅          |
 
-Memory recall chạy khi user bật memory, hoặc agent của hội thoại bật (`chatConfig.memoryEnabled`).
-Extraction chạy nền qua async router sau lượt chat khi user đã bật; nó cũng resolve entity và ghi cạnh
-`mentions` vào đồ thị. Memory Agent chat ở `/webapi/memory/chat`. Còn lại: regroup contexts/dossiers định
-kỳ và persona writer.
+Memory recall runs when the user enables memory, or the conversation's agent enables it (`chatConfig.memoryEnabled`).
+Extraction runs in the background via the async router after the chat turn when the user has enabled it; it also resolves entities and writes
+`mentions` edges into the graph. Memory Agent chat is at `/webapi/memory/chat`. Remaining: periodic contexts/dossiers regrouping and the persona writer.
 
-## 14. Deviations & tradeoff
+## 14. Deviations & tradeoffs
 
-- **pnpm + workspaces**: churn toolchain lớn nhất (bỏ `package-lock.json`, thêm `pnpm-lock.yaml`). Đổi lại: build/typecheck theo package, ranh giới phụ thuộc rõ.
-- **Host Hono thay Express** (và thay Next route handler của Lobehub): một vỏ HTTP cho cả 3 bề mặt, `@hono/trpc-server` + `hono-openapi` dùng đúng tooling public REST của Lobehub. Đổi lại: bỏ Express hiện có (nhỏ, churn thấp).
-- **Tên router theo transport** `api/{trpc,webapi,rest}` thay `routers/` + `router-hono/` của Lobehub — nhìn tên biết ngay cái nào là tRPC / webapi / REST.
-- **Spec OpenAPI**: dựng bằng zod (`z.toJSONSchema`) + Scalar qua CDN thay vì `hono-openapi`/`@scalar/hono-api-reference` — ít dependency hơn, cùng kết quả (spec 3.1 + UI).
-- **Frontend theo module** `apps/web/src/modules/<cap>` thay `src/features/` của Lobehub — tên module khớp capability backend.
-- **Không copy mã Lobehub**: repo là _LobeHub Community License_ (Apache 2.0 + điều kiện); phân phối derivative work từ mã của họ cần giấy phép thương mại. Mera **học kiến trúc rồi tự viết**, không vendor → tránh ràng buộc này.
-- **Public REST v1** phải giữ ổn định lâu dài (chỉ thêm, không phá) — cần kỷ luật versioning ngay từ đầu.
+- **pnpm + workspaces**: biggest toolchain churn (drop `package-lock.json`, add `pnpm-lock.yaml`). In return: per-package build/typecheck, clear dependency boundaries.
+- **Hono host instead of Express** (and instead of Lobehub's Next route handler): one HTTP shell for all 3 surfaces, `@hono/trpc-server` + `hono-openapi` using Lobehub's exact tooling for public REST. In return: drop the existing Express setup (small, low churn).
+- **Router names by transport** `api/{trpc,webapi,rest}` instead of Lobehub's `routers/` + `router-hono/` — the name immediately tells which is tRPC / webapi / REST.
+- **OpenAPI spec**: built with zod (`z.toJSONSchema`) + Scalar via CDN instead of `hono-openapi`/`@scalar/hono-api-reference` — fewer dependencies, same result (3.1 spec + UI).
+- **Frontend by module** `apps/web/src/modules/<cap>` instead of Lobehub's `src/features/` — module names match backend capabilities.
+- **No copying Lobehub code**: the repo is under the _LobeHub Community License_ (Apache 2.0 + conditions); distributing derivative work from their code requires a commercial license. Mera **learns the architecture then writes its own**, no vendoring → avoids this constraint.
+- **Public REST v1** must stay stable for the long term (add-only, non-breaking) — requires versioning discipline from the start.
 
-## 15. Quyết định còn mở
+## 15. Open decisions
 
-1. `packages/sdk` — sinh SDK ngay phase 6 hay để sau khi có người tiêu thụ?
-2. Auth: bật plugin Better Auth nào trước (email/password, apiKey, magicLink, SSO)?
-3. RAG/embedding/OCR (Python cũ) — thay bằng TS (parser + pgvector) hay dùng dịch vụ ngoài?
-4. ✅ Lớp AI tự xây: `@mera/model-runtime` (factory OpenAI-compatible; adapter first: deepseek/openai/openrouter) + `@mera/model-catalog` (card tĩnh).
+1. `packages/sdk` — generate the SDK in phase 6 or wait until there are consumers?
+2. Auth: which Better Auth plugins to enable first (email/password, apiKey, magicLink, SSO)?
+3. RAG/embedding/OCR (old Python) — replace with TS (parser + pgvector) or use external services?
+4. ✅ Self-built AI layer: `@mera/model-runtime` (OpenAI-compatible factory; first adapters: deepseek/openai/openrouter) + `@mera/model-catalog` (static cards).
 
-## 16. Kiến trúc tham chiếu từ Lobehub (học để tự xây)
+## 16. Reference architecture from Lobehub (learn to build our own)
 
-Lobehub là **nguồn tham chiếu kiến trúc**, không phải nguồn package. Mera **không copy/vendor mã của họ** (xem §14) — ta học cách họ tổ chức rồi tự viết. Khảo sát `canary` 2026-12-08.
+Lobehub is an **architecture reference**, not a package source. Mera **does not copy/vendor their code** (see §14) — we learn how they organize and then write our own. Surveyed `canary` 2026-12-08.
 
-### Pattern học để áp
+### Patterns to learn and apply
 
-| Nguồn (Lobehub)                              | Pattern                                                                                                            | Mera tự xây                                             |
+| Source (Lobehub)                              | Pattern                                                                                                            | Mera builds                                             |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `apps/server/src/{routers,services,modules}` | router mỏng + service logic + module không DB                                                                      | `apps/server/src/{api,services,modules}`                |
-| `packages/trpc`                              | `initTRPC` một lần; context chứa auth/db/service; middleware `userAuth`/`databaseError`/`upstreamError`            | `packages/trpc`                                         |
-| `src/libs/better-auth` + `src/auth.ts`       | Better Auth `defineConfig` + `drizzleAdapter` (schema chung) + plugin; middleware `userAuth` chỉ kiểm `ctx.userId` | `packages/auth`                                         |
-| `packages/database`                          | tách schema / model (CRUD một bảng) / repository (cross-table)                                                     | `packages/db`                                           |
-| `packages/model-runtime`                     | một adapter mỗi nhà cung cấp LLM sau interface chung (`AIModelRuntime`), stateless                                 | `packages/model-runtime`                                |
-| `packages/model-bank`                        | registry provider/model tĩnh, tách khỏi hành vi                                                                    | `packages/model-catalog`                                |
-| `packages/agent-runtime`                     | state machine plan–execute, tool call, human-in-the-loop                                                           | `packages/agent-runtime`                                |
-| `packages/context-engine`                    | pipeline xử lý ngữ cảnh (chọn/nén lịch sử)                                                                         | `packages/context`                                      |
-| `packages/token-estimator`                   | ước lượng token theo provider                                                                                      | `packages/model-runtime` (chưa tách)                    |
-| `packages/fetch-sse`                         | streaming SSE                                                                                                      | `packages/model-runtime` (`core/stream`) / `api/webapi` |
-| `packages/file-loaders`                      | parser tài liệu tách khỏi OCR                                                                                      | `@mera/file` (mới) / service knowledge                  |
-| `packages/openapi`                           | app Hono + spec OpenAPI sinh ra, auth bằng API key                                                                 | `packages/openapi`                                      |
+| `apps/server/src/{routers,services,modules}` | thin router + service logic + DB-free module                                                                      | `apps/server/src/{api,services,modules}`                |
+| `packages/trpc`                              | `initTRPC` once; context contains auth/db/service; middleware `userAuth`/`databaseError`/`upstreamError`           | `packages/trpc`                                         |
+| `src/libs/better-auth` + `src/auth.ts`       | Better Auth `defineConfig` + `drizzleAdapter` (shared schema) + plugins; `userAuth` middleware only checks `ctx.userId` | `packages/auth`                                         |
+| `packages/database`                          | split schema / model (single-table CRUD) / repository (cross-table)                                                | `packages/db`                                           |
+| `packages/model-runtime`                     | one adapter per LLM vendor behind a common interface (`AIModelRuntime`), stateless                                | `packages/model-runtime`                                |
+| `packages/model-bank`                        | static provider/model registry, separated from behavior                                                             | `packages/model-catalog`                                |
+| `packages/agent-runtime`                     | plan–execute state machine, tool call, human-in-the-loop                                                           | `packages/agent-runtime`                                |
+| `packages/context-engine`                    | context processing pipeline (select/compress history)                                                              | `packages/context`                                      |
+| `packages/token-estimator`                   | token estimation per provider                                                                                      | `packages/model-runtime` (not split yet)                |
+| `packages/fetch-sse`                         | SSE streaming                                                                                                      | `packages/model-runtime` (`core/stream`) / `api/webapi` |
+| `packages/file-loaders`                      | document parser separated from OCR                                                                                 | `@mera/file` (new) / knowledge service                  |
+| `packages/openapi`                           | Hono app + generated OpenAPI spec, API key auth                                                                     | `packages/openapi`                                      |
 
-### Tài liệu nên đọc ở repo họ
+### Docs worth reading in their repo
 
-- `docs/development/basic/architecture.mdx` — tổng quan tầng.
-- `docs/development/basic/folder-structure.mdx` — layout thư mục.
-- `docs/development/basic/feature-development.mdx` — bảng 7 tầng + quy trình thêm feature.
-- `docs/development/api/*` — chuẩn REST công khai (envelope, error code, versioning).
-- Mã để học pattern: `packages/trpc/src/lambda/{init,context}.ts`, `packages/{model-runtime,agent-runtime}/src`, `apps/server/src/routers/lambda/index.ts`.
+- `docs/development/basic/architecture.mdx` — layer overview.
+- `docs/development/basic/folder-structure.mdx` — folder layout.
+- `docs/development/basic/feature-development.mdx` — 7-layer table + workflow for adding a feature.
+- `docs/development/api/*` — public REST standards (envelope, error codes, versioning).
+- Code to study the patterns: `packages/trpc/src/lambda/{init,context}.ts`, `packages/{model-runtime,agent-runtime}/src`, `apps/server/src/routers/lambda/index.ts`.
 
-## 17. Host framework — Hono (đã chốt)
+## 17. Host framework — Hono (decided)
 
-**Quyết định (2026-12-08): dùng Hono** làm host HTTP duy nhất cho cả ba bề mặt.
+**Decision (2026-12-08): use Hono** as the single HTTP host for all three surfaces.
 
-Lý do:
+Reasons:
 
-- Một middleware chain dùng chung (auth/requestId/rate-limit/log/error) cho `/trpc`, `/webapi`, `/api/v1`.
-- `@hono/trpc-server` mount tRPC; `hono-openapi` + zod sinh OpenAPI cho public REST — đúng bộ tool Lobehub đang dùng cho `/api/v1`.
-- Hỗ trợ SSE sẵn (`streamSSE`) cho chat streaming; chạy trên Node (`@hono/node-server`) và cả edge.
-- tRPC không gắn framework (adapter `fetch`), nên đổi host không đụng code router/procedure.
+- One shared middleware chain (auth/requestId/rate-limit/log/error) for `/trpc`, `/webapi`, `/api/v1`.
+- `@hono/trpc-server` mounts tRPC; `hono-openapi` + zod generates OpenAPI for public REST — the exact tool set Lobehub uses for `/api/v1`.
+- Built-in SSE support (`streamSSE`) for chat streaming; runs on Node (`@hono/node-server`) as well as edge.
+- tRPC isn't tied to a framework (`fetch` adapter), so changing hosts doesn't touch router/procedure code.
 
-Đánh đổi: bỏ Express hiện tại; ecosystem Hono nhỏ hơn Express; error format vẫn tách theo bề mặt (tRPC `TRPCError` vs REST envelope) — thống nhất được **vỏ + middleware + zod validation**, không thống nhất được **định dạng phản hồi** (cố ý).
+Tradeoffs: drop the current Express setup; the Hono ecosystem is smaller than Express; error formats still differ by surface (tRPC `TRPCError` vs REST envelope) — we can unify **shell + middleware + zod validation**, but not **response format** (intentional).
 
-### 17.1 Chuyển tiếp Phase 2 (thực tế đang dựng)
+### 17.1 Phase 2 transition (actually being built)
 
-Giai đoạn chuyển tiếp (Phase 2–5) từng dùng **một Node server** phục vụ cả Hono (bề mặt mới) lẫn Express legacy (`/api/v1`). Phase 7 đã gỡ nhánh Express: `host.ts` chỉ còn **Hono** cho mọi bề mặt (`apps/server/src/api/`), `/api/v1/health` chuyển sang `api/rest/health.ts`. `@mera/openapi` (public REST) vẫn **chưa mount** — dành cho Phase 6.
+The transition period (Phase 2–5) used to run **one Node server** serving both Hono (new surfaces) and legacy Express (`/api/v1`). Phase 7 removed the Express branch: `host.ts` now has only **Hono** for all surfaces (`apps/server/src/api/`), and `/api/v1/health` moved to `api/rest/health.ts`. `@mera/openapi` (public REST) is still **not mounted** — reserved for Phase 6.
 
-### 17.2 Scaffold đã dựng (Phase 2, 2026-12-08)
+### 17.2 Scaffold built (Phase 2, 2026-12-08)
 
-- **pnpm** (`corepack pnpm`), workspace `apps/*` + `packages/*`; root `package.json` là workspace root thuần.
-- **tsconfig**: một `tsconfig.base.json` ở root (paths `@mera/*`, không dùng `packages/tsconfig`); mỗi package extends.
-- **`.npmrc`**: `public-hoist-pattern[]=@types/*` — bắt buộc để `react-icons` resolve `React.SVGAttributes` dưới layout pnpm.
-- **Packages**: `types` (từ `shared/`) + skeleton `const|utils|config|db|auth|trpc|ai|context|file|prompts|agent-runtime|openapi` (chưa có nội dung).
-- **Host**: `apps/server/src/host.ts` (một Node server). Phase 2–5 chạy Hono + Express legacy song song; Phase 7 gỡ Express, Hono giữ toàn bộ (dep `express` đã bỏ).
-- **Còn nợ**: cập nhật `Dockerfile`/`nginx.conf`/`docker-compose*.yml`/`deploy.sh` trỏ `apps/web`/pnpm; cập nhật `CLAUDE.md`+`README.md` (còn mô tả layout cũ); `@mera/db` theo `docs/data-model.md`; refactor frontend `src/components|services|pages` → `src/modules/<cap>` (Phase 5).
+- **pnpm** (`corepack pnpm`), workspace `apps/*` + `packages/*`; the root `package.json` is a pure workspace root.
+- **tsconfig**: one `tsconfig.base.json` at the root (paths `@mera/*`, no `packages/tsconfig`); each package extends it.
+- **`.npmrc`**: `public-hoist-pattern[]=@types/*` — required for `react-icons` to resolve `React.SVGAttributes` under the pnpm layout.
+- **Packages**: `types` (from `shared/`) + skeleton `const|utils|config|db|auth|trpc|ai|context|file|prompts|agent-runtime|openapi` (no content yet).
+- **Host**: `apps/server/src/host.ts` (one Node server). Phase 2–5 ran Hono + legacy Express in parallel; Phase 7 removed Express, Hono keeps everything (`express` dep removed).
+- **Outstanding**: update `Dockerfile`/`nginx.conf`/`docker-compose*.yml`/`deploy.sh` to point at `apps/web`/pnpm; update `CLAUDE.md`+`README.md` (still describes the old layout); `@mera/db` per `docs/data-model.md`; refactor frontend `src/components|services|pages` → `src/modules/<cap>` (Phase 5).

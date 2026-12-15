@@ -131,11 +131,11 @@ class StreamingService {
                     const refLines = unique.map((s) => {
                       const pageAttr = s.pageNumber ? ` page="${s.pageNumber}"` : '';
                       const label = s.pageNumber
-                        ? `${s.filename} (trang ${s.pageNumber})`
+                        ? `${s.filename} (page ${s.pageNumber})`
                         : s.filename;
                       return `<docref file="${s.filename}"${pageAttr}>${label}</docref>`;
                     });
-                    finalResponse += '\n\n---\n**Nguồn tham khảo:**\n' + refLines.join('\n');
+                    finalResponse += '\n\n---\n**Sources:**\n' + refLines.join('\n');
                   }
                 }
                 onComplete(finalResponse);
