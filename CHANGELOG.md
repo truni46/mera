@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.2](https://github.com/truni46/mera/compare/v0.1.1...v0.1.2) (2026-12-15)
+
+### Bug Fixes
+
+* **docker:** copy server sources for web typecheck in image build ([c2b62cf](https://github.com/truni46/mera/commit/c2b62cf71f05156d80a3ad62c86e18d0cbaa2e50))
+
 ## [0.1.1](https://github.com/truni46/mera/compare/v0.1.0...v0.1.1) (2026-12-15)
 
 ### Bug Fixes
