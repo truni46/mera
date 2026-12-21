@@ -15,6 +15,7 @@ const chatBody = z.object({
   model: z.string().optional(),
   effort: z.enum(['low', 'medium', 'high']).optional(),
   agentId: z.string().nullable().optional(),
+  retry: z.boolean().optional(),
 });
 
 /**
@@ -55,6 +56,7 @@ chatWebapi.post('/completions', async (c) => {
         ...(provider !== undefined && model !== undefined ? { model, provider } : {}),
         ...(parsed.data.effort === undefined ? {} : { effort: parsed.data.effort }),
         ...(parsed.data.agentId === undefined ? {} : { agentId: parsed.data.agentId }),
+        ...(parsed.data.retry === undefined ? {} : { retry: parsed.data.retry }),
       })) {
         await stream.writeSSE({ data: JSON.stringify(event) });
       }

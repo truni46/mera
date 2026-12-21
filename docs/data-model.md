@@ -87,6 +87,7 @@ Type notation follows Drizzle. Shared columns `id/createdAt/updatedAt/accessedAt
 **`messages`**:
 `id`, `role` (varchar, notNull), `content` (text), `reasoning` (jsonb), `search` (jsonb), `metadata` (jsonb), `usage` (jsonb `ModelUsage`), `model`, `provider`, `favorite` (bool), `error` (jsonb), `tools` (jsonb), `traceId`, `userId` (notNull), `conversationId` (FK, notNull), `parentId` (FK self, nullable), `agentId` (FK), `targetId` (text) + `clientId`, timestamps, soft-delete.
 > Keep `usage` as its own column (not inside metadata) + expression indexes `(usage->>'cost')`, `(usage->>'totalTokens')`. Removed `sessionId`, `groupId`, `threadId` (deferred), `quotaId`, `messageGroupId`.
+> Chat assistant messages keep turn details in `metadata`: `sources`, and when present `thinking`, `thinkingDuration`, and `activities` (normalized `AssistantActivity[]` timeline for replay; `chat.history` hydrates them onto the message).
 
 **`messagePlugins`** (tool call in a message): `id` (FK messages, PK), `toolCallId`, `type`, `apiName`, `arguments`, `identifier`, `intervention` (jsonb), `state` (jsonb), `error` (jsonb), `userId`.
 

@@ -12,7 +12,7 @@ import {
   type Database,
   type MessageRow,
 } from '@mera/db';
-import type { ChatMessage, ConversationSummary } from '@mera/types';
+import type { AssistantActivity, ChatMessage, ConversationSummary } from '@mera/types';
 
 const DEFAULT_TITLE = 'New Conversation';
 const HISTORY_LIMIT = 100;
@@ -34,7 +34,24 @@ function toRole(role: string): ChatMessage['role'] {
   return role === 'user' || role === 'assistant' || role === 'system' ? role : 'assistant';
 }
 
+function metadataActivities(metadata: Record<string, unknown>): AssistantActivity[] | undefined {
+  const value = metadata.activities;
+  return Array.isArray(value) ? (value as AssistantActivity[]) : undefined;
+}
+
 function toMessage(row: MessageRow): ChatMessage {
+  const metadata = (row.metadata as Record<string, unknown> | null) ?? null;
+  const thinking =
+    metadata !== null && typeof metadata.thinking === 'string' && metadata.thinking !== ''
+      ? metadata.thinking
+      : undefined;
+  const thinkingDuration =
+    metadata !== null &&
+    typeof metadata.thinkingDuration === 'number' &&
+    Number.isFinite(metadata.thinkingDuration)
+      ? metadata.thinkingDuration
+      : undefined;
+  const activities = metadata === null ? undefined : metadataActivities(metadata);
   return {
     id: row.id,
     role: toRole(row.role),
@@ -42,7 +59,10 @@ function toMessage(row: MessageRow): ChatMessage {
     createdAt: row.createdAt.toISOString(),
     model: row.model,
     parentId: row.parentId,
-    metadata: (row.metadata as Record<string, unknown> | null) ?? null,
+    metadata,
+    ...(thinking === undefined ? {} : { thinking }),
+    ...(thinkingDuration === undefined ? {} : { thinkingDuration }),
+    ...(activities === undefined ? {} : { activities }),
   };
 }
 

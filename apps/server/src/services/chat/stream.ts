@@ -9,11 +9,14 @@ import {
   type Database,
   type MessageRow,
 } from '@mera/db';
+import { RuntimeError, RuntimeErrorType } from '@mera/model-runtime';
 import { supportsReasoningEffort } from '../../integrations/ai/models';
-import { streamAgent, type AgentMessage } from '../../modules/agent-runtime';
-import { chatModelFor } from '../aiProvider';
+import { streamAgent } from '../../integrations/agent-runtime';
+import type { AgentMessage } from '@mera/agent-runtime';
+import type { AssistantActivity, ThoughtActivity } from '@mera/types';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { maybeExtractMemory, memoryFor } from '../memory';
+import { AssistantActivityCollector } from './activity';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
@@ -28,10 +31,16 @@ export interface ChatSource {
 /** An SSE-ready event streamed back to the client for one chat turn. */
 export type ChatEvent =
   | { chunk: string }
-  | { thinking: string }
+  | { thinking: string; activityId?: string }
+  | { activity: AssistantActivity }
   | { title: string }
   | { sources: ChatSource[] }
-  | { done: true; fullResponse: string; sources: ChatSource[] }
+  | {
+      done: true;
+      fullResponse: string;
+      sources: ChatSource[];
+      activities: AssistantActivity[];
+    }
   | { error: string };
 
 export interface ChatTurnInput {
@@ -47,6 +56,34 @@ export interface ChatTurnInput {
    * rebinds the conversation; `null` means the plain assistant.
    */
   agentId?: string | null;
+  /** Re-run the last user message after a failed turn without inserting it again. */
+  retry?: boolean;
+}
+
+/** Maps provider/runtime failures to a message a user can act on. */
+function chatErrorMessage(error: unknown): string {
+  const cause =
+    error instanceof Error && error.name === 'AgentStepError' && error.cause !== undefined
+      ? error.cause
+      : error;
+  if (cause instanceof RuntimeError) {
+    switch (cause.type) {
+      case RuntimeErrorType.RateLimit:
+        return 'The model provider is rate limiting requests. Please wait a moment and try again.';
+      case RuntimeErrorType.ProviderUnavailable:
+        return 'The model provider is temporarily unavailable. Please try again in a moment.';
+      case RuntimeErrorType.InvalidApiKey:
+        return 'The model provider rejected the API key. Check your provider settings.';
+      case RuntimeErrorType.ContextWindowExceeded:
+        return 'This conversation is too long for the selected model. Start a new conversation or shorten the message.';
+      case RuntimeErrorType.UnknownProvider:
+        return `No provider configuration was found for "${cause.provider}". Check your provider settings.`;
+      default:
+        return cause.message;
+    }
+  }
+  if (error instanceof Error) return error.message;
+  return String(error);
 }
 
 function toHistory(rows: MessageRow[]): AgentMessage[] {
@@ -98,20 +135,33 @@ export async function* streamChat(
   if (conversation === null) throw new Error('Conversation not found');
 
   const title = conversation.title ?? '';
-  const history = await listMessagesByConversation(db, conversationId, HISTORY_LIMIT, 0);
-  const userMessage = await insertMessage(db, {
-    userId,
-    conversationId,
-    role: 'user',
-    content: request.input,
-  });
+  const rows = await listMessagesByConversation(db, conversationId, HISTORY_LIMIT, 0);
+  let history = rows;
+  let userMessageId: string | null = null;
+  // A retry reuses the failed turn's user message instead of inserting a duplicate.
+  if (request.retry === true) {
+    const last = rows.at(-1);
+    if (last !== undefined && last.role === 'user' && last.content === request.input) {
+      userMessageId = last.id;
+      history = rows.slice(0, -1);
+    }
+  }
+  if (userMessageId === null) {
+    const userMessage = await insertMessage(db, {
+      userId,
+      conversationId,
+      role: 'user',
+      content: request.input,
+    });
+    userMessageId = userMessage.id;
 
-  // The first turn names the conversation after the user's message.
-  if (title === DEFAULT_TITLE || title.trim() === '') {
-    const nextTitle = request.input.trim().slice(0, 60);
-    if (nextTitle !== '') {
-      await updateConversationById(db, conversationId, userId, { title: nextTitle });
-      yield { title: nextTitle };
+    // The first turn names the conversation after the user's message.
+    if (title === DEFAULT_TITLE || title.trim() === '') {
+      const nextTitle = request.input.trim().slice(0, 60);
+      if (nextTitle !== '') {
+        await updateConversationById(db, conversationId, userId, { title: nextTitle });
+        yield { title: nextTitle };
+      }
     }
   }
 
@@ -127,52 +177,69 @@ export async function* streamChat(
 
   let agentInstructions: string | undefined;
   let agentMemoryEnabled: boolean | null = null;
+  let agentTools: readonly string[] = [];
   if (agentId !== null) {
     const agent = await findAgentById(db, agentId, userId);
     agentInstructions = agent?.instructions ?? undefined;
     agentMemoryEnabled = agent?.memoryEnabled ?? null;
+    agentTools = agent?.tools ?? [];
   }
+  // Built-ins are always available so every chat can exercise tool calling.
+  const grantedTools = [...new Set(['calculator', ...agentTools])];
   const memoryContext = await memoryFor(db, userId, request.input, { agentMemoryEnabled });
 
   const provider = request.provider ?? env.llm.provider;
   const modelName = request.model ?? env.llm.model;
-  const model = await chatModelFor(db, userId, provider, modelName, {
-    ...(request.effort === undefined || !supportsReasoningEffort(provider, modelName)
-      ? {}
-      : { reasoningEffort: request.effort }),
-  });
+  const reasoningEffort =
+    request.effort === undefined || !supportsReasoningEffort(provider, modelName)
+      ? undefined
+      : request.effort;
   let content = '';
-  let thinking = '';
+  const collector = new AssistantActivityCollector();
 
   try {
     for await (const event of streamAgent(
-      model,
       {
+        db,
+        userId,
+        provider,
+        model: modelName,
+        ...(reasoningEffort === undefined ? {} : { modelParameters: { reasoningEffort } }),
         ...(agentInstructions === undefined ? {} : { instructions: agentInstructions }),
         knowledgeContext: context,
         memoryContext,
+        ...(agentId === null ? {} : { agentId }),
+        tools: grantedTools,
+        conversationId,
       },
       { input: request.input, history: toHistory(history) },
-      {
-        ...(agentId === null ? {} : { agentId }),
-        conversationId,
-        model: modelName,
-        provider,
-      },
     )) {
+      for (const streamEvent of collector.handle(event)) {
+        yield streamEvent;
+      }
       if (event.type === 'text') {
         content += event.text;
         yield { chunk: event.text };
-      } else if (event.type === 'reasoning') {
-        thinking += event.text;
-        yield { thinking: event.text };
       }
     }
   } catch (error) {
+    for (const activity of collector.interrupt()) {
+      yield { activity };
+    }
     logger.error({ err: error, conversationId }, 'chat turn failed');
-    yield { error: error instanceof Error ? error.message : String(error) };
+    yield { error: chatErrorMessage(error) };
     return;
   }
+
+  const activities = collector.snapshot();
+  const thoughts = activities.filter(
+    (activity): activity is ThoughtActivity => activity.kind === 'thought',
+  );
+  const thinking = thoughts.map((thought) => thought.text).join('');
+  const thinkingDuration =
+    thoughts.length === 0
+      ? undefined
+      : thoughts.reduce((total, thought) => total + (thought.durationMs ?? 0), 0);
 
   await insertMessage(db, {
     userId,
@@ -180,10 +247,15 @@ export async function* streamChat(
     role: 'assistant',
     content,
     model: modelName,
-    parentId: userMessage.id,
-    metadata: { sources, ...(thinking === '' ? {} : { thinking }) },
+    parentId: userMessageId,
+    metadata: {
+      sources,
+      ...(thinking === '' ? {} : { thinking }),
+      ...(thinkingDuration === undefined ? {} : { thinkingDuration }),
+      ...(activities.length === 0 ? {} : { activities }),
+    },
   });
 
   void maybeExtractMemory(db, userId, conversationId);
-  yield { done: true, fullResponse: content, sources };
+  yield { done: true, fullResponse: content, sources, activities };
 }

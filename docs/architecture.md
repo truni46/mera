@@ -73,6 +73,7 @@ mera/
 │   ├── rag/                     # @mera/rag         — chunking + vector store + retrieval
 │   ├── prompts/                 # @mera/prompts     — prompt templates
 │   ├── agent-runtime/           # @mera/agent-runtime — agent orchestration engine (no DB)
+│   ├── builtin-tools/           # @mera/builtin-tools — concrete built-in tools (calculator)
 │   └── openapi/                 # @mera/openapi     — Public REST: routes/ controllers/ middleware/ spec.ts
 │
 ├── e2e/
@@ -223,31 +224,38 @@ Select/compress history, assemble system prompt + context before calling the mod
 
 Task-based, Codex-style loop. The "brain" is `PrimaryAgent` (decides the next task), the "engine" is `AgentRuntime` (executes one task per step). No DB access.
 
-| Folder       | Contents                                                                                                  |
-| ------------ | --------------------------------------------------------------------------------------------------------- |
-| `agents/`    | `PrimaryAgent` — stateless ReAct policy, guardrails, approval gate, tool execution mode                   |
-| `scheduler/` | `TaskScheduler` — runs tool jobs parallel (concurrency cap) or serial; reentrant, no deadlock             |
-| `executor/`  | `handleModelCall`, `handleToolCall`, `handleToolCallBatch`, `finish`, human-request executors, dispatcher |
-| `core/`      | `AgentRuntime`, `AgentState`, `AgentEvent`, `Agent` interface, ports, tool registry, messages             |
-| `task/`      | `AgentTask` union + task results (replaces LobeHub's `instruction`)                                       |
-| `loop/`      | `runAgentLoop` + stop reasons                                                                             |
-| `transport/` | placeholder note only; multi-host transport layer delayed until Mera has >1 host                          |
+| Folder             | Contents                                                                                                             |
+| ------------------ | -------------------------------------------------------------------------------------------------------------------- |
+| `agents/`          | `PrimaryAgent` — stateless ReAct policy, guardrails, approval gate, tool execution mode                              |
+| `agents/groups/`   | `HandoffRuntime`, `OrchestratorRuntime`, default `createToolSupervisor`, shared prompt helper                        |
+| `agents/subagent/` | `createSubAgentTool` — exposes a host `SubAgentTransport` as a normal tool                                           |
+| `scheduler/`       | `TaskScheduler` — runs tool jobs parallel (concurrency cap) or serial; reentrant, no deadlock                        |
+| `executor/`        | `handleModelCall`, `handleToolCall`, `handleToolCallBatch`, `handoff`, `finish`, human-request executors, dispatcher |
+| `core/`            | `AgentRuntime`, `AgentState`, `AgentEvent`, `Agent` interface, ports, tool registry, messages                        |
+| `task/`            | `AgentTask` union + task results (replaces LobeHub's `instruction`)                                                  |
+| `loop/`            | `runAgentLoop` + stop reasons                                                                                        |
+| `transport/`       | README notes; host/port interfaces live in `core/ports.ts`                                                           |
 
-| Role                 | Contents                                                                                                                                            |
-| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Task loop            | `handle_model_call` → (has tool_calls?) → `handle_tool_call` / `handle_tool_call_batch` → loop → `finish`                                           |
-| Tasks                | `handle_model_call`, `handle_tool_call`, `handle_tool_call_batch`, `request_approval`, `request_prompt`, `request_select`, `finish`                 |
-| Subagent             | a normal tool registered by the host and executed through `handle_tool_call` / `handle_tool_call_batch` (later: dedicated spawn/wait tools)         |
-| Tool invocation      | via the **tool registry** (interface + registration); concrete tools provided by the service                                                        |
-| Tool retry / failure | optional `ToolRetryPolicy` on the tool transport; blocked, failed and non-retryable calls become error tool results so the model can recover        |
-| Batch tools          | `handleToolCallBatch` runs multiple calls through the scheduler (parallel or serial); results stay in model order                                   |
-| Async tools          | tool returns `status: 'pending'` → state parks in `waiting_for_async_tool` with `pendingToolBatch` → `resumeAsyncTool` merges results and continues |
-| Human-in-the-loop    | approval gate before dangerous tools; `waiting_for_human` + `resume`                                                                                |
-| Step control         | step budget, timeout, max rounds, anti tool-loop                                                                                                    |
-| Context compression  | inline in `handle_model_call` when the context port asks for it                                                                                     |
-| Usage aggregation    | collect token/cost for the whole turn (per-call numbers supplied by `@mera/model-runtime`)                                                          |
-| Events               | `AgentEvent` stream for UI (task start/end, text, reasoning, tool, tool_retry, tool_blocked, tool_pending, human, done, error)                      |
-| Multi-agent          | supervisor + executor via subagent tools (later phase)                                                                                              |
+| Role                 | Contents                                                                                                                                                                                                                                                                                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task loop            | `handle_model_call` → (has tool_calls?) → `handle_tool_call` / `handle_tool_call_batch` → loop → `finish`                                                                                                                                                                                                                                                                                   |
+| Tasks                | `handle_model_call`, `handle_tool_call`, `handle_tool_call_batch`, `handoff`, `request_approval`, `request_prompt`, `request_select`, `finish`                                                                                                                                                                                                                                              |
+| Subagent             | `SubAgentTransport.execSubAgent(request, context)` wrapped by `createSubAgentTool`: normal tool call through `handle_tool_call` / batch; depth from `origin.depth` rejects nesting past `maxDepth`; request carries parent operation/conversation/agent/tool-call ids                                                                                                                       |
+| Tool invocation      | via the **tool registry** (interface + registration); concrete tools provided by the service                                                                                                                                                                                                                                                                                                |
+| Tool retry / failure | optional `ToolRetryPolicy` on the tool transport; blocked, failed and non-retryable calls become error tool results so the model can recover                                                                                                                                                                                                                                                |
+| Batch tools          | `handleToolCallBatch` runs multiple calls through the scheduler (parallel or serial); results stay in model order                                                                                                                                                                                                                                                                           |
+| Async tools          | tool returns `status: 'pending'` → state parks in `waiting_for_async_tool` with `pendingToolBatch` → `resumeAsyncTool` merges results and continues                                                                                                                                                                                                                                         |
+| Human-in-the-loop    | approval gate before dangerous tools; `waiting_for_human` + `resume`                                                                                                                                                                                                                                                                                                                        |
+| Step control         | step budget, timeout, max rounds, anti tool-loop                                                                                                                                                                                                                                                                                                                                            |
+| Context compression  | inline in `handle_model_call` when the context port asks for it                                                                                                                                                                                                                                                                                                                             |
+| Usage aggregation    | collect token/cost for the whole turn (per-call numbers supplied by `@mera/model-runtime`)                                                                                                                                                                                                                                                                                                  |
+| Events               | `AgentEvent` stream for UI (task start/end, text, reasoning, tool, tool_retry, tool_blocked, tool_pending, handoff, agent_call, agent_result, human, done, error)                                                                                                                                                                                                                           |
+| Handoff              | `HandoffRuntime`: sequential agents share one transcript, usage and step count; models transfer via generated `transfer_to_<agentId>` tools until `maxHandoffs` / `maxSteps`                                                                                                                                                                                                                |
+| Orchestrator         | `OrchestratorRuntime`: supervisor decision loop (`call_agent`, `parallel_call_agents`, `delegate`, `exec_async_task`, `batch_exec_async_tasks`, `finish`); workers run on cloned group history and merge messages/usage/cost/tool records; `TaskScheduler` runs parallel broadcasts/tasks; `createToolSupervisor` is the default LLM-backed supervisor using the `orchestrator_decide` tool |
+
+The package exposes sub-agent, handoff and orchestrator modes, but the server
+HTTP surfaces still run a single `PrimaryAgent` turn; multi-agent configuration
+and API wiring are not added yet.
 
 No DB access; uses `@mera/model-runtime` to call models, `@mera/context` to build context, `@mera/prompts` templates. Contains no concrete tools.
 
@@ -287,7 +295,13 @@ Unlike LobeHub: LobeHub stores document–conversation relations in a table (`to
 
 ### Chat turn (SSE)
 
-`POST /webapi/chat/completions` (SSE, requires login) saves the user message, builds RAG context if `documentIds` are present, runs the turn through `@mera/agent-runtime` (the model comes from `provider`/`model` in the body — validated against `GET /webapi/models`, accepting only `type: 'chat'` — if absent it uses the env default, always with the user's BYOK key), then saves the answer message along with the `model` used. `agentId` optionally attaches a user agent to the conversation (`conversations.agentId`) and passes the agent's `instructions` into the runtime; `null` is the default assistant. Emitted events: `{chunk}`, `{thinking}`, `{title}`, `{sources}`, `{done, fullResponse, sources}`, `{error}` — matching the existing web client. (Previously the chat turn was served by the Python service; now ported to TS.)
+`POST /webapi/chat/completions` (SSE, requires login) saves the user message, builds RAG context if `documentIds` are present, runs the turn through `@mera/agent-runtime` (the model comes from `provider`/`model` in the body — validated against `GET /webapi/models`, accepting only `type: 'chat'` — if absent it uses the env default, always with the user's BYOK key), then saves the answer message along with the `model` used. `agentId` optionally attaches a user agent to the conversation (`conversations.agentId`) and passes the agent's `instructions` into the runtime; `null` is the default assistant. Every chat turn grants the built-in `calculator` tool from `@mera/builtin-tools` (union with the agent's own tools) so tool calling can be exercised end to end; the server registry maps tool names to definitions, and `tool_call`/`tool_result` events flow into the activity timeline.
+
+SSE events: `{chunk}`, `{thinking, activityId?}`, `{activity}`, `{title}`, `{sources}`, `{done, fullResponse, sources, activities}`, `{error}` — the original chat events stay compatible and activity frames are additive. `{activity}` is an upsert of one normalized timeline item (`AssistantActivity`: `thought` with `text`/`durationMs`, or `tool` with `name`/`args`/`output`/`status`/`durationMs`/`attempts`), produced by `services/chat/activity.ts` (`AssistantActivityCollector`) from runtime events; tool output is truncated to 16k chars before streaming or persisting. `{thinking}` streams reasoning deltas and references the thought item via `activityId`. The same timeline is persisted in `messages.metadata` (`thinking`, `thinkingDuration`, `activities`, plus `sources`) and hydrated onto the `ChatMessage` by `chat.history`, so the web client can replay the summary line and per-item timeline after reload; legacy messages with only `thinking` still render the old `ThinkingBlock`.
+
+Failures: the LLM transport retries retryable provider errors (`RateLimit`, `ProviderUnavailable`, `ProviderError`) up to 3 times with exponential backoff; when a turn still fails, the server maps provider failures to a readable `{error}` frame and has not persisted the failed assistant message. The web client keeps any partial answer (activities closed as `interrupted`), shows the error inline with a **Retry** action, and posts the same turn with `retry: true`; the server then reuses the last matching user message instead of inserting a duplicate, so only one user message stays in history.
+
+(Previously the chat turn was served by the Python service; now ported to TS.)
 
 ## 12. Lobehub → Mera directory mapping
 

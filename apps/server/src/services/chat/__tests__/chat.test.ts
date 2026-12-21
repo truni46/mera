@@ -133,6 +133,54 @@ describe('getHistory', () => {
     expect(listMessagesByConversation).not.toHaveBeenCalled();
   });
 
+  it('hydrates thinking and activities from message metadata', async () => {
+    const activities = [
+      {
+        id: 'thought-1-1',
+        kind: 'thought',
+        text: 'Plan',
+        status: 'success',
+        startedAt: 1_000,
+        durationMs: 500,
+      },
+      {
+        id: 'call-1',
+        kind: 'tool',
+        callId: 'call-1',
+        name: 'calculator',
+        args: { input: '2+2' },
+        status: 'success',
+        output: '4',
+        startedAt: 1_500,
+        durationMs: 100,
+      },
+    ];
+    vi.mocked(findConversationById).mockResolvedValue(conversationRow());
+    vi.mocked(listMessagesByConversation).mockResolvedValue([
+      messageRow({
+        id: 'msg-2',
+        role: 'assistant',
+        content: '4',
+        metadata: { thinking: 'Plan', thinkingDuration: 500, activities },
+      }),
+    ]);
+
+    expect(await getHistory(db, 'conv-1', 'user-1')).toEqual([
+      {
+        id: 'msg-2',
+        role: 'assistant',
+        content: '4',
+        createdAt: '2026-12-03T00:00:00.000Z',
+        model: null,
+        parentId: null,
+        metadata: { thinking: 'Plan', thinkingDuration: 500, activities },
+        thinking: 'Plan',
+        thinkingDuration: 500,
+        activities,
+      },
+    ]);
+  });
+
   it('maps stored messages, coercing unknown roles', async () => {
     vi.mocked(findConversationById).mockResolvedValue(conversationRow());
     vi.mocked(listMessagesByConversation).mockResolvedValue([

@@ -7,11 +7,7 @@ vi.mock('@mera/db', () => ({
   updateConversationById: vi.fn(),
 }));
 
-vi.mock('../../aiProvider', () => ({
-  chatModelFor: vi.fn(async () => ({})),
-}));
-
-vi.mock('../../../modules/agent-runtime', () => ({
+vi.mock('../../../integrations/agent-runtime', () => ({
   streamAgent: vi.fn(),
 }));
 
@@ -28,7 +24,8 @@ import {
   type Database,
   type MessageRow,
 } from '@mera/db';
-import * as runtime from '../../../modules/agent-runtime';
+import { RuntimeError, RuntimeErrorType } from '@mera/model-runtime';
+import * as runtime from '../../../integrations/agent-runtime';
 import * as retrieval from '../../knowledge/retrieval';
 import { streamChat, type ChatEvent } from '../stream';
 
@@ -72,12 +69,99 @@ describe('streamChat', () => {
     const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
 
     expect(events).toContainEqual({ chunk: 'Hel' });
-    expect(events).toContainEqual({ thinking: 'thinking' });
-    expect(events).toContainEqual({ done: true, fullResponse: 'Hello', sources: [] });
+    expect(events).toContainEqual({ thinking: 'thinking', activityId: 'thought-0-1' });
+    expect(events).toContainEqual({ chunk: 'lo' });
+    expect(mockedRuntime.streamAgent.mock.calls[0]?.[0]?.tools).toContain('calculator');
+    const done = events.find((event) => 'done' in event);
+    expect(done).toMatchObject({ done: true, fullResponse: 'Hello', sources: [] });
+    expect(done && 'activities' in done ? done.activities : []).toEqual([
+      expect.objectContaining({ kind: 'thought', text: 'thinking', status: 'success' }),
+    ]);
 
     const inputs = vi.mocked(insertMessage).mock.calls.map((call) => call[1]);
     expect(inputs.map((input) => input.role)).toEqual(['user', 'assistant']);
     expect(inputs[1]).toMatchObject({ role: 'assistant', content: 'Hello', parentId: 'msg-1' });
+    expect(inputs[1]?.metadata).toMatchObject({
+      thinking: 'thinking',
+      thinkingDuration: expect.any(Number),
+    });
+  });
+
+  it('streams and persists normalized activity items for reasoning and tools', async () => {
+    const call = {
+      id: 'call-1',
+      name: 'calculator',
+      args: { input: '2+2' },
+      output: '',
+      error: false,
+    };
+    const result = { ...call, output: '4' };
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield { type: 'step', step: 1 };
+      yield { type: 'reasoning', text: 'Need to add' };
+      yield { type: 'tool_call', call };
+      yield { type: 'tool_result', call: result };
+      yield { type: 'text', text: 'The answer is 4.' };
+      yield { type: 'done', content: 'The answer is 4.', steps: 2, toolCalls: [result] };
+    });
+
+    const events = await collect(streamChat(db, 'user-1', { input: '2+2', conversationId: 'conv-1' }));
+
+    expect(events).toContainEqual({
+      activity: expect.objectContaining({
+        id: 'thought-1-1',
+        kind: 'thought',
+        status: 'running',
+      }),
+    });
+    expect(events).toContainEqual({ thinking: 'Need to add', activityId: 'thought-1-1' });
+    expect(events).toContainEqual({
+      activity: expect.objectContaining({ kind: 'tool', callId: 'call-1', status: 'running' }),
+    });
+    expect(events).toContainEqual({
+      activity: expect.objectContaining({
+        kind: 'tool',
+        callId: 'call-1',
+        status: 'success',
+        output: '4',
+      }),
+    });
+
+    const done = events.find((event) => 'done' in event);
+    const doneActivities = done && 'activities' in done ? done.activities : [];
+    expect(doneActivities).toHaveLength(2);
+    expect(doneActivities[0]).toMatchObject({ kind: 'thought', text: 'Need to add' });
+    expect(doneActivities[1]).toMatchObject({
+      kind: 'tool',
+      callId: 'call-1',
+      name: 'calculator',
+      status: 'success',
+      output: '4',
+    });
+
+    const assistant = vi.mocked(insertMessage).mock.calls[1]?.[1];
+    expect(assistant?.metadata).toMatchObject({
+      thinking: 'Need to add',
+      thinkingDuration: expect.any(Number),
+      activities: doneActivities,
+    });
+  });
+
+  it('closes running activities as interrupted when the stream fails', async () => {
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield {
+        type: 'tool_call',
+        call: { id: 'call-1', name: 'calculator', args: { input: '2+2' }, output: '', error: false },
+      };
+      throw new Error('model unavailable');
+    });
+
+    const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
+
+    expect(events).toContainEqual({
+      activity: expect.objectContaining({ callId: 'call-1', status: 'interrupted' }),
+    });
+    expect(events).toContainEqual({ error: 'model unavailable' });
   });
 
   it('retrieves attached documents and emits sources', async () => {
@@ -96,7 +180,7 @@ describe('streamChat', () => {
       documentIds: ['d1'],
     });
     expect(events).toContainEqual({ sources: [{ filename: 'notes.md', pageNumber: 1 }] });
-    const config = mockedRuntime.streamAgent.mock.calls[0]?.[1];
+    const config = mockedRuntime.streamAgent.mock.calls[0]?.[0];
     expect(config?.knowledgeContext).toContain('alpha');
   });
 
@@ -123,5 +207,44 @@ describe('streamChat', () => {
     const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
 
     expect(events).toContainEqual({ error: 'model unavailable' });
+  });
+
+  it('maps a provider outage to a readable error message', async () => {
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      throw RuntimeError.create(RuntimeErrorType.ProviderUnavailable, 'Provider "google" responded 503', {
+        provider: 'google',
+        status: 503,
+      });
+    });
+
+    const events = await collect(streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1' }));
+
+    expect(events).toContainEqual({
+      error: 'The model provider is temporarily unavailable. Please try again in a moment.',
+    });
+  });
+
+  it('retries without inserting a second user message', async () => {
+    const failedUserMessage = {
+      id: 'msg-1',
+      role: 'user',
+      content: 'hello',
+      createdAt: new Date('2026-12-03T00:00:00.000Z'),
+    } as unknown as MessageRow;
+    vi.mocked(listMessagesByConversation).mockResolvedValue([failedUserMessage]);
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield { type: 'text', text: 'Hi' };
+      yield { type: 'done', content: 'Hi', steps: 1, toolCalls: [] };
+    });
+
+    const events = await collect(
+      streamChat(db, 'user-1', { input: 'hello', conversationId: 'conv-1', retry: true }),
+    );
+
+    expect(events).toContainEqual({ done: true, fullResponse: 'Hi', sources: [], activities: [] });
+    const inputs = vi.mocked(insertMessage).mock.calls.map((call) => call[1]);
+    expect(inputs.map((input) => input.role)).toEqual(['assistant']);
+    expect(inputs[0]).toMatchObject({ role: 'assistant', content: 'Hi', parentId: 'msg-1' });
+    expect(mockedRuntime.streamAgent.mock.calls[0]?.[1]?.history).toEqual([]);
   });
 });
