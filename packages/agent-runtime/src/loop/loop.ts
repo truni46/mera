@@ -4,7 +4,15 @@ import type { AgentEvent } from '../core/event';
 import type { AgentState } from '../core/state';
 
 export type AgentStopReason =
-  'done' | 'error' | 'interrupted' | 'parked' | 'cost_limit' | 'max_steps' | 'no_next_context';
+  | 'done'
+  | 'error'
+  | 'interrupted'
+  | 'parked'
+  | 'handoff'
+  | 'cost_limit'
+  | 'max_steps'
+  | 'max_rounds'
+  | 'no_next_context';
 
 export interface RunAgentLoopOptions {
   step: (state: AgentState, context: AgentRuntimeContext) => Promise<AgentStepResult>;
@@ -92,6 +100,7 @@ export async function runAgentLoop(options: RunAgentLoopOptions): Promise<AgentL
     if (state.status === 'waiting_for_human' || state.status === 'waiting_for_async_tool') {
       return result('parked');
     }
+    if (state.status === 'waiting_for_handoff') return result('handoff');
     if (state.status === 'interrupted') return result('interrupted');
     if (state.status === 'done') return result('done');
     if (state.status === 'error') return result('error');

@@ -1,21 +1,27 @@
-# Transport (coming soon)
+# Transport
 
-This folder is a placeholder for the LobeHub-style transport layer:
+The host/port seam lives in `../core/ports.ts`:
 
-- `AgentRuntimeHost` and `RuntimeTransports`
-- `LLMTransport`, `ToolTransport`, `StreamTransport`
-- `LifecycleSink`, `CompressionTransport`
+- `AgentRuntimeHost` — `operation`, `transports`, optional `lifecycle`
+- `RuntimeTransports` — `llm`, `tools`, `context`, `compression`, `stream`,
+  `subAgent`
+- `LLMTrace`, retry policies, lifecycle hooks
 
-## Why it is empty now
+The runtime stays independent of DB/HTTP/OTel; the server adapters live in
+`apps/server/src/integrations/agent-runtime/`.
 
-`@mera/agent-runtime` currently runs on a single host (`apps/server`). The runtime takes its dependencies directly (`model`, `tools`, `onEvent`, optional `compress`), so a multi-port transport layer would add indirection without a second host to justify it.
+## Why this folder is only a README
 
-## When to implement it
+Ports were added directly to `core/ports.ts` while the runtime has a single
+server host, avoiding a second module layer with no second consumer.
 
-Add this layer only when Mera expands to multi-host execution, for example:
+## When to expand it
 
-- agent loop running in the browser or desktop app
-- local/device runtime with tools executed outside the server
-- long-running async tools, external sub-agents, or operation stores shared across hosts
+Revisit a dedicated transport package/folder when Mera adds another host or
+durable external execution:
 
-At that point, move host-specific ports into this folder and inject host adapters there. Until then, keep the direct-dependency API in `core/`.
+- browser/desktop or device-local agent loops
+- external sub-agent queues and a persistent operation store
+- shared operation state across hosts
+
+Keep new port interfaces in `core/ports.ts` until that move is deliberate.

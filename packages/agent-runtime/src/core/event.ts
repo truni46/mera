@@ -23,6 +23,22 @@ export type AgentEvent =
   | { type: 'tool_retry'; callId: string; name: string; attempt: number; maxAttempts: number }
   | { type: 'tool_blocked'; callId: string; name: string; reason: string }
   | { type: 'tool_pending'; calls: ToolCall[] }
+  | { type: 'handoff'; from?: string; to: string; reason?: string }
+  | {
+      type: 'agent_call';
+      agentId: string;
+      instruction?: string;
+      parallel?: boolean;
+      async?: boolean;
+      title?: string;
+    }
+  | {
+      type: 'agent_result';
+      agentId: string;
+      content?: string;
+      error?: string;
+      async?: boolean;
+    }
   | { type: 'human_approve_required'; calls: ToolCall[]; reason?: string }
   | { type: 'human_prompt_required'; prompt: string }
   | { type: 'human_select_required'; prompt: string; options: string[] }

@@ -87,6 +87,8 @@ export class PrimaryAgent implements Agent {
         return this.afterHumanResponse(state, previous.response);
       case 'human_required':
         return { type: 'finish', reason: 'human_required' };
+      case 'handoff':
+        return { type: 'finish', reason: 'handoff' };
       case 'interrupted':
         return { type: 'finish', reason: previous.reason ?? 'interrupted' };
       case 'finish':

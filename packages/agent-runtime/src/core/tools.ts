@@ -8,13 +8,22 @@ import type { ToolRunContext, ToolRunResult, ToolTransport } from './ports';
  */
 export type ToolExecuteResult = string | ToolRunResult;
 
+/** Runtime metadata passed to a tool alongside its model-supplied arguments. */
+export interface ToolExecuteContext {
+  call: ToolCall;
+  context: ToolRunContext;
+}
+
 /**
  * A tool an agent can call. `parameters` is a JSON Schema object, the same
  * shape a provider expects on the wire. A subagent is registered as a regular
  * tool, so spawning one goes through the normal tool-call task.
  */
 export interface ToolDefinition extends LLMToolDefinition {
-  execute: (args: Record<string, unknown>) => Promise<ToolExecuteResult> | ToolExecuteResult;
+  execute: (
+    args: Record<string, unknown>,
+    context?: ToolExecuteContext,
+  ) => Promise<ToolExecuteResult> | ToolExecuteResult;
 }
 
 /**
@@ -106,7 +115,9 @@ export function createToolTransport(
 
       try {
         await hooks.beforeToolCall?.({ call, definition, context });
-        const output = normalizeResult(await definition.execute(call.args ?? {}));
+        const output = normalizeResult(
+          await definition.execute(call.args ?? {}, { call, context }),
+        );
         const result: ToolRunResult =
           output.status === 'pending' ? output : { ...output, status: 'completed' };
         await hooks.afterToolCall?.({ call, context, definition, result });

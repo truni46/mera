@@ -8,7 +8,7 @@ import type {
   LLMToolChoice,
   LLMToolDefinition,
 } from './llm';
-import type { AgentMessage, ToolCall } from './message';
+import type { AgentMessage, ToolCall, ToolCallRecord } from './message';
 import type { AgentState } from './state';
 import type { TokenUsage } from './usage';
 
@@ -18,12 +18,47 @@ export interface RuntimeOperationContext {
   metadata?: Record<string, unknown>;
 }
 
+export interface SubAgentParent {
+  operationId: string;
+  conversationId?: string;
+  agentId?: string;
+  agentName?: string;
+  toolCallId: string;
+}
+
+export interface SubAgentRequest {
+  task: string;
+  agentId?: string;
+  context?: string;
+  /** 1 for a direct child of the root agent; deeper values are nested. */
+  depth: number;
+  parent: SubAgentParent;
+}
+
+export interface SubAgentResult {
+  content: string;
+  agentId?: string;
+  steps?: number;
+  toolCalls?: ToolCallRecord[];
+}
+
+/**
+ * Host adapter that runs a child agent operation on behalf of a normal tool
+ * call. The host owns model selection and state lineage; a child turn must set
+ * `origin.depth` to `request.depth` so nested sub-agent tools reject calls past
+ * their configured limit.
+ */
+export interface SubAgentTransport {
+  execSubAgent(request: SubAgentRequest, context: ToolRunContext): Promise<SubAgentResult>;
+}
+
 export interface RuntimeTransports {
   llm: LLMTransport;
   tools?: ToolTransport;
   context?: ContextTransport;
   compression?: CompressionTransport;
   stream?: StreamTransport;
+  subAgent?: SubAgentTransport;
 }
 
 /** Host-provided adapters for everything the pure runtime must not own. */

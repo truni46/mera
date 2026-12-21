@@ -103,22 +103,20 @@ child understand instructions, but increases token cost.
 
 Current Mera state:
 
-- A subagent is only a host-registered `ToolDefinition` running a nested
-  `AgentRuntime` inline through `handle_tool_call` / `handle_tool_call_batch`.
-  It blocks the parent tool call until the child finishes.
-- The new async tool primitive fits Codex's model better: a `spawn_agent` tool
-  can return `status: 'pending'`, park the parent in `waiting_for_async_tool`,
-  and call `runtime.resumeAsyncTool` when the child operation completes.
-- A full Codex-style port would still need a persistent operation/thread store
-  (separate child `AgentState`, mailbox/pending messages, operation ids), which
-  belongs to the future host transport layer (`src/transport/` placeholder), not
-  to the pure runtime loop.
-
-Suggested order for Mera if subagents are added later:
-
-1. `spawn_agent` as an async tool backed by a child runtime operation.
-2. `wait_agent` / completion notification via `resumeAsyncTool`.
-3. Role/config inheritance policy at the host layer (model, instructions,
-   limits; never bypass approvals/sandbox policy).
-4. Concurrency/depth limits and explicit delegation guidance in the system
-   prompt.
+- `SubAgentTransport` is a runtime port (`RuntimeTransports.subAgent`) with
+  `execSubAgent(request, context)`. `createSubAgentTool(transport, options)`
+  exposes it as a normal `ToolDefinition`, so a child still runs through
+  `handle_tool_call` / `handle_tool_call_batch` and blocks the parent call
+  until it finishes.
+- Tool execution receives `ToolExecuteContext` (`call` + `ToolRunContext`).
+  The sub-agent request carries `task`, optional `context`, optional `agentId`,
+  `depth = (origin.depth ?? 0) + 1`, and `parent` ids (`operationId`,
+  `conversationId`, `agentId`, `agentName`, `toolCallId`). Calls past `maxDepth`
+  (default 1, so children cannot spawn) throw before the transport is called.
+- The host adapter owns the child runtime, model selection, operation state and
+  lineage; a child turn must set its `origin.depth` to `request.depth` for the
+  nesting guard to work.
+- A full Codex-style async `spawn_agent` / `wait_agent` flow still needs a
+  persistent operation/thread store (separate child `AgentState`, mailbox,
+  operation ids). The runtime already supports pending tool results through
+  `resumeAsyncTool`; the durable store belongs to the host/transport layer.

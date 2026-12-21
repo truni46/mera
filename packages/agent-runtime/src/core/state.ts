@@ -5,7 +5,13 @@ import { formatAgentMessages } from './messages';
 import { buildSystemPrompt } from './prompt';
 
 export type AgentStatus =
-  'running' | 'waiting_for_human' | 'waiting_for_async_tool' | 'interrupted' | 'done' | 'error';
+  | 'running'
+  | 'waiting_for_human'
+  | 'waiting_for_async_tool'
+  | 'waiting_for_handoff'
+  | 'interrupted'
+  | 'done'
+  | 'error';
 
 export interface AgentOrigin {
   agentId?: string;
@@ -13,6 +19,14 @@ export interface AgentOrigin {
   conversationId?: string;
   parentId?: string;
   threadId?: string;
+  /** Sub-agent nesting level from the root turn (root agents omit or use 0). */
+  depth?: number;
+}
+
+export interface HandoffRequest {
+  from?: string;
+  to: string;
+  reason?: string;
 }
 
 export interface HumanApproveRequest {
@@ -62,6 +76,7 @@ export interface AgentState {
   pendingHumanRequest?: HumanRequest;
   pendingToolsCalling?: ToolCall[];
   pendingToolBatch?: PendingToolBatch;
+  pendingHandoff?: HandoffRequest;
   interruptReason?: string;
 }
 
@@ -149,5 +164,6 @@ export function cloneAgentState(state: AgentState): AgentState {
             pending: state.pendingToolBatch.pending.map(cloneToolCall),
           },
         }),
+    ...(state.pendingHandoff === undefined ? {} : { pendingHandoff: { ...state.pendingHandoff } }),
   };
 }

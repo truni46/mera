@@ -1,5 +1,4 @@
-export { PrimaryAgent } from './agents/primaryAgent';
-export type { PrimaryAgentOptions } from './agents/primaryAgent';
+export * from './agents';
 
 export type { Agent, AgentDecisionInput, AgentModelConfig } from './core/agent';
 export { createRuntimeContext } from './core/context';
@@ -28,6 +27,7 @@ export type {
   HumanPromptRequest,
   HumanRequest,
   HumanSelectRequest,
+  HandoffRequest,
 } from './core/state';
 export * from './core/tools';
 export * from './core/usage';

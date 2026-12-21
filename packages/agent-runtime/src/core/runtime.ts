@@ -261,7 +261,7 @@ export class AgentRuntime {
         throw new Error('Cannot resume: state has no pending human request');
       }
       const { pendingHumanRequest: _cleared, ...rest } = current;
-      current = { ...rest, status: 'running', lastModified: Date.now() };
+      current = { ...rest, status: 'running', pendingHandoff: undefined, lastModified: Date.now() };
 
       if (request.kind === 'approve') {
         if (response === undefined || response.kind !== 'approve') {
@@ -292,10 +292,14 @@ export class AgentRuntime {
       previous = { type: 'interrupted', reason };
       const abortedTools = this.abortPendingTools(current, reason);
       const { interruptReason: _reason, ...rest } = abortedTools.state;
-      current = { ...rest, status: 'running', lastModified: Date.now() };
+      current = { ...rest, status: 'running', pendingHandoff: undefined, lastModified: Date.now() };
     } else if (current.status === 'waiting_for_async_tool') {
       throw new Error(
         'Cannot resume state with status "waiting_for_async_tool": use resumeAsyncTool',
+      );
+    } else if (current.status === 'waiting_for_handoff') {
+      throw new Error(
+        'Cannot resume state with status "waiting_for_handoff": use a handoff runtime',
       );
     } else {
       throw new Error(`Cannot resume state with status "${current.status}"`);

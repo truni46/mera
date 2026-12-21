@@ -50,6 +50,17 @@ export interface FinishTask {
   reason?: string;
 }
 
+export interface HandoffTask {
+  type: 'handoff';
+  /** Target agent id inside the group. */
+  to: string;
+  /** Every tool call in the assistant message, in model order. */
+  calls: ToolCall[];
+  /** The transfer tool call that triggered the handoff. */
+  callId: string;
+  reason?: string;
+}
+
 export type AgentTask =
   | HandleModelCallTask
   | HandleToolCallTask
@@ -57,7 +68,8 @@ export type AgentTask =
   | RequestApprovalTask
   | RequestPromptTask
   | RequestSelectTask
-  | FinishTask;
+  | FinishTask
+  | HandoffTask;
 
 export type AgentTaskType = AgentTask['type'];
 
@@ -81,6 +93,7 @@ export type AgentTaskResult =
     }
   | { type: 'human_required'; request: HumanRequest }
   | { type: 'human_response'; response: HumanResponse }
+  | { type: 'handoff'; from?: string; to: string; reason?: string }
   | { type: 'finish'; content: string; reason?: string }
   | { type: 'interrupted'; reason?: string };
 

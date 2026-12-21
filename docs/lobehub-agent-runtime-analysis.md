@@ -260,17 +260,18 @@ runtime and how to name/attribute according to gen-ai semconv.
 
 ## 7. Comparison with Mera today
 
-| Point                          | LobeHub                                                                                             | Mera today                                                                                                                       |
-| ------------------------------ | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
-| Agent brain                    | Stateless `Agent.runner` + `GeneralChatAgent`/`GraphAgent`                                          | LangGraph StateGraph in `apps/server/src/modules/agent-runtime/graph.ts`                                                         |
-| Engine                         | `AgentRuntime` + instruction/event/state + `runAgentLoop`                                           | LangGraph coordinates itself; no real runtime package yet (`@mera/agent-runtime` is a stub)                                                   |
-| IO boundary                    | `AgentRuntimeHost` + 10 transport ports, package knows nothing about DB/HTTP                                 | `@mera/agent-runtime` does not exist yet; dependencies live directly in the server module                                         |
-| Model runtime                  | `@lobechat/model-runtime` via `LLMTransport` adapter                                                | Chat still uses LangChain `ChatOpenAI`; `@mera/model-runtime` only has core/providers, not wired to chat yet                                      |
-| Observation seam               | `LLMTrace` provided by `LLMTransport.createTrace`; tool span in tool transport; outer span in host service | `LangChainTelemetryHandler` callback + `startAgentSpan`/`withToolSpan`/`startLlmSpan` called directly in the server module             |
-| Context nesting                | `executeStep` wraps the whole step in `context.with(invokeAgentCtx)`                                      | `runAgent` has `context.with`; `streamAgent` does not yet wrap `graph.stream` in an active context (handler/tool receive parentContext manually) |
-| Error privacy                  | recordException + raw message in span status                                                     | only `error.type`, no raw exception/message (per metadata-only policy)                                                           |
-| Multi-host                     | Server/browser/device share the same runtime, different hosts                                                  | Server only; browser/device not needed yet                                                                                                 |
-| Sub-agent / human / async park | Full instruction + status + resume support                                                             | Not yet; simple ReAct graph                                                                                                       |
+| Point                          | LobeHub                                                                                             | Mera today                                                                                                                                                       |
+| ------------------------------ | --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agent brain                    | Stateless `Agent.runner` + `GeneralChatAgent`/`GraphAgent`                                          | Stateless `PrimaryAgent` (ReAct policy). Legacy LangGraph files in `apps/server/src/modules/agent-runtime/` are no longer used by chat/agent/memory services       |
+| Engine                         | `AgentRuntime` + instruction/event/state + `runAgentLoop`                                           | `@mera/agent-runtime`: `AgentRuntime` + task/event/state + `runAgentLoop`; server adapters in `apps/server/src/integrations/agent-runtime/`                    |
+| IO boundary                    | `AgentRuntimeHost` + 10 transport ports, package knows nothing about DB/HTTP                        | `AgentRuntimeHost` + `RuntimeTransports` (`llm`, `tools`, `context`, `compression`, `stream`, `subAgent`); package has no DB/HTTP/OTel imports                  |
+| Model runtime                  | `@lobechat/model-runtime` via `LLMTransport` adapter                                                | `@mera/model-runtime` via `createModelRuntimeLlmTransport`; pricing from `@mera/model-catalog`                                                                  |
+| Observation seam               | `LLMTrace` provided by `LLMTransport.createTrace`; tool span in tool transport; outer span in host service | `createLlmTrace` metadata-only trace in LLM transport, `withToolSpan` in tool transport, `startAgentSpan` per turn in server adapter; `run`/`streamAgent` run under the agent OTel context |
+| Context nesting                | `executeStep` wraps the whole step in `context.with(invokeAgentCtx)`                                      | `runAgent`/`streamAgent` wrap `runtime.run` in `context.with(agentSpan.context)`; LLM/tool transports also receive `parentContext`                              |
+| Error privacy                  | recordException + raw message in span status                                                     | only `error.type` and sanitized metadata; no raw exception/message (metadata-only policy)                                                                        |
+| Multi-host                     | Server/browser/device share the same runtime, different hosts                                                  | Server only; browser/device not needed yet                                                                                                                       |
+| Multi-agent                    | Full subagent/handoff/orchestrator instructions and async operations                                | Runtime exposes `createSubAgentTool`, `HandoffRuntime` and `OrchestratorRuntime` (plus default LLM supervisor); server HTTP surfaces still run one `PrimaryAgent` turn |
+| Sub-agent / human / async park | Full instruction + status + resume support                                                             | `waiting_for_handoff`, `waiting_for_human` and `waiting_for_async_tool` with `resume`/`resumeAsyncTool`; subagent nesting guarded by `origin.depth` + `maxDepth` |
 
 ## 8. Implications before continuing observability work
 
@@ -296,11 +297,11 @@ runtime and how to name/attribute according to gen-ai semconv.
 5. **Keep Langfuse as an OTLP backend, not an SDK.** LobeHub has additional
    content-bearing stores (`llm-generation-tracing`, `OperationTraceRecorder`); Mera
    deliberately does not use them in the metadata-only phase.
-6. **Design before migrating chat:** need to settle whether `@mera/agent-runtime` will have
-   an instruction/transport host similar to LobeHub, how `@mera/model-runtime`
-   connects to `LLMTransport` (with `createTrace`/`LLMTrace`), and how to preserve
-   span context when streaming SSE. These decisions directly affect
-   instrumenting `model-runtime` and the agent later.
+6. **Multi-agent wiring stays in the host.** The runtime exports subagent
+   tool, handoff and orchestrator primitives, but the server HTTP surfaces
+   still run a single `PrimaryAgent`. Adding multi-agent presets (roles,
+   supervisor model, limits) belongs in server services/adapters, not in the
+   runtime package.
 
 ## 9. Key reference files
 
