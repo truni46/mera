@@ -1,0 +1,804 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Viết lại @mera/agent-runtime — Báo cáo</title>
+    <style>
+      :root {
+        --bg: #0b1020;
+        --panel: #121a2f;
+        --panel-2: #18223d;
+        --border: #263357;
+        --text: #e6ecff;
+        --muted: #9aa7c7;
+        --accent: #6ea8fe;
+        --green: #4ade80;
+        --amber: #fbbf24;
+        --red: #f87171;
+        --code-bg: #0a1226;
+        --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+        --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+      }
+      body {
+        background:
+          radial-gradient(1200px 500px at 100% -10%, rgba(110, 168, 254, 0.18), transparent 60%),
+          radial-gradient(900px 400px at -10% 10%, rgba(74, 222, 128, 0.08), transparent 55%), var(--bg);
+        color: var(--text);
+        font-family: var(--sans);
+        line-height: 1.6;
+        font-size: 15px;
+      }
+      .wrap {
+        max-width: 1080px;
+        margin: 0 auto;
+        padding: 40px 24px 80px;
+      }
+      header.hero {
+        border: 1px solid var(--border);
+        background: linear-gradient(180deg, rgba(24, 34, 61, 0.9), rgba(18, 26, 47, 0.9));
+        border-radius: 16px;
+        padding: 28px 30px;
+        margin-bottom: 28px;
+      }
+      .eyebrow {
+        font-size: 12px;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+        color: var(--accent);
+        font-weight: 700;
+      }
+      h1 {
+        font-size: 30px;
+        line-height: 1.2;
+        margin: 8px 0 10px;
+        letter-spacing: -0.01em;
+      }
+      .subtitle {
+        color: var(--muted);
+        margin: 0;
+        max-width: 80ch;
+      }
+      .meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 18px;
+      }
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 5px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        font-size: 12.5px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .pill strong {
+        color: var(--text);
+      }
+      .pill.ok {
+        border-color: rgba(74, 222, 128, 0.35);
+        color: var(--green);
+      }
+      .pill.ok strong {
+        color: var(--green);
+      }
+      .pill.warn {
+        border-color: rgba(251, 191, 36, 0.35);
+        color: var(--amber);
+      }
+      .pill.warn strong {
+        color: var(--amber);
+      }
+      nav.toc {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin: 0 0 28px;
+      }
+      nav.toc a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 13px;
+        padding: 5px 11px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--panel);
+      }
+      nav.toc a:hover {
+        color: var(--text);
+        border-color: var(--accent);
+      }
+      section {
+        border: 1px solid var(--border);
+        background: rgba(18, 26, 47, 0.82);
+        border-radius: 14px;
+        padding: 22px 24px;
+        margin-bottom: 20px;
+      }
+      h2 {
+        font-size: 19px;
+        margin: 0 0 12px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+      h2 .num {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 24px;
+        height: 24px;
+        border-radius: 7px;
+        background: rgba(110, 168, 254, 0.16);
+        color: var(--accent);
+        font-size: 12.5px;
+        font-weight: 700;
+        flex: none;
+      }
+      h3 {
+        font-size: 15px;
+        margin: 18px 0 8px;
+        color: var(--text);
+      }
+      p {
+        margin: 8px 0;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      code {
+        font-family: var(--mono);
+        font-size: 0.88em;
+        background: var(--code-bg);
+        border: 1px solid rgba(38, 51, 87, 0.8);
+        border-radius: 5px;
+        padding: 1px 5px;
+        color: #cfe0ff;
+      }
+      pre {
+        margin: 12px 0;
+        padding: 16px 18px;
+        background: var(--code-bg);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow-x: auto;
+        font-family: var(--mono);
+        font-size: 12.8px;
+        line-height: 1.55;
+        color: #cfe0ff;
+      }
+      pre code {
+        background: none;
+        border: none;
+        padding: 0;
+        font-size: inherit;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+        gap: 12px;
+        margin: 14px 0;
+      }
+      .card {
+        border: 1px solid var(--border);
+        background: var(--panel-2);
+        border-radius: 10px;
+        padding: 14px 16px;
+      }
+      .card h4 {
+        margin: 0 0 6px;
+        font-size: 13.5px;
+        color: var(--accent);
+        font-family: var(--mono);
+        font-weight: 700;
+      }
+      .card p {
+        margin: 0;
+        font-size: 13.5px;
+        color: var(--muted);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        margin: 12px 0;
+        font-size: 13.5px;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 9px 11px;
+        border-bottom: 1px solid var(--border);
+        vertical-align: top;
+      }
+      th {
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 12px;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+      }
+      tr:last-child td {
+        border-bottom: none;
+      }
+      td code,
+      th code {
+        font-size: 12.3px;
+      }
+      ol,
+      ul {
+        margin: 8px 0;
+        padding-left: 22px;
+      }
+      li {
+        margin: 5px 0;
+      }
+      .flow {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        margin: 14px 0 6px;
+      }
+      .step {
+        border: 1px solid rgba(110, 168, 254, 0.4);
+        background: rgba(110, 168, 254, 0.1);
+        color: #dbe7ff;
+        border-radius: 9px;
+        padding: 7px 13px;
+        font-family: var(--mono);
+        font-size: 12.8px;
+        font-weight: 600;
+      }
+      .arrow {
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 13px;
+      }
+      .loop-note {
+        margin-top: 10px;
+        border-left: 3px solid var(--accent);
+        padding: 8px 14px;
+        background: rgba(110, 168, 254, 0.07);
+        border-radius: 0 8px 8px 0;
+        color: var(--muted);
+        font-size: 13.5px;
+      }
+      .callout {
+        border-left: 3px solid var(--amber);
+        background: rgba(251, 191, 36, 0.07);
+        padding: 10px 14px;
+        border-radius: 0 8px 8px 0;
+        color: var(--muted);
+        font-size: 13.5px;
+        margin: 12px 0;
+      }
+      .check {
+        list-style: none;
+        padding-left: 0;
+      }
+      .check li {
+        display: flex;
+        gap: 9px;
+        align-items: flex-start;
+        padding: 6px 0;
+      }
+      .check .tick {
+        color: var(--green);
+        font-weight: 700;
+        flex: none;
+      }
+      footer {
+        color: var(--muted);
+        font-size: 12.5px;
+        text-align: center;
+        margin-top: 34px;
+      }
+      @media print {
+        body {
+          background: #fff;
+          color: #111;
+        }
+        section,
+        header.hero,
+        .card,
+        pre {
+          background: #fff;
+          border-color: #ccc;
+          color: #111;
+        }
+        .muted,
+        .subtitle,
+        .card p,
+        td,
+        th {
+          color: #333;
+        }
+        code {
+          color: #111;
+          background: #f2f2f2;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="hero">
+        <div class="eyebrow">Báo cáo triển khai</div>
+        <h1>Viết lại <code>@mera/agent-runtime</code> theo kiến trúc task-based (Codex-style)</h1>
+        <p class="subtitle">
+          Thay thế toàn bộ mô hình phase/instruction kiểu LobeHub bằng vòng lặp task
+          <code>handleModelCall</code> → <code>handleToolCall</code> /
+          <code>handleToolCallBatch</code> → lặp đến khi hoàn tất, với scheduler chống deadlock,
+          executor cho từng loại task, agent mặc định <code>PrimaryAgent</code>, state/event đầy đủ
+          cho UI streaming và resume (human + async tool).
+        </p>
+        <div class="meta">
+          <span class="pill ok"><strong>45/45</strong> tests pass</span>
+          <span class="pill ok"><strong>5/5</strong> test files</span>
+          <span class="pill ok"><strong>tsc --noEmit</strong> sạch toàn workspace</span>
+          <span class="pill"><strong>Prettier</strong> đã format</span>
+          <span class="pill warn"><strong>Chưa commit</strong> — chờ duyệt</span>
+        </div>
+      </header>
+
+      <nav class="toc">
+        <a href="#structure">Cấu trúc</a>
+        <a href="#flow">Luồng chạy</a>
+        <a href="#task">Task thay instruction</a>
+        <a href="#runtime">Runtime &amp; State</a>
+        <a href="#scheduler">Scheduler</a>
+        <a href="#executors">Executors</a>
+        <a href="#agent">PrimaryAgent</a>
+        <a href="#events">AgentEvent</a>
+        <a href="#subagent">Subagent = tool</a>
+        <a href="#decisions">Quyết định</a>
+        <a href="#tests">Kiểm thử</a>
+        <a href="#next">Bước tiếp theo</a>
+      </nav>
+
+      <section id="structure">
+        <h2><span class="num">1</span>Cấu trúc package sau khi viết lại</h2>
+        <p class="muted">
+          Đúng 6 thư mục chính theo yêu cầu, cộng <code>index.ts</code> làm public API và
+          <code>__tests__/</code> theo convention của repo. Các thư mục cũ
+          (<code>types/</code>, <code>transport/</code>, <code>tools/</code>, <code>executors/</code>,
+          <code>GeneralChatAgent.ts</code>) đã được xoá; <code>transport/README.md</code> hiện chỉ là
+          note placeholder chờ multi-host.
+        </p>
+        <pre><code>packages/agent-runtime/src/
+├── agents/
+│   └── primaryAgent.ts          # PrimaryAgent — thay GeneralChatAgent
+├── scheduler/
+│   └── scheduler.ts             # TaskScheduler: parallel/serial + concurrency cap + reentrant
+├── executor/
+│   ├── handleModelCall.ts       # gọi model, stream, retry, usage/cost, compression inline
+│   ├── handleToolCall.ts        # task handle_tool_call (1 call) → executeToolBatch
+│   ├── handleToolCallBatch.ts   # task handle_tool_call_batch (nhiều call / async)
+│   ├── toolBatch.ts             # shared tool batch execution (retry, blocked, async park)
+│   ├── toolRunner.ts            # chạy 1 tool + retry policy + pending outcome
+│   ├── human.ts                 # requestApproval / requestPrompt / requestSelect
+│   ├── finish.ts                # task finish → event done
+│   ├── toolHelpers.ts           # patch state, sắp thứ tự tool result, error record
+│   ├── types.ts                 # Executor, ExecutorContext, ExecutorMap
+│   └── index.ts                 # builtInExecutors
+├── core/
+│   ├── runtime.ts               # AgentRuntime: step, run, interrupt, resume, resumeAsyncTool, ...
+│   ├── state.ts                 # AgentState, PendingToolBatch, createAgentState, clone
+│   ├── event.ts                 # AgentEvent union cho UI streaming
+│   ├── agent.ts                 # interface Agent + AgentDecisionInput
+│   ├── context.ts               # AgentRuntimeContext, AgentStepResult
+│   ├── ports.ts                 # LLM/Tool/Context/Compression/Stream/Lifecycle ports + retry policies
+│   ├── tools.ts                 # ToolRegistry + createToolTransport
+│   ├── message.ts               # AgentMessage, content parts, ToolCall, AsyncToolResult
+│   ├── messages.ts              # helper đọc/ghép message, parse tool args
+│   ├── prompt.ts                # buildSystemPrompt
+│   ├── usage.ts                 # TokenUsage, AgentUsage, cộng dồn
+│   ├── llm.ts                   # LLMRequest, event stream, tool definitions
+│   └── errors.ts                # AgentStepError
+├── task/
+│   └── task.ts                  # AgentTask union + AgentTaskResult + HumanResponse
+├── loop/
+│   └── loop.ts                  # runAgentLoop + AgentStopReason
+├── transport/
+│   └── README.md                # placeholder: transport layer để sau khi mở rộng multi-host
+├── __tests__/
+│   ├── support.ts               # ScriptedLLM, RecordingTools, createHost, deferred...
+│   ├── scheduler.test.ts        # 4 tests
+│   ├── loop.test.ts             # 8 tests
+│   ├── runtime.test.ts          # 16 tests
+│   ├── primaryAgent.test.ts     # 7 tests
+│   └── tools.test.ts            # 10 tests (batch, retry, blocked, async resume)
+└── index.ts                     # re-export toàn bộ public API</code></pre>
+      </section>
+
+      <section id="flow">
+        <h2><span class="num">2</span>Luồng chạy Codex-style</h2>
+        <p class="muted">
+          Không còn phase. Mỗi step, <code>AgentRuntime.step(state, context)</code> thực thi đúng
+          một task rồi hỏi agent quyết định task kế tiếp. Vòng lặp dừng khi state chuyển sang
+          <code>done</code>, <code>waiting_for_human</code>, <code>waiting_for_async_tool</code>,
+          <code>interrupted</code>, <code>error</code>, hoặc chạm giới hạn bước/chi phí/thời gian.
+        </p>
+        <div class="flow">
+          <span class="step">agent.next()</span>
+          <span class="arrow">→</span>
+          <span class="step">handle_model_call</span>
+          <span class="arrow">→</span>
+          <span class="step">handle_tool_call_batch</span>
+          <span class="arrow">→</span>
+          <span class="step">handle_model_call</span>
+          <span class="arrow">→</span>
+          <span class="step">finish</span>
+        </div>
+        <div class="loop-note">
+          Nếu model trả về <code>tool_calls</code> → <code>PrimaryAgent</code> chọn
+          <code>handle_tool_call</code> (1 call) hoặc <code>handle_tool_call_batch</code> (nhiều
+          call); nếu không còn tool call → <code>finish</code>. Nếu tool trả
+          <code>status: 'pending'</code>, batch park ở <code>waiting_for_async_tool</code> và tiếp
+          tục bằng <code>resumeAsyncTool</code>. Subagent vẫn là tool bình thường nên đi qua đúng
+          nhánh xử lý tool, không có task <code>spawn_agent</code> riêng.
+        </div>
+        <h3>Một step làm gì</h3>
+        <ol>
+          <li>Clone state, tăng <code>stepCount</code>, cập nhật <code>lastModified</code>.</li>
+          <li>Lấy task từ context, hoặc gọi <code>agent.next({ state, previous, stepContext })</code>.</li>
+          <li>Phát event <code>step</code>, <code>task_start</code>.</li>
+          <li>Chạy executor tương ứng với <code>task.type</code>; merge patch state.</li>
+          <li>Phát <code>task_end</code>; nếu state còn <code>running</code>, hỏi agent task kế tiếp và trả <code>nextContext</code>.</li>
+          <li>
+            Khi abort: các tool đang chờ approval được ghi thành error result, state chuyển
+            <code>interrupted</code>, event <code>interrupted</code> được phát.
+          </li>
+        </ol>
+      </section>
+
+      <section id="task">
+        <h2><span class="num">3</span><code>task</code> thay hoàn toàn <code>instruction</code></h2>
+        <p class="muted">
+          <code>AgentTask</code> là union 7 loại task. Kết quả trả về agent là
+          <code>AgentTaskResult</code> (model_call, tool_call, human_required, human_response,
+          finish, interrupted).
+        </p>
+        <table>
+          <thead>
+            <tr>
+              <th>Task</th>
+              <th>Executor</th>
+              <th>Kết quả / trạng thái</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>handle_model_call</code></td>
+              <td><code>handleModelCall</code></td>
+              <td>Gọi LLM, stream text/reasoning, cộng usage + cost, append assistant message</td>
+            </tr>
+            <tr>
+              <td><code>handle_tool_call</code></td>
+              <td><code>handleToolCall</code></td>
+              <td>Chạy 1 call (hoặc batch resolve trong 1 task) qua scheduler, append tool results theo đúng thứ tự model gọi</td>
+            </tr>
+            <tr>
+              <td><code>handle_tool_call_batch</code></td>
+              <td><code>handleToolCallBatch</code></td>
+              <td>Chạy nhiều call song song/tuần tự, hỗ trợ retry policy, blocked/failed → error result, async tool → park <code>waiting_for_async_tool</code></td>
+            </tr>
+            <tr>
+              <td><code>request_approval</code></td>
+              <td><code>requestApproval</code></td>
+              <td>Park state <code>waiting_for_human</code>, lưu <code>pendingHumanRequest</code> + <code>pendingToolsCalling</code></td>
+            </tr>
+            <tr>
+              <td><code>request_prompt</code></td>
+              <td><code>requestPrompt</code></td>
+              <td>Park chờ người dùng nhập text tự do</td>
+            </tr>
+            <tr>
+              <td><code>request_select</code></td>
+              <td><code>requestSelect</code></td>
+              <td>Park chờ người dùng chọn 1 option</td>
+            </tr>
+            <tr>
+              <td><code>finish</code></td>
+              <td><code>finish</code></td>
+              <td>Đặt <code>status = done</code>, phát event <code>done</code> kèm content, steps, toolCalls, reason</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="runtime">
+        <h2><span class="num">4</span><code>AgentRuntime</code>, <code>AgentState</code> và context</h2>
+        <div class="grid">
+          <div class="card">
+            <h4>step(state, context)</h4>
+            <p>Thực thi 1 task, trả <code>{ state, nextContext?, events, llmAttemptCount }</code>. Context ban đầu không có task để agent tự quyết định.</p>
+          </div>
+          <div class="card">
+            <h4>run(state, context)</h4>
+            <p>Gọi <code>runAgentLoop</code> tới khi dừng; hỗ trợ <code>maxSteps</code>, <code>timeLimitMs</code>, <code>costLimit</code>.</p>
+          </div>
+          <div class="card">
+            <h4>interrupt(reason?)</h4>
+            <p>Abort run đang chạy; loop trả <code>stopReason: 'interrupted'</code> và state giữ nguyên tiến độ.</p>
+          </div>
+          <div class="card">
+            <h4>resume(state, response?)</h4>
+            <p>Tiếp tục từ <code>waiting_for_human</code> hoặc <code>interrupted</code>; với prompt/select thì append câu trả lời làm user message.</p>
+          </div>
+          <div class="card">
+            <h4>resumeAsyncTool(state, results)</h4>
+            <p>Tiếp tục batch đang chờ async tool; nếu còn call pending thì vẫn park, khi đủ thì merge tool results theo thứ tự model rồi chạy tiếp loop.</p>
+          </div>
+          <div class="card">
+            <h4>finish(state, content?, reason?)</h4>
+            <p>Kết thúc lượt ngay lập tức bằng task <code>finish</code>.</p>
+          </div>
+          <div class="card">
+            <h4>requestApproval / Prompt / Select</h4>
+            <p>Park lượt và phát event tương ứng để UI hỏi người dùng.</p>
+          </div>
+        </div>
+
+        <h3><code>AgentState</code></h3>
+        <pre><code>interface AgentState {
+  status: 'running' | 'waiting_for_human' | 'waiting_for_async_tool'
+        | 'interrupted' | 'done' | 'error';
+  messages: AgentMessage[];
+  cost: number;
+  usage: AgentUsage;
+  createdAt: number;
+  lastModified: number;
+  stepCount: number;
+  toolCalls: ToolCallRecord[];
+  origin: AgentOrigin;
+  compressionCount: number;
+  pendingHumanRequest?: HumanRequest;
+  pendingToolsCalling?: ToolCall[];
+  pendingToolBatch?: PendingToolBatch; // records + pending calls của batch async
+  interruptReason?: string;
+}</code></pre>
+        <p class="muted">
+          State là dữ liệu thuần serializable — host tự lưu giữa các step; runtime không giữ state
+          nội bộ. <code>createChatState</code> và <code>buildSystemPrompt</code> vẫn được giữ để host
+          dựng state từ history + instructions + RAG context + memory context.
+        </p>
+      </section>
+
+      <section id="scheduler">
+        <h2><span class="num">5</span><code>TaskScheduler</code> — đồng bộ, bất đồng bộ, không deadlock</h2>
+        <ul>
+          <li>
+            <strong>Parallel (mặc định):</strong> chạy nhiều tool call cùng lúc, giới hạn bởi
+            <code>concurrency</code> (mặc định 4), giữ nguyên thứ tự kết quả theo input.
+          </li>
+          <li><strong>Serial:</strong> chạy lần lượt từng job khi <code>mode: 'serial'</code>.</li>
+          <li>
+            <strong>Chống deadlock:</strong> dùng <code>AsyncLocalStorage</code> để nhận biết job
+            đang chạy bên trong scheduler. Job con (ví dụ subagent tool gọi runtime con rồi schedule
+            tiếp) được <em>reentrant</em> — không xin thêm permit, nên với
+            <code>concurrency = 1</code> vẫn không treo.
+          </li>
+          <li>
+            <strong>Lỗi cô lập:</strong> lỗi của một job được bắt và trả về
+            <code>{ id, error }</code>, không làm reject cả batch; executor biến nó thành tool result
+            lỗi để model tự phục hồi.
+          </li>
+        </ul>
+      </section>
+
+      <section id="executors">
+        <h2><span class="num">6</span>Executors</h2>
+        <div class="grid">
+          <div class="card">
+            <h4>handleModelCall</h4>
+            <p>
+              Dựng request từ <code>context</code> port (hoặc state mặc định), nén context inline
+              nếu port yêu cầu và còn lượt, gọi LLM stream, gom tool-call chunks theo index, retry
+              theo <code>retryPolicy</code>, gắn trace metadata, cộng usage/cost, append assistant
+              message.
+            </p>
+          </div>
+          <div class="card">
+            <h4>handleToolCall / handleToolCallBatch</h4>
+            <p>
+              Cùng dùng <code>executeToolBatch</code>: nhận blocked calls + allowed calls, chạy
+              allowed qua <code>TaskScheduler</code> (parallel/serial), mỗi call có retry policy
+              qua <code>runToolCall</code>. Call lỗi/blocked/non-retryable thành error result; tool
+              trả <code>pending</code> thì park <code>waiting_for_async_tool</code>. Kết quả luôn
+              được sắp theo thứ tự tool call của assistant trước khi ghi message +
+              <code>toolCalls</code>.
+            </p>
+          </div>
+          <div class="card">
+            <h4>human.ts</h4>
+            <p>
+              Ba executor park lượt: approval (kèm blocked calls được resolve ngay thành error
+              result), prompt, select. Approval khi bị từ chối sẽ được
+              <code>PrimaryAgent</code> chuyển thành blocked tool calls ở bước sau.
+            </p>
+          </div>
+          <div class="card">
+            <h4>finish</h4>
+            <p>
+              Chốt <code>status = done</code>; nội dung lấy từ task hoặc text của assistant message
+              cuối; phát <code>done</code>.
+            </p>
+          </div>
+        </div>
+        <p class="muted">
+          Ports (LLM, tool, context, compression, stream, lifecycle) nằm trong
+          <code>core/ports.ts</code>, kèm <code>LLMRetryPolicy</code> và
+          <code>ToolRetryPolicy</code> (<code>maxAttempts</code>, <code>shouldRetry</code>,
+          <code>waitForRetry</code>). Package vẫn thuần: không DB, không HTTP, không SDK provider,
+          không OTel/LangChain. Host cung cấp adapter; observability bám vào
+          <code>LLMTrace</code> và <code>LifecycleSink</code> (metadata-only).
+        </p>
+      </section>
+
+      <section id="agent">
+        <h2><span class="num">7</span><code>PrimaryAgent</code></h2>
+        <p class="muted">
+          Brain mặc định thay <code>GeneralChatAgent</code>: một policy ReAct stateless, không IO.
+          Quyết định task kế tiếp chỉ dựa vào state + kết quả task trước.
+        </p>
+        <ul>
+          <li><strong>Validate tool call:</strong> chặn tool không có trong danh sách và call thiếu argument bắt buộc (<code>parameters.required</code>).</li>
+          <li><strong>Ngân sách tool:</strong> <code>maxToolCalls</code> giới hạn tổng số tool call trong lượt.</li>
+          <li><strong>Chống lặp:</strong> <code>maxRepeatedToolCalls</code> (mặc định 3) chặn cùng tên + args.</li>
+          <li><strong>Approval gate:</strong> <code>requireApprovalFor</code> dạng danh sách tên hoặc predicate; có call cần duyệt → task <code>request_approval</code>.</li>
+          <li><strong>Tool execution mode:</strong> mặc định <code>parallel</code>, có thể đặt <code>serial</code>; nhiều call dùng task <code>handle_tool_call_batch</code>.</li>
+          <li><strong>Giới hạn thời gian:</strong> vượt <code>timeLimitMs</code> → task <code>finish</code> với reason <code>time_limit</code>.</li>
+        </ul>
+        <p class="muted">
+          Blocked calls được ghi thành tool result lỗi (<code>isError: true</code>) kèm event
+          <code>tool_blocked</code>; tool lỗi sau retry cũng thành error result để model đọc và tự
+          sửa ở lần gọi kế tiếp, thay vì làm hỏng cả lượt.
+        </p>
+      </section>
+
+      <section id="events">
+        <h2><span class="num">8</span><code>AgentEvent</code> cho UI streaming</h2>
+        <p class="muted">
+          Event được trả về trong <code>AgentStepResult.events</code> và đồng thời publish qua
+          <code>StreamTransport</code> / <code>LifecycleSink.onEvent</code>. UI biết agent đang làm
+          gì (<code>task_start</code>/<code>task_end</code>, <code>tool_call</code>/<code>tool_result</code>)
+          và khi nào xong (<code>done</code>, <code>error</code>, <code>interrupted</code>).
+        </p>
+        <pre><code>init · step · task_start · task_end · llm_start · text · reasoning · llm_result
+stream_retry · tool_call · tool_result · tool_retry · tool_blocked · tool_pending
+human_approve_required · human_prompt_required · human_select_required
+interrupted · resumed · compression_complete · compression_error · done · error</code></pre>
+      </section>
+
+      <section id="subagent">
+        <h2><span class="num">9</span>Subagent là một tool bình thường</h2>
+        <p class="muted">
+          Host đăng ký một <code>ToolDefinition</code> (ví dụ <code>spawn_agent</code>) vào
+          <code>ToolRegistry</code>; bên trong nó có thể chạy một <code>AgentRuntime</code> con. Khi
+          model gọi tool đó, <code>handleToolCall</code> / <code>handleToolCallBatch</code> thực
+          thi qua scheduler — không cần task hay nhánh xử lý riêng. Async tool <code>pending</code>
+          + <code>resumeAsyncTool</code> đã sẵn sàng để làm nền cho subagent chạy nền kiểu Codex.
+          Phân tích cách Codex làm subagent: <code>docs/codex-subagents-analysis.md</code>.
+        </p>
+      </section>
+
+      <section id="decisions">
+        <h2><span class="num">10</span>Các quyết định đã chọn (khi bạn ngủ)</h2>
+        <table>
+          <thead>
+            <tr>
+              <th>Câu hỏi</th>
+              <th>Phương án đã chọn</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Ports đặt ở đâu?</td>
+              <td>Gộp vào <code>core/ports.ts</code> để top-level đúng 6 thư mục trong mô tả.</td>
+            </tr>
+            <tr>
+              <td>Compression xử lý thế nào?</td>
+              <td>Inline trong <code>handleModelCall</code> (khi context port báo <code>needsCompression</code>), tối đa 2 lần/lượt; không tạo task riêng vì không có trong danh sách task.</td>
+            </tr>
+            <tr>
+              <td>Tool chạy song song hay tuần tự?</td>
+              <td>Mặc định song song có giới hạn qua scheduler; option <code>toolExecution: 'serial'</code> trên <code>PrimaryAgent</code>.</td>
+            </tr>
+            <tr>
+              <td>Subagent?</td>
+              <td>Là tool do host đăng ký, chạy qua <code>handleToolCall</code> / <code>handleToolCallBatch</code>.</td>
+            </tr>
+            <tr>
+              <td>Tool async?</td>
+              <td>Tool trả <code>status: 'pending'</code>; state lưu <code>pendingToolBatch</code> và park <code>waiting_for_async_tool</code>; host gọi <code>resumeAsyncTool</code> khi có kết quả.</td>
+            </tr>
+            <tr>
+              <td>Tool lỗi / bị chặn?</td>
+              <td>Blocked calls không tới transport, emit <code>tool_blocked</code>; tool lỗi được retry theo <code>ToolRetryPolicy</code>; vẫn lỗi thì thành error tool result để model tự phục hồi.</td>
+            </tr>
+            <tr>
+              <td>Helper dựng state/message?</td>
+              <td>Giữ <code>createChatState</code>, <code>buildSystemPrompt</code>, message helpers vì host cần dựng state từ history.</td>
+            </tr>
+            <tr>
+              <td>Giới hạn vòng lặp?</td>
+              <td><code>runAgentLoop</code> trả <code>stopReason</code>: done, error, interrupted, parked, cost_limit, max_steps, no_next_context.</td>
+            </tr>
+            <tr>
+              <td>Docs?</td>
+              <td>Cập nhật <code>docs/architecture.md</code> §11 mục <code>@mera/agent-runtime</code> cho khớp cấu trúc mới.</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section id="tests">
+        <h2><span class="num">11</span>Kiểm thử &amp; xác minh</h2>
+        <div class="grid">
+          <div class="card">
+            <h4>pnpm --filter @mera/agent-runtime test</h4>
+            <p>5 test files, 45 tests pass.</p>
+          </div>
+          <div class="card">
+            <h4>pnpm --filter @mera/agent-runtime typecheck</h4>
+            <p>tsc --noEmit sạch.</p>
+          </div>
+          <div class="card">
+            <h4>pnpm -r typecheck</h4>
+            <p>Toàn bộ 18/18 workspace project sạch.</p>
+          </div>
+          <div class="card">
+            <h4>Prettier</h4>
+            <p>Đã format toàn bộ <code>packages/agent-runtime/src/**/*.ts</code>.</p>
+          </div>
+        </div>
+        <h3>Phạm vi test</h3>
+        <ul class="check">
+          <li><span class="tick">✓</span><span><strong>scheduler (4):</strong> parallel + concurrency cap + giữ thứ tự; serial; nested schedule không deadlock với concurrency 1; lỗi cô lập theo job.</span></li>
+          <li><span class="tick">✓</span><span><strong>loop (8):</strong> chạy tới done; maxSteps; costLimit; parked; abort trước step đầu; generic error; giữ tiến độ từ <code>AgentStepError</code>; <code>no_next_context</code>.</span></li>
+          <li><span class="tick">✓</span><span><strong>runtime (16):</strong> full turn + usage/cost/events + trace; single step trả <code>nextContext</code>; tool call đơn; batch nhiều tool theo thứ tự; maxSteps; costLimit; interrupt giữa stream; approval → resume; reject → error result; prompt + resume; select + resume; finish tay; requestApproval; executor error; abort sẵn; resume interrupted; resume state không hợp lệ.</span></li>
+          <li><span class="tick">✓</span><span><strong>primaryAgent (7):</strong> chặn tool lạ + thiếu args; chặn lặp; ngân sách tool; serial mode; time limit; subagent-as-tool qua <code>handleToolCall</code>.</span></li>
+          <li><span class="tick">✓</span><span><strong>tools (10):</strong> batch chạy song song giữ thứ tự model; blocked + allowed trong cùng batch; retry policy thành công/thất bại/shouldRetry/non-retryable; retry qua <code>createToolTransport</code>; async tool park + resume; partial resume nhiều call; resume lỗi/không hợp lệ.</span></li>
+        </ul>
+      </section>
+
+      <section id="next">
+        <h2><span class="num">12</span>Bước tiếp theo</h2>
+        <ol>
+          <li>
+            <strong>Migrate server khỏi LangChain/LangGraph</strong> (ngoài phạm vi lần này): viết
+            adapter <code>LLMTransport</code> dùng <code>@mera/model-runtime</code>,
+            <code>ContextTransport</code> dùng <code>@mera/context</code>,
+            <code>ToolTransport</code> dùng <code>ToolRegistry</code> + tools của server.
+          </li>
+          <li>Nối <code>AgentRuntime</code> vào <code>apps/server/src/services/chat</code> và SSE events.</li>
+          <li>Thêm test host-level (Postgres) cho luồng chat qua runtime.</li>
+          <li>Nếu cần subagent chạy nền kiểu Codex: dùng async tool + <code>resumeAsyncTool</code> làm nền, xem <code>docs/codex-subagents-analysis.md</code>.</li>
+        </ol>
+        <div class="callout">
+          Chưa commit gì. Nếu bạn duyệt, đề xuất commit:
+          <code>refactor(agent-runtime): rewrite runtime around task-based loop</code>.
+        </div>
+      </section>
+
+      <footer>
+        Báo cáo tạo tự động · <code>agent-runtime-rewrite-report.html</code> · Không chứa secret hay giá trị
+        cấu hình nhạy cảm.
+      </footer>
+    </div>
+  </body>
+</html>
