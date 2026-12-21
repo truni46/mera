@@ -1,5 +1,6 @@
 import ReactMarkdown from 'react-markdown';
 import ThinkingBlock from './ThinkingBlock';
+import AssistantActivity from './activity/AssistantActivity';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
 import type { ChatMessage as ChatMessageType } from '../../types';
@@ -76,8 +77,13 @@ export default function ChatMessage({
   return (
     <Message align={isUser ? 'end' : 'start'} className="mb-6 w-full">
       <MessageContent className={isUser ? 'max-w-[85%] items-end gap-1' : 'w-full gap-1'}>
-        {!isUser && typeof message.thinking === 'string' && (
-          <ThinkingBlock content={message.thinking} duration={message.thinkingDuration ?? null} />
+        {!isUser && message.activities && message.activities.length > 0 ? (
+          <AssistantActivity activities={message.activities} />
+        ) : (
+          !isUser &&
+          typeof message.thinking === 'string' && (
+            <ThinkingBlock content={message.thinking} duration={message.thinkingDuration ?? null} />
+          )
         )}
 
         {isUser ? (
@@ -86,7 +92,7 @@ export default function ChatMessage({
               {message.content}
             </BubbleContent>
           </Bubble>
-        ) : (
+        ) : processedContent ? (
           <div
             className={
               'prose prose-sm text-text-primary max-w-none px-4 py-2 wrap-break-word [&>ol>li]:text-base! [&>ol>li]:leading-relaxed! [&>p]:text-base! [&>p]:leading-relaxed! [&>ul]:list-disc! [&>ul]:pl-5! [&>ul>li]:text-base! [&>ul>li]:leading-relaxed!'
@@ -215,7 +221,7 @@ export default function ChatMessage({
               {processedContent}
             </ReactMarkdown>
           </div>
-        )}
+        ) : null}
 
         {showTimestamp && (
           <MessageFooter className="px-4 opacity-0 transition-opacity group-hover/message:opacity-100">

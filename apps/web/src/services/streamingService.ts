@@ -1,4 +1,4 @@
-import type { ModelSelection, QuotaStatus } from '../types';
+import type { AssistantActivity, ModelSelection, QuotaStatus } from '../types';
 
 const API_BASE_URL: string = import.meta.env.VITE_WEBAPI_URL || '/webapi';
 
@@ -7,13 +7,31 @@ interface Source {
   pageNumber?: number;
 }
 
-type OnChunk = (chunk: string) => void;
-type OnComplete = (fullResponse: string) => void;
-type OnError = (error: Error) => void;
-type OnQuota = (quota: QuotaStatus, isExceeded: boolean) => void;
-type OnSources = (sources: Source[]) => void;
-type OnTitle = (title: string) => void;
-type OnThinking = (chunk: string) => void;
+export interface ChatStreamHandlers {
+  onChunk: (chunk: string) => void;
+  onComplete: (fullResponse: string, activities: AssistantActivity[]) => void;
+  onError: (error: Error) => void;
+  onQuota?: (quota: QuotaStatus, isExceeded: boolean) => void;
+  onSources?: (sources: Source[]) => void;
+  onTitle?: (title: string) => void;
+  onThinking?: (chunk: string, activityId?: string) => void;
+  onActivity?: (activity: AssistantActivity) => void;
+}
+
+interface ChatStreamFrame {
+  quotaExceeded?: boolean;
+  quota?: QuotaStatus;
+  error?: string;
+  thinking?: string;
+  activityId?: string;
+  activity?: AssistantActivity;
+  chunk?: string;
+  title?: string;
+  done?: boolean;
+  fullResponse?: string;
+  sources?: Source[];
+  activities?: AssistantActivity[];
+}
 
 class StreamingService {
   private _abortController: AbortController | null = null;
@@ -21,16 +39,11 @@ class StreamingService {
   async sendMessage(
     message: string,
     conversationId: string | null,
-    onChunk: OnChunk,
-    onComplete: OnComplete,
-    onError: OnError,
-    onQuota: OnQuota,
+    handlers: ChatStreamHandlers,
     documentIds: string[] | null = null,
-    onSources: OnSources | null = null,
-    onTitle: OnTitle | null = null,
-    onThinking: OnThinking | null = null,
     selection: ModelSelection | null = null,
     agentId: string | null = null,
+    retry: boolean = false,
   ): Promise<void> {
     try {
       this._abortController = new AbortController();
@@ -43,6 +56,7 @@ class StreamingService {
         model?: string;
         provider?: string;
         agentId?: string | null;
+        retry?: boolean;
       } = {
         message,
         conversationId,
@@ -56,6 +70,9 @@ class StreamingService {
         payload.effort = selection.effort;
       }
       payload.agentId = agentId;
+      if (retry) {
+        payload.retry = true;
+      }
 
       const response = await fetch(`${API_BASE_URL}/chat/completions`, {
         method: 'POST',
@@ -66,7 +83,14 @@ class StreamingService {
       });
 
       if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        let message = `HTTP ${response.status}`;
+        try {
+          const body = (await response.json()) as { detail?: unknown };
+          if (typeof body.detail === 'string' && body.detail !== '') message = body.detail;
+        } catch (parseError) {
+          console.error('Failed to parse error response:', parseError);
+        }
+        throw new Error(message);
       }
       if (!response.body) {
         throw new Error('No response body');
@@ -75,6 +99,7 @@ class StreamingService {
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       let buffer = '';
+      let settled = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -86,71 +111,85 @@ class StreamingService {
         buffer = lines.pop() ?? '';
 
         for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            try {
-              const data = JSON.parse(line.slice(6));
+          if (!line.startsWith('data: ')) continue;
+          try {
+            const data = JSON.parse(line.slice(6)) as ChatStreamFrame;
 
-              if (data.quotaExceeded && onQuota) {
-                onQuota(data.quota, true);
-                return;
-              }
-
-              if (data.error) {
-                onError(new Error(data.error));
-                return;
-              }
-
-              if (data.thinking && onThinking) {
-                onThinking(data.thinking);
-              }
-
-              if (data.chunk) {
-                onChunk(data.chunk);
-              }
-
-              if (data.title) {
-                if (onTitle) onTitle(data.title);
-              }
-
-              if (data.done) {
-                if (data.quota && onQuota) {
-                  onQuota(data.quota, false);
-                }
-                let finalResponse: string = data.fullResponse || '';
-                if (data.sources && data.sources.length > 0) {
-                  if (onSources) onSources(data.sources);
-                  const seen = new Set<string>();
-                  const unique: Source[] = data.sources.filter((s: Source) => {
-                    if (!s.filename) return false;
-                    const key = `${s.filename}|${s.pageNumber ?? ''}`;
-                    if (seen.has(key)) return false;
-                    seen.add(key);
-                    return true;
-                  });
-                  if (unique.length > 0) {
-                    const refLines = unique.map((s) => {
-                      const pageAttr = s.pageNumber ? ` page="${s.pageNumber}"` : '';
-                      const label = s.pageNumber
-                        ? `${s.filename} (page ${s.pageNumber})`
-                        : s.filename;
-                      return `<docref file="${s.filename}"${pageAttr}>${label}</docref>`;
-                    });
-                    finalResponse += '\n\n---\n**Sources:**\n' + refLines.join('\n');
-                  }
-                }
-                onComplete(finalResponse);
-              }
-            } catch (err) {
-              console.error('Error parsing SSE data:', err);
+            if (data.quotaExceeded) {
+              settled = true;
+              if (data.quota) handlers.onQuota?.(data.quota, true);
+              return;
             }
+
+            if (data.error) {
+              settled = true;
+              handlers.onError(new Error(data.error));
+              return;
+            }
+
+            if (data.activity) {
+              handlers.onActivity?.(data.activity);
+            }
+
+            if (typeof data.thinking === 'string' && data.thinking !== '') {
+              handlers.onThinking?.(data.thinking, data.activityId);
+            }
+
+            if (typeof data.chunk === 'string' && data.chunk !== '') {
+              handlers.onChunk(data.chunk);
+            }
+
+            if (data.title && handlers.onTitle) {
+              handlers.onTitle(data.title);
+            }
+
+            if (data.done) {
+              settled = true;
+              if (data.quota) {
+                handlers.onQuota?.(data.quota, false);
+              }
+              let finalResponse: string = data.fullResponse || '';
+              if (data.sources && data.sources.length > 0) {
+                handlers.onSources?.(data.sources);
+                const seen = new Set<string>();
+                const unique: Source[] = data.sources.filter((s: Source) => {
+                  if (!s.filename) return false;
+                  const key = `${s.filename}|${s.pageNumber ?? ''}`;
+                  if (seen.has(key)) return false;
+                  seen.add(key);
+                  return true;
+                });
+                if (unique.length > 0) {
+                  const refLines = unique.map((s) => {
+                    const pageAttr = s.pageNumber ? ` page="${s.pageNumber}"` : '';
+                    const label = s.pageNumber
+                      ? `${s.filename} (page ${s.pageNumber})`
+                      : s.filename;
+                    return `<docref file="${s.filename}"${pageAttr}>${label}</docref>`;
+                  });
+                  finalResponse += '\n\n---\n**Sources:**\n' + refLines.join('\n');
+                }
+              }
+              handlers.onComplete(
+                finalResponse,
+                Array.isArray(data.activities) ? data.activities : [],
+              );
+              return;
+            }
+          } catch (err) {
+            console.error('Error parsing SSE data:', err);
           }
         }
+      }
+
+      if (!settled) {
+        handlers.onError(new Error('The response stream ended before the assistant finished.'));
       }
     } catch (error) {
       if (!(error instanceof Error && error.name === 'AbortError')) {
         console.error('Streaming error:', error);
       }
-      onError(error instanceof Error ? error : new Error(String(error)));
+      handlers.onError(error instanceof Error ? error : new Error(String(error)));
     } finally {
       this._abortController = null;
     }

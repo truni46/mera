@@ -3,9 +3,19 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useTRPC } from '@/lib/trpc';
 import { useCreateConversation } from '@/modules/chat';
 import streamingService from '../services/streamingService';
+import { toast } from 'sonner';
 import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
+import {
+  appendThoughtDelta,
+  createAssistantMessage,
+  EMPTY_STREAMING_TURN,
+  interruptActivities,
+  upsertActivity,
+  type StreamingTurn,
+} from '../utils/activity';
 import type {
+  AssistantActivity,
   ChatMessage as ChatMessageType,
   DocumentItem,
   ModelSelection,
@@ -18,6 +28,15 @@ export interface ViewingDocument {
   doc: DocumentItem | { filename?: string; id?: string };
   pageStart?: string | null;
   pageEnd?: string | null;
+}
+
+export interface ChatStreamError {
+  message: string;
+  request: {
+    messageText: string;
+    selection?: ModelSelection;
+    agentId: string | null;
+  };
 }
 
 export type SelectedDoc = DocumentItem & { active?: boolean };
@@ -41,9 +60,8 @@ export default function useChatMessaging({
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
   const [isStreaming, setIsStreaming] = useState(false);
-  const [streamingMessage, setStreamingMessage] = useState('');
-  const [streamingThinking, setStreamingThinking] = useState<string | null>(null);
-  const [thinkingDuration, setThinkingDuration] = useState<number | null>(null);
+  const [streamError, setStreamError] = useState<ChatStreamError | null>(null);
+  const [streamingTurn, setStreamingTurn] = useState<StreamingTurn>(EMPTY_STREAMING_TURN);
   // Kept for the upcoming quota service; not surfaced in the UI yet (docs/api.md).
   const [quotaStatus, setQuotaStatus] = useState<QuotaStatus | null>(null);
   const [quotaWarning, setQuotaWarning] = useState(false);
@@ -57,9 +75,21 @@ export default function useChatMessaging({
   const justCreatedConversationId = useRef<string | null>(null);
   const draftDocsRef = useRef<Record<string, SelectedDoc[]>>({});
   const prevConvIdRef = useRef(activeConversationId);
-  const thinkingTextRef = useRef('');
-  const thinkingStartRef = useRef<number | null>(null);
-  const thinkingDurationRef = useRef<number | null>(null);
+  const streamingTurnRef = useRef<StreamingTurn>(EMPTY_STREAMING_TURN);
+  const partialOnErrorRef = useRef(false);
+  const streamingMessage = streamingTurn.content;
+  const streamingActivities = streamingTurn.activities;
+
+  const updateStreamingTurn = useCallback((updater: (previous: StreamingTurn) => StreamingTurn) => {
+    const next = updater(streamingTurnRef.current);
+    streamingTurnRef.current = next;
+    setStreamingTurn(next);
+  }, []);
+
+  const resetStreamingTurn = useCallback(() => {
+    streamingTurnRef.current = EMPTY_STREAMING_TURN;
+    setStreamingTurn(EMPTY_STREAMING_TURN);
+  }, []);
 
   const handleChatScroll = useCallback(() => {
     const el = chatScrollRef.current;
@@ -76,7 +106,7 @@ export default function useChatMessaging({
 
   useEffect(() => {
     scrollToBottom();
-  }, [messages, isTyping, streamingMessage, scrollToBottom]);
+  }, [messages, isTyping, streamingTurn, scrollToBottom]);
 
   useEffect(() => {
     if (activeConversationId) {
@@ -89,6 +119,8 @@ export default function useChatMessaging({
       setMessages([]);
       setMessagesLoading(false);
     }
+    setStreamError(null);
+    partialOnErrorRef.current = false;
     setViewingDocument(null);
   }, [activeConversationId]);
 
@@ -115,29 +147,52 @@ export default function useChatMessaging({
 
   const handleStop = () => {
     streamingService.cancel();
-    if (streamingMessage) {
+    const turn = streamingTurnRef.current;
+    if (turn.content !== '' || turn.activities.length > 0) {
       setMessages((prev) => [
         ...prev,
-        {
-          role: 'assistant',
-          content: streamingMessage,
-          createdAt: new Date().toISOString(),
-        },
+        createAssistantMessage(turn.content, interruptActivities(turn.activities)),
       ]);
     }
-    setStreamingMessage('');
+    resetStreamingTurn();
     setIsTyping(false);
     setIsStreaming(false);
   };
 
-  const handleSendMessage = async (
+  const recordStreamFailure = useCallback(
+    (error: unknown, request: ChatStreamError['request']) => {
+      const turn = streamingTurnRef.current;
+      if (turn.content !== '' || turn.activities.length > 0) {
+        setMessages((prev) => [
+          ...prev,
+          createAssistantMessage(turn.content, interruptActivities(turn.activities)),
+        ]);
+        partialOnErrorRef.current = true;
+      }
+      resetStreamingTurn();
+      setIsTyping(false);
+      setIsStreaming(false);
+      const normalized = error instanceof Error ? error : new Error(String(error));
+      if (normalized.name === 'AbortError') return;
+      logger.error('Stream error:', normalized);
+      const message = normalized.message || 'The assistant could not complete this response.';
+      setStreamError({ message, request });
+      toast.error(message);
+    },
+    [resetStreamingTurn],
+  );
+
+  const runTurn = async (
     messageText: string,
-    selection?: ModelSelection,
-    agentId: string | null = null,
+    selection: ModelSelection | undefined,
+    agentId: string | null,
+    isRetry: boolean,
   ) => {
     let currentId = activeConversationId;
+    const request: ChatStreamError['request'] = { messageText, selection, agentId };
 
     if (!currentId) {
+      if (isRetry) return;
       try {
         const title = 'New Conversation';
         const newConv = await createConversation.mutateAsync({ title });
@@ -148,17 +203,25 @@ export default function useChatMessaging({
         setActiveConversationId(currentId);
       } catch (e) {
         logger.error('Failed to create chat on send', e);
+        toast.error('Could not start a new conversation. Please try again.');
         return;
       }
     }
 
-    const userMessage: ChatMessageType = {
-      role: 'user',
-      content: messageText,
-      createdAt: new Date().toISOString(),
-    };
+    if (isRetry && partialOnErrorRef.current) {
+      setMessages((prev) => prev.slice(0, -1));
+    }
+    partialOnErrorRef.current = false;
+    setStreamError(null);
 
-    setMessages((prev) => [...prev, userMessage]);
+    if (!isRetry) {
+      const userMessage: ChatMessageType = {
+        role: 'user',
+        content: messageText,
+        createdAt: new Date().toISOString(),
+      };
+      setMessages((prev) => [...prev, userMessage]);
+    }
     setIsTyping(true);
     setIsStreaming(true);
 
@@ -167,82 +230,90 @@ export default function useChatMessaging({
     const docIds = selectedDocs.filter((d) => d.active !== false).map((d) => d.id);
 
     try {
-      setStreamingMessage('');
-      setStreamingThinking(null);
-      setThinkingDuration(null);
-      thinkingTextRef.current = '';
-      thinkingStartRef.current = null;
-      thinkingDurationRef.current = null;
+      resetStreamingTurn();
 
       await streamingService.sendMessage(
         messageText,
         currentId,
-        (chunk) => {
-          if (thinkingStartRef.current !== null && thinkingDurationRef.current === null) {
-            thinkingDurationRef.current = Date.now() - thinkingStartRef.current;
-            setThinkingDuration(thinkingDurationRef.current);
-          }
-          setStreamingMessage((prev) => prev + chunk);
-        },
-        (fullResponse) => {
-          const aiMessage: ChatMessageType = {
-            role: 'assistant',
-            content: fullResponse,
-            createdAt: new Date().toISOString(),
-            thinking: thinkingTextRef.current || null,
-            thinkingDuration: thinkingDurationRef.current,
-          };
-          setMessages((prev) => [...prev, aiMessage]);
-          setStreamingMessage('');
-          setStreamingThinking(null);
-          setThinkingDuration(null);
-          thinkingTextRef.current = '';
-          thinkingStartRef.current = null;
-          thinkingDurationRef.current = null;
-          setIsTyping(false);
-          setIsStreaming(false);
-        },
-        (error) => {
-          if (error.name !== 'AbortError') {
-            logger.error('Stream error:', error);
-            setStreamingMessage('');
-          }
-          setStreamingThinking(null);
-          setThinkingDuration(null);
-          setIsTyping(false);
-          setIsStreaming(false);
-        },
-        (quota, exceeded) => {
-          setQuotaStatus(quota);
-          setQuotaWarning(quota.warning);
-          setQuotaBlocked(!quota.allowed);
-          if (exceeded) {
+        {
+          onChunk: (chunk) => {
+            updateStreamingTurn((prev) => ({ ...prev, content: prev.content + chunk }));
+          },
+          onActivity: (activity) => {
+            updateStreamingTurn((prev) => ({
+              ...prev,
+              activities: upsertActivity(prev.activities, activity),
+            }));
+          },
+          onThinking: (thinkingChunk, activityId) => {
+            updateStreamingTurn((prev) => ({
+              ...prev,
+              activities: appendThoughtDelta(
+                prev.activities,
+                activityId ?? 'thought-live',
+                thinkingChunk,
+              ),
+            }));
+          },
+          onComplete: (fullResponse, activities) => {
+            const latest = streamingTurnRef.current;
+            const finalActivities = activities.length > 0 ? activities : latest.activities;
+            const aiMessage = createAssistantMessage(
+              fullResponse || latest.content,
+              finalActivities,
+            );
+            setMessages((prev) => [...prev, aiMessage]);
+            resetStreamingTurn();
             setIsTyping(false);
             setIsStreaming(false);
-          }
+          },
+          onError: (error) => {
+            recordStreamFailure(error, request);
+          },
+          onQuota: (quota, exceeded) => {
+            setQuotaStatus(quota);
+            setQuotaWarning(quota.warning);
+            setQuotaBlocked(!quota.allowed);
+            if (exceeded) {
+              setIsTyping(false);
+              setIsStreaming(false);
+            }
+          },
+          onSources: (sources) => {
+            logger.info('RAG sources received:', sources);
+          },
+          onTitle: () => {
+            loadConversations();
+          },
         },
         docIds.length > 0 ? docIds : null,
-        (sources) => {
-          logger.info('RAG sources received:', sources);
-        },
-        () => {
-          loadConversations();
-        },
-        (thinkingChunk) => {
-          if (thinkingStartRef.current === null) {
-            thinkingStartRef.current = Date.now();
-          }
-          thinkingTextRef.current += thinkingChunk;
-          setStreamingThinking(thinkingTextRef.current);
-        },
         selection ?? null,
         agentId,
+        isRetry,
       );
     } catch (error) {
       logger.error('handleSendMessage error:', error);
-      setIsTyping(false);
-      setIsStreaming(false);
+      recordStreamFailure(error, request);
     }
+  };
+
+  const handleSendMessage = async (
+    messageText: string,
+    selection?: ModelSelection,
+    agentId: string | null = null,
+  ) => {
+    await runTurn(messageText, selection, agentId, false);
+  };
+
+  const handleRetry = () => {
+    if (streamError === null || isTyping) return;
+    const { messageText, selection, agentId } = streamError.request;
+    void runTurn(messageText, selection, agentId, true);
+  };
+
+  const dismissStreamError = () => {
+    setStreamError(null);
+    partialOnErrorRef.current = false;
   };
 
   const handleCitationClick = async (
@@ -308,9 +379,9 @@ export default function useChatMessaging({
     messagesLoading,
     isTyping,
     isStreaming,
+    streamError,
     streamingMessage,
-    streamingThinking,
-    thinkingDuration,
+    streamingActivities,
     quotaStatus,
     quotaWarning,
     quotaBlocked,
@@ -321,6 +392,8 @@ export default function useChatMessaging({
     messagesEndRef,
     handleChatScroll,
     handleSendMessage,
+    handleRetry,
+    dismissStreamError,
     handleCitationClick,
     handleStop,
     handleDocumentsConfirm,

@@ -21,9 +21,10 @@ export default function ThinkingBlock({ content, duration }: ThinkingBlockProps)
 
   if (typeof content !== 'string') return null;
 
-  const isThinking = duration === null || duration === undefined;
-  const durationText = formatDuration(duration);
   const hasContent = content.length > 0;
+  // Legacy history messages may carry thinking without a duration; show them as finished.
+  const isThinking = !hasContent && (duration === null || duration === undefined);
+  const durationText = formatDuration(duration);
   const canExpand = hasContent && !isThinking;
 
   return (
@@ -47,7 +48,9 @@ export default function ThinkingBlock({ content, duration }: ThinkingBlockProps)
             <ChevronRight
               className={`transition-transform duration-200 ${expanded ? 'rotate-90' : ''}`}
             />
-            <span className="opacity-70">Thinking in {durationText}</span>
+            <span className="opacity-70">
+              {durationText === null ? 'Thought' : `Thought for ${durationText}`}
+            </span>
           </>
         )}
       </Button>

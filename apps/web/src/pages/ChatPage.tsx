@@ -1,4 +1,6 @@
 import { useOutletContext } from 'react-router-dom';
+import { AlertCircle, RefreshCw } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import ChatMessage from '../components/chat/ChatMessage';
 import ChatInput from '../components/chat/ChatInput';
 import TypingIndicator from '../components/chat/TypingIndicator';
@@ -31,9 +33,9 @@ export default function ChatPage() {
     messagesLoading,
     isTyping,
     isStreaming,
+    streamError,
     streamingMessage,
-    streamingThinking,
-    thinkingDuration,
+    streamingActivities,
     selectedDocs,
     viewingDocument,
     setViewingDocument,
@@ -41,6 +43,8 @@ export default function ChatPage() {
     messagesEndRef,
     handleChatScroll,
     handleSendMessage,
+    handleRetry,
+    dismissStreamError,
     handleCitationClick,
     handleStop,
     handleDocumentsConfirm,
@@ -128,18 +132,58 @@ export default function ChatPage() {
                           onDocumentClick={handleCitationClick}
                         />
                       ))}
-                      {isTyping && !streamingMessage && !streamingThinking && <TypingIndicator />}
-                      {(streamingMessage || streamingThinking !== null) && (
+                      {isTyping && !streamingMessage && streamingActivities.length === 0 && (
+                        <TypingIndicator />
+                      )}
+                      {(streamingMessage || streamingActivities.length > 0) && (
                         <ChatMessage
                           message={{
                             role: 'assistant',
                             content: streamingMessage,
                             createdAt: new Date().toISOString(),
-                            thinking: streamingThinking,
-                            thinkingDuration: thinkingDuration,
+                            activities: streamingActivities,
                           }}
                           showTimestamp={false}
                         />
+                      )}
+                      {streamError && (
+                        <div
+                          role="alert"
+                          className="mb-6 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50/70 px-4 py-3 text-sm text-red-700"
+                        >
+                          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                          <div className="min-w-0 flex-1">
+                            <p className="font-medium">
+                              The assistant could not complete this response.
+                            </p>
+                            <p className="mt-0.5 break-words text-red-600/90">
+                              {streamError.message}
+                            </p>
+                          </div>
+                          <div className="flex shrink-0 items-center gap-1">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={handleRetry}
+                              disabled={isStreaming || isTyping}
+                              className="border-red-200 bg-white text-red-700 hover:bg-red-50 hover:text-red-800"
+                            >
+                              <RefreshCw />
+                              Retry
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="ghost"
+                              onClick={dismissStreamError}
+                              disabled={isStreaming || isTyping}
+                              className="text-red-600 hover:bg-red-100 hover:text-red-700"
+                            >
+                              Dismiss
+                            </Button>
+                          </div>
+                        </div>
                       )}
                       <div ref={messagesEndRef} />
                     </div>
