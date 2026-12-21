@@ -86,19 +86,19 @@ Tests live in `__tests__/` next to code (no scattered `*.test.ts`). tRPC middlew
 
 Mapped from the 7-layer table in Lobehub's `docs/development/basic/feature-development.mdx` — now matching almost 1:1:
 
-| Layer               | Mera location                     | Responsibility                                                      | Corresponding Lobehub                   |
-| ------------------- | --------------------------------- | ------------------------------------------------------------------- | ------------------------------------- |
-| Client service      | `apps/web/src/modules/<m>/api/`   | frontend logic, calls the tRPC client                               | `src/services/`                       |
+| Layer               | Mera location                     | Responsibility                                                       | Corresponding Lobehub                 |
+| ------------------- | --------------------------------- | -------------------------------------------------------------------- | ------------------------------------- |
+| Client service      | `apps/web/src/modules/<m>/api/`   | frontend logic, calls the tRPC client                                | `src/services/`                       |
 | HTTP middleware     | `apps/server/src/api/middleware/` | shared Hono middleware (requestId, cors, error, rate-limit, session) | `src/app/(backend)/middleware/`       |
-| WebAPI (Hono route) | `apps/server/src/api/webapi/`     | REST specifics: SSE, file, health, webhook                          | `src/app/(backend)/webapi/`           |
-| tRPC router         | `apps/server/src/api/trpc/`       | entry, validate, authorize, call service                            | `apps/server/src/routers/`            |
-| tRPC middleware     | `packages/trpc/src/middleware/`   | `userAuth`/`databaseError`/`upstreamError`                          | `packages/trpc/src/middleware/`       |
-| REST handler        | `@mera/openapi/src/controllers/`  | handler for public REST (route → controller)                        | `packages/openapi/src/controllers/`   |
-| Server service      | `apps/server/src/services/<cap>/` | business logic + DB access                                          | `apps/server/src/services/<domain>/`  |
-| Server module       | `apps/server/src/modules/`        | DB-free module                                                      | `apps/server/src/modules/`            |
-| Repository          | `packages/db/src/repositories/`   | complex queries, cross-table                                        | `packages/database/src/repositories/` |
-| DB model            | `packages/db/src/models/`         | single-table CRUD                                                   | `packages/database/src/models/`       |
-| Schema              | `packages/db/src/schemas/`        | Drizzle table definitions                                           | `packages/database/src/schemas/`      |
+| WebAPI (Hono route) | `apps/server/src/api/webapi/`     | REST specifics: SSE, file, health, webhook                           | `src/app/(backend)/webapi/`           |
+| tRPC router         | `apps/server/src/api/trpc/`       | entry, validate, authorize, call service                             | `apps/server/src/routers/`            |
+| tRPC middleware     | `packages/trpc/src/middleware/`   | `userAuth`/`databaseError`/`upstreamError`                           | `packages/trpc/src/middleware/`       |
+| REST handler        | `@mera/openapi/src/controllers/`  | handler for public REST (route → controller)                         | `packages/openapi/src/controllers/`   |
+| Server service      | `apps/server/src/services/<cap>/` | business logic + DB access                                           | `apps/server/src/services/<domain>/`  |
+| Server module       | `apps/server/src/modules/`        | DB-free module                                                       | `apps/server/src/modules/`            |
+| Repository          | `packages/db/src/repositories/`   | complex queries, cross-table                                         | `packages/database/src/repositories/` |
+| DB model            | `packages/db/src/models/`         | single-table CRUD                                                    | `packages/database/src/models/`       |
+| Schema              | `packages/db/src/schemas/`        | Drizzle table definitions                                            | `packages/database/src/schemas/`      |
 
 Lobehub **keeps the DB centralized** in `packages/database` and keeps routers/services in `apps/server`; Mera follows the same approach (only renaming the package to `packages/db`). The "capability" constraint is enforced by **folder naming convention** (`api/trpc/chat`, `services/chat`, `schemas` split by capability), not by splitting packages.
 
@@ -106,12 +106,12 @@ Lobehub **keeps the DB centralized** in `packages/database` and keeps routers/se
 
 A capability = a vertical slice spanning the standard folders by name:
 
-| Capability  | Routers               | Services              | Tables (packages/db/src/schemas)                                                                         |
-| ----------- | --------------------- | --------------------- | -------------------------------------------------------------------------------------------------------- |
-| `user`      | `api/trpc/user/`      | `services/user/`      | `users`*, `userSettings`                                                                                 |
-| `chat`      | `api/trpc/chat/`      | `services/chat/`      | `conversations`, `messages`                                                                              |
+| Capability  | Routers               | Services              | Tables (packages/db/src/schemas)                                                                          |
+| ----------- | --------------------- | --------------------- | --------------------------------------------------------------------------------------------------------- |
+| `user`      | `api/trpc/user/`      | `services/user/`      | `users`*, `userSettings`                                                                                  |
+| `chat`      | `api/trpc/chat/`      | `services/chat/`      | `conversations`, `messages`                                                                               |
 | `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents` (folder tree via `fileType='custom/folder'`), `files`/`globalFiles` (+ `chunks`/`embeddings`) |
-| `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ runtime tables)                                                                              |
+| `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ runtime tables)                                                                               |
 
 \* `users` is owned by the `user` domain; Better Auth reads/writes the same table through the shared schema.
 
@@ -183,11 +183,11 @@ All three are mounted in one Hono app at `apps/server/src/api/app.ts`. Beyond th
 
 Corresponds to Lobehub's `model-runtime`, including `fetch-sse` + `token-estimator` (not yet split out):
 
-| Subtree      | Role                                                                                                                                                                                                                                                                                       |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Subtree      | Role                                                                                                                                                                                                                                                                                                  |
+| ------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `core/`      | `ModelRuntime` (wrapper: lifecycle hooks, typed errors), `createOpenAICompatibleRuntime` + `createAnthropicCompatibleRuntime` (factories), `generateObject` (structured output via json_schema/tool call), `debug` (log namespace + raw dump), `stream`/`anthropicStream` (normalize chunks → events) |
-| `providers/` | **one folder per provider** `providers/<id>/index.ts`, declares `params` (endpoint, transport quirks) then exports the runtime factory variable (`openaiRuntime`, `anthropicRuntime`, …); map `ProviderId` → factory in `providers/index.ts`                                                             |
-| `errors/`    | `RuntimeError` + `RuntimeErrorType` + upstream error classification                                                                                                                                                                                                                                  |
+| `providers/` | **one folder per provider** `providers/<id>/index.ts`, declares `params` (endpoint, transport quirks) then exports the runtime factory variable (`openaiRuntime`, `anthropicRuntime`, …); map `ProviderId` → factory in `providers/index.ts`                                                          |
+| `errors/`    | `RuntimeError` + `RuntimeErrorType` + upstream error classification                                                                                                                                                                                                                                   |
 
 OpenAI-compatible is the default path (`createOpenAICompatibleRuntime`); providers that speak the **Anthropic Messages API** use `createAnthropicCompatibleRuntime` (Anthropic, and the Anthropic-compatible routes of DeepSeek/MiniMax/Moonshot/Kimi). Vendor quirks live in the provider folder's `params` following Lobehub's structure: `chatCompletion.handlePayload` to normalize the body before sending, `chatCompletion.excludeUsage`/`noUserId` for transport quirks, `constructorOptions.defaultHeaders` for vendor fixed headers, `models.parse`/`transform` for catalogs of a different shape, `errorType` to change auth error classification (`invalidAPIKey`) and business fallback (`bizError`; context/rate/5xx errors still keep their own types), `generateObject` (`useToolsCalling`, `handleSchema`, `handlePayload`), `debug` (`chatCompletion`/`generateObject` enable raw dump); `contextPreFlight` added later.
 
@@ -207,10 +207,10 @@ Principle: **does not** know HTTP, **does not** read DB, **does not** know tools
 
 Corresponds to Lobehub's `model-bank`: `ProviderCard` + `ModelCard`, zero SDK (web can read it without pulling in adapters).
 
-| Subtree             | Role                                                                                                                                             |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `const/provider.ts` | `ProviderId` — identifier key shared with the runtime                                                                                                |
-| `providers/`        | `ProviderCard`: id, name, `defaultBaseUrl`, `showModelFetcher`, api key url — currently OpenAI, Anthropic, DeepSeek, OpenRouter, Google, Ollama, vLLM  |
+| Subtree             | Role                                                                                                                                                              |
+| ------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `const/provider.ts` | `ProviderId` — identifier key shared with the runtime                                                                                                             |
+| `providers/`        | `ProviderCard`: id, name, `defaultBaseUrl`, `showModelFetcher`, api key url — currently OpenAI, Anthropic, DeepSeek, OpenRouter, Google, Ollama, vLLM             |
 | `models/`           | `ModelCard`: id, capabilities, `inputModalities`/`outputModalities`, context window, `maxOutput`, pricing (including `textInput_cacheRead`), `releasedAt`, `type` |
 
 Boundary: **card = description, factory = behavior**. The catalog does not import the runtime; the runtime only imports `ProviderId` (and looks up cards when pricing/limits are needed). Adding a provider = adding a card + one entry in `providerRuntimeFactories` — the compiler enforces it, since the map is typed `Record<ProviderId, AIModelRuntimeFactory>`.
@@ -221,17 +221,33 @@ Select/compress history, assemble system prompt + context before calling the mod
 
 ### `@mera/agent-runtime` — loop engine (runs for EVERY chat turn)
 
-Lobehub's `agent-runtime` pattern. The "brain" is `GeneralChatAgent` (decides the next step), the "engine" is `AgentRuntime` (executes instructions). No DB access.
+Task-based, Codex-style loop. The "brain" is `PrimaryAgent` (decides the next task), the "engine" is `AgentRuntime` (executes one task per step). No DB access.
 
-| Role                  | Contents                                                                                    |
-| --------------------- | -------------------------------------------------------------------------------------------- |
-| Plan–execute loop     | `call_llm` → (has tool_call?) → `call_tool`/`call_tools_batch` → load results → loop → `finish` |
-| Tool invocation       | via the **tool registry** (interface + registration); concrete tools provided by the service |
-| Human-in-the-loop     | approval gate before dangerous tools; pause/await approval                                   |
-| Step control          | step budget, timeout, max rounds, anti tool-loop                                             |
-| Context compression   | call `@mera/context` when the threshold is exceeded                                          |
-| Usage aggregation     | collect token/cost for the whole turn (per-call numbers supplied by `@mera/model-runtime`)   |
-| Multi-agent           | `GroupOrchestration`: supervisor + executor (later phase)                                   |
+| Folder       | Contents                                                                                                  |
+| ------------ | --------------------------------------------------------------------------------------------------------- |
+| `agents/`    | `PrimaryAgent` — stateless ReAct policy, guardrails, approval gate, tool execution mode                   |
+| `scheduler/` | `TaskScheduler` — runs tool jobs parallel (concurrency cap) or serial; reentrant, no deadlock             |
+| `executor/`  | `handleModelCall`, `handleToolCall`, `handleToolCallBatch`, `finish`, human-request executors, dispatcher |
+| `core/`      | `AgentRuntime`, `AgentState`, `AgentEvent`, `Agent` interface, ports, tool registry, messages             |
+| `task/`      | `AgentTask` union + task results (replaces LobeHub's `instruction`)                                       |
+| `loop/`      | `runAgentLoop` + stop reasons                                                                             |
+| `transport/` | placeholder note only; multi-host transport layer delayed until Mera has >1 host                          |
+
+| Role                 | Contents                                                                                                                                            |
+| -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Task loop            | `handle_model_call` → (has tool_calls?) → `handle_tool_call` / `handle_tool_call_batch` → loop → `finish`                                           |
+| Tasks                | `handle_model_call`, `handle_tool_call`, `handle_tool_call_batch`, `request_approval`, `request_prompt`, `request_select`, `finish`                 |
+| Subagent             | a normal tool registered by the host and executed through `handle_tool_call` / `handle_tool_call_batch` (later: dedicated spawn/wait tools)         |
+| Tool invocation      | via the **tool registry** (interface + registration); concrete tools provided by the service                                                        |
+| Tool retry / failure | optional `ToolRetryPolicy` on the tool transport; blocked, failed and non-retryable calls become error tool results so the model can recover        |
+| Batch tools          | `handleToolCallBatch` runs multiple calls through the scheduler (parallel or serial); results stay in model order                                   |
+| Async tools          | tool returns `status: 'pending'` → state parks in `waiting_for_async_tool` with `pendingToolBatch` → `resumeAsyncTool` merges results and continues |
+| Human-in-the-loop    | approval gate before dangerous tools; `waiting_for_human` + `resume`                                                                                |
+| Step control         | step budget, timeout, max rounds, anti tool-loop                                                                                                    |
+| Context compression  | inline in `handle_model_call` when the context port asks for it                                                                                     |
+| Usage aggregation    | collect token/cost for the whole turn (per-call numbers supplied by `@mera/model-runtime`)                                                          |
+| Events               | `AgentEvent` stream for UI (task start/end, text, reasoning, tool, tool_retry, tool_blocked, tool_pending, human, done, error)                      |
+| Multi-agent          | supervisor + executor via subagent tools (later phase)                                                                                              |
 
 No DB access; uses `@mera/model-runtime` to call models, `@mera/context` to build context, `@mera/prompts` templates. Contains no concrete tools.
 
@@ -275,54 +291,54 @@ Unlike LobeHub: LobeHub stores document–conversation relations in a table (`to
 
 ## 12. Lobehub → Mera directory mapping
 
-| Lobehub                                                   | Mera                                              | Notes                                                  |
-| --------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------ |
-| `apps/server/src/{routers,services,modules,utils}`        | `apps/server/src/{api,services,modules,utils}`    | routers grouped into `api/{trpc,webapi,rest}` by transport |
-| `src/` (Next + SPA)                                       | `apps/web/src/`                                   | frontend by `modules/` (no `features/`)                |
-| `src/app/(backend)/webapi`                                | `apps/server/src/api/webapi/`                     | Hono route replaces Next route handler                 |
-| `packages/database`                                       | `packages/db`                                     | renamed (schemas/models/repositories centralized)      |
-| `packages/trpc`                                           | `packages/trpc`                                   | keep                                                   |
-| `src/auth.ts` + `src/libs/better-auth/`                   | `packages/auth`                                   | Better Auth config + Drizzle adapter + client          |
-| `packages/types`                                          | `packages/types`                                  | keep                                                   |
-| `packages/const`                                          | `packages/const`                                  | keep                                                   |
-| `packages/utils`                                          | `packages/utils`                                  | keep                                                   |
-| `packages/file-loaders`                                   | `packages/file`                                   | document parsers                                       |
-| `server/modules/ContentChunk` (+`services/chunk`)         | `packages/rag` + `services/knowledge/pipeline.ts` | chunking + pipeline                                    |
-| `server/modules/S3`                                       | `apps/server/src/common/storage`                  | object storage adapter (local + R2)                    |
-| `packages/prompts`                                        | `packages/prompts`                                | keep                                                   |
+| Lobehub                                                   | Mera                                              | Notes                                                       |
+| --------------------------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
+| `apps/server/src/{routers,services,modules,utils}`        | `apps/server/src/{api,services,modules,utils}`    | routers grouped into `api/{trpc,webapi,rest}` by transport  |
+| `src/` (Next + SPA)                                       | `apps/web/src/`                                   | frontend by `modules/` (no `features/`)                     |
+| `src/app/(backend)/webapi`                                | `apps/server/src/api/webapi/`                     | Hono route replaces Next route handler                      |
+| `packages/database`                                       | `packages/db`                                     | renamed (schemas/models/repositories centralized)           |
+| `packages/trpc`                                           | `packages/trpc`                                   | keep                                                        |
+| `src/auth.ts` + `src/libs/better-auth/`                   | `packages/auth`                                   | Better Auth config + Drizzle adapter + client               |
+| `packages/types`                                          | `packages/types`                                  | keep                                                        |
+| `packages/const`                                          | `packages/const`                                  | keep                                                        |
+| `packages/utils`                                          | `packages/utils`                                  | keep                                                        |
+| `packages/file-loaders`                                   | `packages/file`                                   | document parsers                                            |
+| `server/modules/ContentChunk` (+`services/chunk`)         | `packages/rag` + `services/knowledge/pipeline.ts` | chunking + pipeline                                         |
+| `server/modules/S3`                                       | `apps/server/src/common/storage`                  | object storage adapter (local + R2)                         |
+| `packages/prompts`                                        | `packages/prompts`                                | keep                                                        |
 | `packages/model-runtime` (+`fetch-sse`,`token-estimator`) | `packages/model-runtime`                          | keep name; group `fetch-sse`/`token-estimator` into `core/` |
-| `packages/model-bank`                                     | `packages/model-catalog`                          | split out: static data, zero SDK                      |
-| `packages/context-engine`                                 | `packages/context`                                | split out from `ai`                                   |
-| `packages/agent-runtime`                                  | `packages/agent-runtime`                          | keep                                                   |
-| `packages/openapi` (+`sdk`)                               | `packages/openapi` (+`sdk` later)                 | keep                                                   |
-| `packages/business-server`                                | `apps/server/src/services/`                       | Mera doesn't need the cloud business split yet         |
-| `packages/app-config` + `packages/env`                    | `packages/config`                                 | merged                                                 |
-| path aliases `@/database/*`, `@/types/*`…                 | aliases `@mera/*`                                 | via root tsconfig                                      |
+| `packages/model-bank`                                     | `packages/model-catalog`                          | split out: static data, zero SDK                            |
+| `packages/context-engine`                                 | `packages/context`                                | split out from `ai`                                         |
+| `packages/agent-runtime`                                  | `packages/agent-runtime`                          | keep                                                        |
+| `packages/openapi` (+`sdk`)                               | `packages/openapi` (+`sdk` later)                 | keep                                                        |
+| `packages/business-server`                                | `apps/server/src/services/`                       | Mera doesn't need the cloud business split yet              |
+| `packages/app-config` + `packages/env`                    | `packages/config`                                 | merged                                                      |
+| path aliases `@/database/*`, `@/types/*`…                 | aliases `@mera/*`                                 | via root tsconfig                                           |
 
 ## 13. Migration roadmap
 
-| Phase | Work                                                                                                                                               | Verification gate                           |
-| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| 1     | Rewrite `docs/conventions.md` + `REPO-RULES.md` following Lobehub; align this document                                                             | consistent docs                             |
+| Phase | Work                                                                                                                                              | Verification gate                            |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| 1     | Rewrite `docs/conventions.md` + `REPO-RULES.md` following Lobehub; align this document                                                            | consistent docs                              |
 | 2     | ✅ Scaffold pnpm workspaces + tsconfig aliases; move `src/`→`apps/web`, `backend/`→`apps/server`, `shared/`→`packages/types`; switch host to Hono | `pnpm -r typecheck` + web/server build green |
-| 3     | `packages/db` + `packages/config`; extract schema/model/repository from modules into packages                                                       | existing DB tests pass                      |
-| 4     | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*`                                         | `user` router runs end-to-end via client    |
-| 5     | ✅ Migrate each capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services)                                                         | capability spec green after each            |
-| 6     | ✅ `packages/openapi`: Public REST `/api/v1` (health/me/conversations/messages)                                                                    | OpenAPI 3.1 spec + e2e with API key         |
-| 7     | ✅ Clean up old Express controllers (Hono keeps everything)                                                                                        | `pnpm -r typecheck` + tests green           |
+| 3     | `packages/db` + `packages/config`; extract schema/model/repository from modules into packages                                                     | existing DB tests pass                       |
+| 4     | ✅ `packages/auth` (Better Auth) + `packages/trpc`: init/context/middleware; mount `/trpc` + `/api/auth/*`                                        | `user` router runs end-to-end via client     |
+| 5     | ✅ Migrate each capability: **user ✅ chat ✅ knowledge ✅ agent ✅** (routers + services)                                                        | capability spec green after each             |
+| 6     | ✅ `packages/openapi`: Public REST `/api/v1` (health/me/conversations/messages)                                                                   | OpenAPI 3.1 spec + e2e with API key          |
+| 7     | ✅ Clean up old Express controllers (Hono keeps everything)                                                                                       | `pnpm -r typecheck` + tests green            |
 
 ### User Memory (post-migration feature — run by stage, see §3.6 data-model)
 
-| Stage | Work                                                                                                       | Verification gate |
-| ----- | ---------------------------------------------------------------------------------------------------------- | ----------- |
-| M1    | Core schema: `userMemories` + `userMemoryOperations` + HNSW index                                          | ✅          |
-| M2    | Structure layer: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅          |
-| M3    | Persona: `userMemoryPersonaDocuments` + histories                                                          | ✅          |
-| M4    | `services/memory`: extract / consolidate / recall / entity-resolve                                         | ✅          |
-| M5    | Hook recall into `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn)                  | ✅          |
-| M6    | Router `memory.*` + review queue                                                                           | ✅          |
-| M7    | Settings (`user_settings.memory` + `agents.chatConfig.memoryEnabled`) + panel `modules/memory`             | ✅          |
-| M8    | Tests + e2e + docs update                                                                                  | ✅          |
+| Stage | Work                                                                                                          | Verification gate |
+| ----- | ------------------------------------------------------------------------------------------------------------- | ----------------- |
+| M1    | Core schema: `userMemories` + `userMemoryOperations` + HNSW index                                             | ✅                |
+| M2    | Structure layer: identities / preferences / activities / contexts / dossiers / entities / entityNames / edges | ✅                |
+| M3    | Persona: `userMemoryPersonaDocuments` + histories                                                             | ✅                |
+| M4    | `services/memory`: extract / consolidate / recall / entity-resolve                                            | ✅                |
+| M5    | Hook recall into `@mera/context` + `AgentRuntimeConfig.memoryContext` (chat + agent turn)                     | ✅                |
+| M6    | Router `memory.*` + review queue                                                                              | ✅                |
+| M7    | Settings (`user_settings.memory` + `agents.chatConfig.memoryEnabled`) + panel `modules/memory`                | ✅                |
+| M8    | Tests + e2e + docs update                                                                                     | ✅                |
 
 Memory recall runs when the user enables memory, or the conversation's agent enables it (`chatConfig.memoryEnabled`).
 Extraction runs in the background via the async router after the chat turn when the user has enabled it; it also resolves entities and writes
@@ -351,20 +367,20 @@ Lobehub is an **architecture reference**, not a package source. Mera **does not 
 
 ### Patterns to learn and apply
 
-| Source (Lobehub)                              | Pattern                                                                                                            | Mera builds                                             |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------- |
-| `apps/server/src/{routers,services,modules}` | thin router + service logic + DB-free module                                                                      | `apps/server/src/{api,services,modules}`                |
-| `packages/trpc`                              | `initTRPC` once; context contains auth/db/service; middleware `userAuth`/`databaseError`/`upstreamError`           | `packages/trpc`                                         |
+| Source (Lobehub)                             | Pattern                                                                                                                 | Mera builds                                             |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `apps/server/src/{routers,services,modules}` | thin router + service logic + DB-free module                                                                            | `apps/server/src/{api,services,modules}`                |
+| `packages/trpc`                              | `initTRPC` once; context contains auth/db/service; middleware `userAuth`/`databaseError`/`upstreamError`                | `packages/trpc`                                         |
 | `src/libs/better-auth` + `src/auth.ts`       | Better Auth `defineConfig` + `drizzleAdapter` (shared schema) + plugins; `userAuth` middleware only checks `ctx.userId` | `packages/auth`                                         |
-| `packages/database`                          | split schema / model (single-table CRUD) / repository (cross-table)                                                | `packages/db`                                           |
-| `packages/model-runtime`                     | one adapter per LLM vendor behind a common interface (`AIModelRuntime`), stateless                                | `packages/model-runtime`                                |
-| `packages/model-bank`                        | static provider/model registry, separated from behavior                                                             | `packages/model-catalog`                                |
-| `packages/agent-runtime`                     | plan–execute state machine, tool call, human-in-the-loop                                                           | `packages/agent-runtime`                                |
-| `packages/context-engine`                    | context processing pipeline (select/compress history)                                                              | `packages/context`                                      |
-| `packages/token-estimator`                   | token estimation per provider                                                                                      | `packages/model-runtime` (not split yet)                |
-| `packages/fetch-sse`                         | SSE streaming                                                                                                      | `packages/model-runtime` (`core/stream`) / `api/webapi` |
-| `packages/file-loaders`                      | document parser separated from OCR                                                                                 | `@mera/file` (new) / knowledge service                  |
-| `packages/openapi`                           | Hono app + generated OpenAPI spec, API key auth                                                                     | `packages/openapi`                                      |
+| `packages/database`                          | split schema / model (single-table CRUD) / repository (cross-table)                                                     | `packages/db`                                           |
+| `packages/model-runtime`                     | one adapter per LLM vendor behind a common interface (`AIModelRuntime`), stateless                                      | `packages/model-runtime`                                |
+| `packages/model-bank`                        | static provider/model registry, separated from behavior                                                                 | `packages/model-catalog`                                |
+| `packages/agent-runtime`                     | plan–execute state machine, tool call, human-in-the-loop                                                                | `packages/agent-runtime`                                |
+| `packages/context-engine`                    | context processing pipeline (select/compress history)                                                                   | `packages/context`                                      |
+| `packages/token-estimator`                   | token estimation per provider                                                                                           | `packages/model-runtime` (not split yet)                |
+| `packages/fetch-sse`                         | SSE streaming                                                                                                           | `packages/model-runtime` (`core/stream`) / `api/webapi` |
+| `packages/file-loaders`                      | document parser separated from OCR                                                                                      | `@mera/file` (new) / knowledge service                  |
+| `packages/openapi`                           | Hono app + generated OpenAPI spec, API key auth                                                                         | `packages/openapi`                                      |
 
 ### Docs worth reading in their repo
 
