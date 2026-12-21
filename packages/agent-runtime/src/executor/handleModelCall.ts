@@ -27,6 +27,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function abortError(signal: AbortSignal): Error {
+  const reason: unknown = signal.reason;
+  if (reason instanceof Error) return reason;
+  const error = new Error(typeof reason === 'string' ? reason : 'aborted');
+  error.name = 'AbortError';
+  return error;
+}
+
 function defaultContext(ctx: ExecutorContext): ContextBuildResult {
   return {
     messages: ctx.state.messages,
@@ -159,6 +167,11 @@ export const handleModelCall: Executor = async (task, ctx) => {
   let lastError: unknown;
 
   const runAttempt = async (): Promise<void> => {
+    const signal = ctx.stepContext.signal;
+    const throwIfAborted = (): void => {
+      if (signal?.aborted === true) throw abortError(signal);
+    };
+    throwIfAborted();
     ctx.recordLlmAttempt();
     attempts += 1;
     let text = '';
@@ -170,32 +183,31 @@ export const handleModelCall: Executor = async (task, ctx) => {
     const stream = llm.stream(request, {
       operationId: ctx.host.operation.operationId,
       stepIndex: ctx.stepContext.step,
-      ...(ctx.stepContext.signal === undefined ? {} : { signal: ctx.stepContext.signal }),
+      ...(signal === undefined ? {} : { signal }),
     });
 
     for await (const event of stream) {
+      throwIfAborted();
       switch (event.type) {
         case 'text':
+          if (event.data === '') break;
           if (!anyChunk) {
             anyChunk = true;
             trace?.onFirstChunk();
           }
           text += event.data;
-          if (event.data !== '') await ctx.emit({ type: 'text', text: event.data });
+          await ctx.emit({ type: 'text', text: event.data });
           break;
         case 'reasoning':
+          if (event.data === '') break;
           if (!anyChunk) {
             anyChunk = true;
             trace?.onFirstChunk();
           }
           reasoning += event.data;
-          if (event.data !== '') await ctx.emit({ type: 'reasoning', text: event.data });
+          await ctx.emit({ type: 'reasoning', text: event.data });
           break;
         case 'tool_calls':
-          if (!anyChunk && event.data.length > 0) {
-            anyChunk = true;
-            trace?.onFirstChunk();
-          }
           accumulateToolCalls(event.data, toolChunkMap);
           break;
         case 'usage':
@@ -206,6 +218,7 @@ export const handleModelCall: Executor = async (task, ctx) => {
           break;
       }
     }
+    throwIfAborted();
 
     attemptResult = {
       finishReason,
@@ -237,6 +250,7 @@ export const handleModelCall: Executor = async (task, ctx) => {
         lastError = error;
         const canRetry =
           !anyChunk &&
+          ctx.stepContext.signal?.aborted !== true &&
           attempts < maxAttempts &&
           (await (llm.retryPolicy?.shouldRetry?.(error, attempts) ?? true));
         if (!canRetry) break;
