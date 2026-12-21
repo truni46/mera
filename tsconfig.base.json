@@ -28,6 +28,7 @@
       "@mera/rag": ["./packages/rag/src"],
       "@mera/prompts": ["./packages/prompts/src"],
       "@mera/agent-runtime": ["./packages/agent-runtime/src"],
+      "@mera/builtin-tools": ["./packages/builtin-tools/src"],
       "@mera/openapi": ["./packages/openapi/src"]
     }
   }

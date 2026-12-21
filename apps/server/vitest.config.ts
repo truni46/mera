@@ -17,6 +17,13 @@ export default defineConfig({
       '@mera/model-runtime': fileURLToPath(
         new URL('../../packages/model-runtime/src', import.meta.url),
       ),
+      '@mera/agent-runtime': fileURLToPath(
+        new URL('../../packages/agent-runtime/src', import.meta.url),
+      ),
+      '@mera/builtin-tools': fileURLToPath(
+        new URL('../../packages/builtin-tools/src', import.meta.url),
+      ),
+      '@mera/prompts': fileURLToPath(new URL('../../packages/prompts/src', import.meta.url)),
       '@mera/observability': fileURLToPath(
         new URL('../../packages/observability/src', import.meta.url),
       ),

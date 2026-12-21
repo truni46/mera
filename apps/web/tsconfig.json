@@ -12,6 +12,8 @@
       "@mera/db": ["../../packages/db/src"],
       "@mera/trpc": ["../../packages/trpc/src"],
       "@mera/trpc/client": ["../../packages/trpc/src/client.ts"],
+      "@mera/agent-runtime": ["../../packages/agent-runtime/src"],
+      "@mera/builtin-tools": ["../../packages/builtin-tools/src"],
       "@mera/server/*": ["../../apps/server/src/*"]
     },
     "allowImportingTsExtensions": true,
