@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.2.0](https://github.com/truni46/mera/compare/v0.1.2...v0.2.0) (2026-12-21)
+
+### Features
+
+* **agent-runtime:** add subagent, handoff, and orchestrator runtimes ([516f0af](https://github.com/truni46/mera/commit/516f0af3678e3417b6c8324a02eddfef26abf337))
+* **agent-runtime:** rewrite runtime with task loop and tool batches ([8c88a4c](https://github.com/truni46/mera/commit/8c88a4c1f13751bf99397e18ee062dc8e7f066bb))
+* **builtin-tools:** add calculator tool package ([dc398d1](https://github.com/truni46/mera/commit/dc398d170b09e14dba21a36a507c6513c43dae19))
+* **chat:** stream assistant activity timeline and retryable errors ([43ddf56](https://github.com/truni46/mera/commit/43ddf56ad357d3a05ac6cf091dc45297fcd99ed7))
+* **server:** integrate @mera/agent-runtime for agent and memory ([6431abf](https://github.com/truni46/mera/commit/6431abf757144e2876f16fe2ea2962c8121d8c50))
+* **web:** show chat activity timeline and inline retry errors ([258cf59](https://github.com/truni46/mera/commit/258cf59b2d8ffe708375dfa9d4e8f8d631b5937e))
+
+### Bug Fixes
+
+* **agent-runtime:** harden streaming retries and abort handling ([d3c9198](https://github.com/truni46/mera/commit/d3c9198a4e4dfde884517bc5e2fd570d3d739ad1))
+* **model-runtime:** preserve Gemini thought signatures on tool calls ([96232f8](https://github.com/truni46/mera/commit/96232f853f168920db4679a7b3c9836d21017892))
+
 ## [0.1.2](https://github.com/truni46/mera/compare/v0.1.1...v0.1.2) (2026-12-15)
 
 ### Bug Fixes
