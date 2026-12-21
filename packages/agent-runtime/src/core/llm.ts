@@ -24,6 +24,8 @@ export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
 
 export interface LLMToolCallChunk {
   arguments?: string;
+  /** Opaque provider metadata captured with the chunk and echoed back later. */
+  extraContent?: Record<string, unknown>;
   id?: string;
   /** Position within one assistant turn, not across turns. */
   index: number;

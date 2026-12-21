@@ -4,6 +4,8 @@ export type ChatRole = 'assistant' | 'system' | 'tool' | 'user';
 
 export interface ChatToolCall {
   arguments: string;
+  /** Opaque provider metadata echoed back on the next turn (e.g. Gemini thought signatures). */
+  extraContent?: Record<string, unknown>;
   id: string;
   name: string;
 }
@@ -29,10 +31,7 @@ export interface ChatToolDefinition {
  * Anthropic's `required` is its `any`, for example.
  */
 export type ChatToolChoice =
-  | 'auto'
-  | 'none'
-  | 'required'
-  | { function: { name: string }; type: 'function' };
+  'auto' | 'none' | 'required' | { function: { name: string }; type: 'function' };
 
 /** Provider-neutral output constraint. Providers that lack JSON mode may ignore it. */
 export interface ChatResponseFormat {
@@ -77,6 +76,8 @@ export interface ChatPayload {
 /** Provider tool-call deltas; the caller accumulates them by `index`. */
 export interface ChatToolCallChunk {
   arguments?: string;
+  /** Opaque provider metadata captured with the chunk and echoed back later. */
+  extraContent?: Record<string, unknown>;
   id?: string;
   /** Position within one assistant turn, not across turns. */
   index: number;

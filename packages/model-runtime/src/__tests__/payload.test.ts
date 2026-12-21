@@ -69,6 +69,43 @@ describe('OpenAI payload normalization', () => {
     });
   });
 
+  it('echoes tool call provider metadata back on the next turn', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(ProviderId.OpenAI).chat({
+        messages: [
+          {
+            content: '',
+            role: 'assistant',
+            toolCalls: [
+              {
+                arguments: '{}',
+                extraContent: { google: { thought_signature: 'sig-1' } },
+                id: 'call-1',
+                name: 'calculator',
+              },
+            ],
+          },
+          { content: '4', role: 'tool', toolCallId: 'call-1' },
+        ],
+        model: 'm',
+      }),
+    );
+
+    const { body } = lastBody(fetchMock);
+    const messages = body.messages as {
+      role: string;
+      tool_calls?: { extra_content?: Record<string, unknown> }[];
+    }[];
+    expect(messages[0]?.tool_calls?.[0]?.extra_content).toEqual({
+      google: { thought_signature: 'sig-1' },
+    });
+  });
+
   it('drops transport fields the factory opts out of', async () => {
     const fetchMock = vi.fn(
       async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),

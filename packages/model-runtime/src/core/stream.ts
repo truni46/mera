@@ -14,6 +14,7 @@ interface OpenAIChunk {
       content?: string | null;
       reasoning_content?: string | null;
       tool_calls?: {
+        extra_content?: Record<string, unknown>;
         function?: { arguments?: string; name?: string };
         id?: string;
         index?: number;
@@ -37,6 +38,7 @@ const toToolCallChunks = (
 ): ChatToolCallChunk[] =>
   (toolCalls ?? []).map((call, position) => ({
     arguments: call.function?.arguments,
+    ...(call.extra_content === undefined ? {} : { extraContent: call.extra_content }),
     id: call.id,
     index: call.index ?? position,
     name: call.function?.name,

@@ -35,7 +35,12 @@ interface OpenAIMessage {
   content: string;
   role: string;
   tool_call_id?: string;
-  tool_calls?: { function: { arguments: string; name: string }; id: string; type: 'function' }[];
+  tool_calls?: {
+    extra_content?: Record<string, unknown>;
+    function: { arguments: string; name: string };
+    id: string;
+    type: 'function';
+  }[];
 }
 
 interface OpenAIResponseFormat {
@@ -85,6 +90,7 @@ const toOpenAIMessages = (messages: ChatMessage[]): OpenAIMessage[] =>
     ...(message.toolCalls?.length
       ? {
           tool_calls: message.toolCalls.map((call) => ({
+            ...(call.extraContent === undefined ? {} : { extra_content: call.extraContent }),
             function: { arguments: call.arguments, name: call.name },
             id: call.id,
             type: 'function' as const,

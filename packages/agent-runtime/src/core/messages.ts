@@ -55,6 +55,7 @@ export function buildAssistantMessage(input: {
       id: call.id,
       name: call.name,
       args: call.args,
+      ...(call.extraContent === undefined ? {} : { extraContent: call.extraContent }),
     });
   }
   return { role: 'assistant', content: parts };

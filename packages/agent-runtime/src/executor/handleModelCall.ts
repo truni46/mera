@@ -11,6 +11,7 @@ const MAX_COMPRESSION_ATTEMPTS = 2;
 
 interface PendingToolCall {
   arguments: string;
+  extraContent?: Record<string, unknown>;
   id: string;
   name: string;
 }
@@ -78,6 +79,9 @@ function accumulateToolCalls(
     if (chunk.id !== undefined && chunk.id !== '') current.id = chunk.id;
     if (chunk.name !== undefined && chunk.name !== '') current.name = chunk.name;
     if (chunk.arguments !== undefined) current.arguments += chunk.arguments;
+    if (chunk.extraContent !== undefined) {
+      current.extraContent = { ...current.extraContent, ...chunk.extraContent };
+    }
     map.set(chunk.index, current);
   }
 }
@@ -90,6 +94,7 @@ function finalizeToolCalls(map: Map<number, PendingToolCall>): ToolCall[] {
       id: value.id === '' ? `call_${index}` : value.id,
       name: value.name,
       args: parseToolArguments(value.arguments),
+      ...(value.extraContent === undefined ? {} : { extraContent: value.extraContent }),
     }));
 }
 

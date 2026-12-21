@@ -31,6 +31,8 @@ export interface ToolCallPart {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /** Opaque provider metadata echoed back with the tool call on later turns. */
+  extraContent?: Record<string, unknown>;
 }
 
 export interface ToolResultPart {
@@ -60,6 +62,8 @@ export interface ToolCall {
   id: string;
   name: string;
   args: Record<string, unknown>;
+  /** Opaque provider metadata captured from the model response. */
+  extraContent?: Record<string, unknown>;
 }
 
 /** A tool call paired with the output it produced. */

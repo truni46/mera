@@ -66,6 +66,48 @@ describe('ModelRuntime.chat', () => {
     });
   });
 
+  it('preserves provider tool-call metadata from the stream', async () => {
+    const body = sse({
+      choices: [
+        {
+          delta: {
+            tool_calls: [
+              {
+                extra_content: { google: { thought_signature: 'sig-1' } },
+                function: { arguments: '{}', name: 'calculator' },
+                id: 'call-1',
+                index: 0,
+                type: 'function',
+              },
+            ],
+          },
+          finish_reason: 'tool_calls',
+        },
+      ],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
+
+    const events = await collect(
+      await createRuntime().chat({ messages: [{ content: 'hi', role: 'user' }], model: 'm' }),
+    );
+
+    expect(events.find((event) => event.type === 'tool_calls')).toEqual({
+      data: [
+        {
+          arguments: '{}',
+          extraContent: { google: { thought_signature: 'sig-1' } },
+          id: 'call-1',
+          index: 0,
+          name: 'calculator',
+        },
+      ],
+      type: 'tool_calls',
+    });
+  });
+
   it('maps a rejected key to InvalidApiKey', async () => {
     vi.stubGlobal(
       'fetch',
