@@ -10,16 +10,10 @@ import {
   type UpdateAgentInput,
 } from '@mera/db';
 import type { Agent } from '@mera/types';
+import type { AgentMessage, KnowledgeSource } from '@mera/agent-runtime';
 import { ApiError } from '../../common/errors';
-import {
-  runAgent,
-  streamAgent,
-  type AgentEvent,
-  type AgentMessage,
-  type AgentRuntimeConfig,
-  type KnowledgeSource,
-} from '../../modules/agent-runtime';
-import { chatModelFor } from '../aiProvider';
+import { runAgent, streamAgent } from '../../integrations/agent-runtime';
+import type { ServerAgentEvent } from '../../integrations/agent-runtime';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { memoryFor } from '../memory';
 
@@ -69,24 +63,6 @@ export interface TurnRequest {
   documentIds?: string[];
 }
 
-function modelFor(db: Database, authorId: string, agent: Agent) {
-  return chatModelFor(db, authorId, agent.provider, agent.model, agent.modelParameters ?? {});
-}
-
-function runtimeConfig(
-  agent: Agent,
-  knowledgeContext?: string,
-  memoryContext?: string,
-): AgentRuntimeConfig {
-  return {
-    instructions: agent.instructions,
-    tools: agent.tools ?? [],
-    recursionLimit: agent.recursionLimit ?? undefined,
-    knowledgeContext,
-    memoryContext,
-  };
-}
-
 /** Retrieves the attached documents' chunks and renders them for the system prompt. */
 async function knowledgeFor(
   db: Database,
@@ -132,10 +108,20 @@ export async function runTurn(
     agentMemoryEnabled: agent.memoryEnabled ?? null,
   });
   const result = await runAgent(
-    await modelFor(db, authorId, agent),
-    runtimeConfig(agent, context, memoryContext),
+    {
+      db,
+      userId: authorId,
+      provider: agent.provider,
+      model: agent.model,
+      modelParameters: agent.modelParameters ?? {},
+      instructions: agent.instructions,
+      tools: agent.tools ?? [],
+      recursionLimit: agent.recursionLimit ?? undefined,
+      knowledgeContext: context,
+      memoryContext,
+      agentId: agent.id,
+    },
     { input: request.input, history: request.history ?? [] },
-    { agentId: agent.id, model: agent.model, provider: agent.provider },
   );
   return { content: result.content, steps: result.steps, sources };
 }
@@ -145,7 +131,7 @@ export async function* streamTurn(
   agentId: string,
   authorId: string,
   request: TurnRequest,
-): AsyncGenerator<AgentEvent> {
+): AsyncGenerator<ServerAgentEvent> {
   const agent = await requireAgent(db, agentId, authorId);
   const { context, sources } = await knowledgeFor(db, authorId, request);
   const memoryContext = await memoryFor(db, authorId, request.input, {
@@ -153,10 +139,20 @@ export async function* streamTurn(
   });
 
   for await (const event of streamAgent(
-    await modelFor(db, authorId, agent),
-    runtimeConfig(agent, context, memoryContext),
+    {
+      db,
+      userId: authorId,
+      provider: agent.provider,
+      model: agent.model,
+      modelParameters: agent.modelParameters ?? {},
+      instructions: agent.instructions,
+      tools: agent.tools ?? [],
+      recursionLimit: agent.recursionLimit ?? undefined,
+      knowledgeContext: context,
+      memoryContext,
+      agentId: agent.id,
+    },
     { input: request.input, history: request.history ?? [] },
-    { agentId: agent.id, model: agent.model, provider: agent.provider },
   )) {
     yield event.type === 'done' ? { ...event, sources } : event;
   }

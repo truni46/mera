@@ -8,13 +8,15 @@ import {
 } from '@mera/db';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { logger } from '@mera/config';
-import type { ModelInfo } from '@mera/model-runtime';
+import { getProviderCard } from '@mera/model-catalog';
+import { ModelRuntime, type ModelInfo } from '@mera/model-runtime';
 import type { ModelCatalogResponse } from '@mera/types';
 import { decryptSecret, encryptSecret, maskSecret } from '../../common/crypto';
 import {
   createChatModel,
   isLocalProvider,
   isSupportedProvider,
+  providerEndpoint,
   SUPPORTED_PROVIDERS,
   type Provider,
 } from '../../integrations/ai/model';
@@ -210,6 +212,36 @@ export async function hasChatCredential(
 ): Promise<boolean> {
   if (isLocalProvider(provider)) return true;
   return (await findAiProvider(db, userId, provider)) !== null;
+}
+
+/**
+ * Builds a chat runtime with the user's own key. Nothing falls back to the
+ * deployment environment, so a missing key is a user-facing configuration error.
+ */
+export async function modelRuntimeFor(
+  db: Database,
+  userId: string,
+  provider: string,
+): Promise<ModelRuntime> {
+  if (!isSupportedProvider(provider)) {
+    throw new Error(`Unsupported provider: ${provider}`);
+  }
+  const credential = await credentialFor(db, userId, provider);
+  if (credential === null && !isLocalProvider(provider)) {
+    throw new Error(`No API key saved for ${provider}. Add one in Settings > Providers.`);
+  }
+  const baseUrl =
+    credential?.baseUrl ??
+    providerEndpoint(provider) ??
+    getProviderCard(CATALOG_PROVIDER[provider])?.defaultBaseUrl;
+  if (baseUrl === undefined) {
+    throw new Error(`No endpoint configured for ${provider}`);
+  }
+  return ModelRuntime.create({
+    provider: CATALOG_PROVIDER[provider],
+    apiKey: credential?.apiKey ?? '',
+    baseUrl,
+  });
 }
 
 /**

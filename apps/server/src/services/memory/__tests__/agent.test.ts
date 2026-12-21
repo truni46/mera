@@ -22,10 +22,12 @@ import { createMemoryToolRegistry } from '../agent';
 const db = {} as never;
 let registry: ReturnType<typeof createMemoryToolRegistry>;
 
-function run(name: string, args: Record<string, unknown> = {}): Promise<string> {
+async function run(name: string, args: Record<string, unknown> = {}): Promise<string> {
   const tool = registry.get(name);
   if (tool === undefined) throw new Error(`missing tool ${name}`);
-  return tool.execute(args);
+  const result = await tool.execute(args);
+  if (typeof result !== 'string') throw new Error(`tool ${name} returned a non-string result`);
+  return result;
 }
 
 beforeEach(() => {

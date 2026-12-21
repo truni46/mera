@@ -3,7 +3,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
-import { agentMessageSchema } from '../../../modules/agent-runtime';
+import { agentMessageSchema } from '../../../integrations/agent-runtime';
 import { streamMemoryAgent } from '../../../services/memory';
 import { agentEventFrame } from '../frame';
 
@@ -29,7 +29,8 @@ memoryWebapi.post('/chat', async (c) => {
   return streamSSE(c, async (stream) => {
     try {
       for await (const event of streamMemoryAgent(db, session.user.id, parsed.data)) {
-        await stream.writeSSE({ data: JSON.stringify(agentEventFrame(event)) });
+        const frame = agentEventFrame(event);
+        if (frame !== undefined) await stream.writeSSE({ data: JSON.stringify(frame) });
       }
     } catch (error) {
       await stream.writeSSE({ data: JSON.stringify({ error: (error as Error).message }) });

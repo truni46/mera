@@ -3,7 +3,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
-import { agentMessageSchema } from '../../../modules/agent-runtime';
+import { agentMessageSchema } from '../../../integrations/agent-runtime';
 import { agentEventFrame as toFrame } from '../frame';
 import { runTurn, streamTurn } from '../../../services/agent';
 
@@ -45,7 +45,8 @@ agentWebapi.post('/:agentId/stream', async (c) => {
         session.user.id,
         parsed.data,
       )) {
-        await stream.writeSSE({ data: JSON.stringify(toFrame(event)) });
+        const frame = toFrame(event);
+        if (frame !== undefined) await stream.writeSSE({ data: JSON.stringify(frame) });
       }
     } catch (error) {
       await stream.writeSSE({ data: JSON.stringify({ error: (error as Error).message }) });

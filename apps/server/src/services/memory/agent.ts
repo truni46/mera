@@ -9,13 +9,9 @@ import {
   type Database,
 } from '@mera/db';
 import { MEMORY_AGENT_SYSTEM_PROMPT } from '@mera/prompts';
-import {
-  streamAgent,
-  ToolRegistry,
-  type AgentEvent,
-  type AgentMessage,
-} from '../../modules/agent-runtime';
-import { chatModelFor } from '../aiProvider';
+import { ToolRegistry } from '@mera/agent-runtime';
+import type { AgentEvent, AgentMessage } from '@mera/agent-runtime';
+import { streamAgent } from '../../integrations/agent-runtime';
 import { getEmbeddingClient } from '../../integrations/ai/embeddings';
 import { recallMemories } from './recall';
 
@@ -215,15 +211,19 @@ export async function* streamMemoryAgent(
   userId: string,
   request: MemoryAgentRequest,
 ): AsyncGenerator<AgentEvent> {
-  const model = await chatModelFor(db, userId, env.llm.provider, env.llm.model);
+  const registry = createMemoryToolRegistry(db, userId);
   yield* streamAgent(
-    model,
     {
+      db,
+      userId,
+      provider: env.llm.provider,
+      model: env.llm.model,
       instructions: MEMORY_AGENT_SYSTEM_PROMPT,
-      registry: createMemoryToolRegistry(db, userId),
+      registry,
+      tools: registry.list().map((tool) => tool.name),
       recursionLimit: RECURSION_LIMIT,
+      agentId: 'memory-agent',
     },
     { input: request.input, history: request.history ?? [] },
-    { agentId: 'memory-agent', model: env.llm.model, provider: env.llm.provider },
   );
 }

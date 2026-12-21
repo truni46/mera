@@ -8,11 +8,7 @@ vi.mock('@mera/db', () => ({
   updateAgentById: vi.fn(),
 }));
 
-vi.mock('../../aiProvider', () => ({
-  chatModelFor: vi.fn(async () => ({})),
-}));
-
-vi.mock('../../../modules/agent-runtime', () => ({
+vi.mock('../../../integrations/agent-runtime', () => ({
   runAgent: vi.fn(),
   streamAgent: vi.fn(),
 }));
@@ -22,7 +18,7 @@ vi.mock('../../knowledge/retrieval', () => ({
 }));
 
 import * as repo from '@mera/db';
-import * as runtime from '../../../modules/agent-runtime';
+import * as runtime from '../../../integrations/agent-runtime';
 import * as retrieval from '../../knowledge/retrieval';
 import {
   createAgent,
@@ -118,7 +114,7 @@ describe('runTurn', () => {
       documentIds: ['d1'],
     });
     expect(result.sources).toEqual([{ filename: 'notes.md', pageIndex: 0, score: 0.8 }]);
-    const config = vi.mocked(runtime.runAgent).mock.calls[0]?.[1];
+    const config = vi.mocked(runtime.runAgent).mock.calls[0]?.[0];
     expect(config?.knowledgeContext).toContain('alpha');
   });
 
