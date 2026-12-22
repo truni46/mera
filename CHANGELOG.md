@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/truni46/mera/compare/v0.2.0...v0.3.0) (2026-12-22)
+
+### Features
+
+* **agent:** wire tool runtime, approval flow, and background jobs ([73fe23a](https://github.com/truni46/mera/commit/73fe23ae31b3fef20bf444892fe79e38b21096c3))
+* **connectors:** add native OAuth connectors and MCP client ([c6eaf4f](https://github.com/truni46/mera/commit/c6eaf4f9622c6d4f928acb06d3541b31ff7a5cda))
+* **marketplace:** add MCP registry sync and install flow ([31151e7](https://github.com/truni46/mera/commit/31151e7b181e2f630bb9428841518b2db5a3ee66))
+* **model-runtime:** add reasoning metadata and provider effort handling ([e92df90](https://github.com/truni46/mera/commit/e92df909b62b05daae8e14000ebd3cbcf89f40e9))
+* **tools:** add unified tool layer with filesystem and discovery builtins ([7d35d42](https://github.com/truni46/mera/commit/7d35d426dcc5373ec73e8024f5b9c02c796b3d81))
+* **web:** add connectors and marketplace settings panels ([245b029](https://github.com/truni46/mera/commit/245b0294940ebf86d143bda0765af69650bb883e))
+* **web:** render chat math with KaTeX ([c3cc2ce](https://github.com/truni46/mera/commit/c3cc2ceeb5f156eb7aa0839114cf329b12126539))
+
 ## [0.2.0](https://github.com/truni46/mera/compare/v0.1.2...v0.2.0) (2026-12-21)
 
 ### Features
