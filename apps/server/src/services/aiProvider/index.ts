@@ -189,7 +189,11 @@ export async function modelCatalog(
   ];
 
   const loadFallback = async (): Promise<ModelsDevCatalog> =>
-    catalogProviders.length === 0 ? {} : loadModelsDevCatalog(catalogProviders);
+    catalogProviders.length === 0
+      ? {}
+      : // OpenRouter's shard carries cross-provider retirement status even for
+        // providers whose own shard no longer lists a retired model.
+        loadModelsDevCatalog([...new Set([...catalogProviders, ProviderId.OpenRouter])]);
 
   const [modelsDev] = await Promise.all([
     loadFallback(),

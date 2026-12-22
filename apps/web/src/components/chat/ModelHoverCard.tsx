@@ -1,11 +1,17 @@
 import type { LucideIcon } from 'lucide-react';
-import { ArrowRight, AudioLines, FileText, Image, Type, Video } from 'lucide-react';
-import type { ReactNode } from 'react';
-import type { ModelModality, ModelPriceSummary } from '@mera/types';
+import { ArrowRight, AudioLines, Brain, FileText, Image, Type, Video } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import type { ModelModality, ModelPriceSummary, ModelReasoning } from '@mera/types';
 import { cn } from 'cn';
 import ProviderIcon from '../ProviderIcon';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 import type { ChatModelOption } from '../../types';
+import {
+  EFFORT_LABELS,
+  reasoningDisplayLabel,
+  reasoningOptions,
+  resolveReasoningEffort,
+} from './ReasoningControl';
 
 const MODALITY_STYLES: Record<
   ModelModality,
@@ -19,6 +25,7 @@ const MODALITY_STYLES: Record<
 };
 
 const hasDetails = (model: ChatModelOption): boolean =>
+  model.reasoning !== undefined ||
   model.modalities !== undefined ||
   model.pricing !== undefined ||
   model.contextWindowTokens !== undefined ||
@@ -94,11 +101,45 @@ function DetailCell({
   );
 }
 
+function ReasoningDetails({ reasoning }: { reasoning: ModelReasoning }) {
+  const defaultEffort = resolveReasoningEffort(reasoning, undefined);
+  const levels = reasoningOptions(reasoning).filter((effort) => effort !== 'none');
+
+  return (
+    <DetailCell className="col-span-2" label="Reasoning">
+      <div className="flex items-center gap-1.5">
+        <Brain className="text-text-secondary size-4 shrink-0" />
+        <span className="text-text-primary text-sm font-medium">
+          {reasoning.mode === 'toggle' ? 'On / off toggle' : 'Effort levels'}
+        </span>
+      </div>
+      {reasoning.mode === 'effort' && levels.length > 0 && (
+        <div className="mt-1.5 flex flex-wrap gap-1">
+          {levels.map((level) => (
+            <span
+              key={level}
+              className="bg-muted text-text-secondary rounded px-1.5 py-0.5 text-[11px] font-medium"
+            >
+              {EFFORT_LABELS[level]}
+            </span>
+          ))}
+        </div>
+      )}
+      <p className="text-text-muted mt-1.5 text-[11px]">
+        Default {reasoningDisplayLabel(reasoning, defaultEffort)}
+        {reasoning.canDisable ? ' · Can be disabled' : ' · Always on'}
+      </p>
+    </DetailCell>
+  );
+}
+
 function ModelDetails({ model }: { model: ChatModelOption }) {
   const pricing = model.pricing;
 
   return (
     <div className="grid grid-cols-2 gap-2">
+      {model.reasoning !== undefined && <ReasoningDetails reasoning={model.reasoning} />}
+
       {model.modalities !== undefined && (
         <DetailCell className="col-span-2" label="Modalities">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -160,8 +201,24 @@ interface ModelHoverCardProps {
 
 /** Hover card for one composer model row; rows with no metadata still explain why. */
 export default function ModelHoverCard({ children, model }: ModelHoverCardProps) {
+  const [open, setOpen] = useState(false);
+
+  // Scrolling the picker moves a different row under the pointer without
+  // firing pointerleave, so dismiss the card on wheel and scroll explicitly.
+  useEffect(() => {
+    if (!open) return;
+
+    const dismiss = () => setOpen(false);
+    window.addEventListener('wheel', dismiss, { capture: true, passive: true });
+    window.addEventListener('scroll', dismiss, { capture: true, passive: true });
+    return () => {
+      window.removeEventListener('wheel', dismiss, true);
+      window.removeEventListener('scroll', dismiss, true);
+    };
+  }, [open]);
+
   return (
-    <HoverCard closeDelay={80} openDelay={150}>
+    <HoverCard open={open} onOpenChange={setOpen} closeDelay={80} openDelay={150}>
       <HoverCardTrigger asChild>{children}</HoverCardTrigger>
       <HoverCardContent className="w-[340px] p-3" side="right" sideOffset={8}>
         <div className="mb-2 flex items-center gap-2">

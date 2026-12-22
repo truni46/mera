@@ -245,6 +245,89 @@ describe('model catalog', () => {
     expect(catalog[0]?.models[0]?.reasoning).toMatchObject({ mode: 'effort' });
   });
 
+  it('filters deprecated models directly and across provider shards', () => {
+    const catalog = listModelCatalog(
+      ['google', 'openrouter'],
+      {
+        google: [{ id: 'models/gemini-3.1-flash-lite-preview' }, { id: 'models/gemini-3.1-flash-lite' }],
+        openrouter: [{ id: 'google/gemini-3.1-flash-lite-preview' }, { id: 'openai/gpt-5' }],
+      },
+      {
+        google: new Map([
+          ['gemini-3.1-flash-lite', { id: 'gemini-3.1-flash-lite', kind: 'chat' }],
+        ]),
+        openrouter: new Map([
+          [
+            'google/gemini-3.1-flash-lite-preview',
+            { id: 'google/gemini-3.1-flash-lite-preview', deprecated: true, kind: 'chat' },
+          ],
+          ['openai/gpt-5', { id: 'openai/gpt-5', deprecated: true, kind: 'chat' }],
+        ]),
+      },
+    );
+
+    expect(
+      catalog.find((entry) => entry.provider === 'google')?.models.map((model) => model.id),
+    ).toEqual(['models/gemini-3.1-flash-lite']);
+    expect(catalog.find((entry) => entry.provider === 'openrouter')).toBeUndefined();
+  });
+
+  it('uses catalog kind metadata to keep non-chat models out of the chat menu', () => {
+    const catalog = listModelCatalog(
+      ['google'],
+      { google: [{ id: 'models/lyria-4' }, { id: 'models/gemini-4-neon' }] },
+      {
+        google: new Map([
+          ['lyria-4', { id: 'lyria-4', kind: 'audio' }],
+          ['gemini-4-neon', { id: 'gemini-4-neon', kind: 'chat' }],
+        ]),
+      },
+    );
+
+    expect(catalog[0]?.models.map((model) => `${model.id}:${model.type}`)).toEqual([
+      'models/gemini-4-neon:chat',
+      'models/lyria-4:audio',
+    ]);
+  });
+
+  it('uses fallback reasoning metadata for effort and toggle models', () => {
+    const catalog = listModelCatalog(
+      ['google'],
+      { google: [{ id: 'models/gemma-4-31b-it' }, { id: 'models/gemini-3.1-flash-lite' }] },
+      {
+        google: new Map([
+          [
+            'gemma-4-31b-it',
+            {
+              id: 'gemma-4-31b-it',
+              reasoning: { canDisable: true, defaultEffort: 'none', efforts: ['high'], mode: 'toggle' },
+            },
+          ],
+          [
+            'gemini-3.1-flash-lite',
+            {
+              id: 'gemini-3.1-flash-lite',
+              reasoning: {
+                canDisable: false,
+                defaultEffort: 'minimal',
+                efforts: ['minimal', 'low', 'medium', 'high'],
+                mode: 'effort',
+              },
+            },
+          ],
+        ]),
+      },
+    );
+    const reasoningOf = (id: string) =>
+      catalog[0]?.models.find((model) => model.id === id)?.reasoning;
+
+    expect(reasoningOf('models/gemma-4-31b-it')).toMatchObject({ mode: 'toggle' });
+    expect(reasoningOf('models/gemini-3.1-flash-lite')).toMatchObject({
+      defaultEffort: 'minimal',
+      mode: 'effort',
+    });
+  });
+
   it('does not repeat the legacy gemini id once google is saved', () => {
     const catalog = listModelCatalog(['google', 'gemini']);
 
