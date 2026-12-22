@@ -1,4 +1,4 @@
-import type { ToolDefinition } from '@mera/agent-runtime';
+import type { ToolDefinition } from '@mera/tools';
 
 /**
  * A small arithmetic evaluator for the calculator tool. It is intentionally

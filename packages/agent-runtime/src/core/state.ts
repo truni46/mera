@@ -71,6 +71,8 @@ export interface AgentState {
   lastModified: number;
   stepCount: number;
   toolCalls: ToolCallRecord[];
+  /** Tools activated mid-turn via progressive disclosure (hidden until listed). */
+  activatedTools?: string[];
   origin: AgentOrigin;
   compressionCount: number;
   pendingHumanRequest?: HumanRequest;
@@ -146,6 +148,9 @@ export function cloneAgentState(state: AgentState): AgentState {
     })),
     usage: { ...state.usage },
     toolCalls: state.toolCalls.map((call) => ({ ...call, args: { ...call.args } })),
+    ...(state.activatedTools === undefined
+      ? {}
+      : { activatedTools: [...state.activatedTools] }),
     origin: { ...state.origin },
     ...(state.pendingHumanRequest === undefined
       ? {}

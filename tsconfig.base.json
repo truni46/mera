@@ -29,6 +29,10 @@
       "@mera/prompts": ["./packages/prompts/src"],
       "@mera/agent-runtime": ["./packages/agent-runtime/src"],
       "@mera/builtin-tools": ["./packages/builtin-tools/src"],
+      "@mera/tools": ["./packages/tools/src"],
+      "@mera/tool-runtime": ["./packages/tool-runtime/src"],
+      "@mera/mcp": ["./packages/mcp/src"],
+      "@mera/connectors": ["./packages/connectors/src"],
       "@mera/openapi": ["./packages/openapi/src"]
     }
   }

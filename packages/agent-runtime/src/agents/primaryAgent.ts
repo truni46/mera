@@ -8,6 +8,8 @@ import type { AgentTask, AgentTaskResult, HumanResponse, ToolExecutionMode } fro
 
 export interface PrimaryAgentOptions {
   tools?: readonly LLMToolDefinition[];
+  /** Hidden tools that become callable once listed in `state.activatedTools`. */
+  discoverableTools?: readonly LLMToolDefinition[];
   modelConfig?: AgentModelConfig;
   /** Tools that need explicit human approval before execution. */
   requireApprovalFor?: readonly string[] | ((call: ToolCall) => boolean);
@@ -48,6 +50,7 @@ export class PrimaryAgent implements Agent {
     modelConfig?: AgentModelConfig,
   ) => number | undefined;
 
+  private readonly discoverableByName: Map<string, LLMToolDefinition>;
   private readonly requireApprovalFor?: readonly string[] | ((call: ToolCall) => boolean);
   private readonly maxToolCalls?: number;
   private readonly maxRepeatedToolCalls: number;
@@ -59,12 +62,29 @@ export class PrimaryAgent implements Agent {
       description: tool.description,
       parameters: tool.parameters,
     }));
+    const staticNames = new Set(this.tools.map((tool) => tool.name));
+    this.discoverableByName = new Map(
+      (options.discoverableTools ?? [])
+        .filter((tool) => !staticNames.has(tool.name))
+        .map((tool) => [tool.name, { ...tool }]),
+    );
     this.modelConfig = options.modelConfig;
     this.calculateCost = options.calculateCost;
     this.requireApprovalFor = options.requireApprovalFor;
     this.maxToolCalls = options.maxToolCalls;
     this.maxRepeatedToolCalls = options.maxRepeatedToolCalls ?? DEFAULT_MAX_REPEATED_TOOL_CALLS;
     this.toolExecution = options.toolExecution ?? 'parallel';
+  }
+
+  toolsFor(state: AgentState): readonly LLMToolDefinition[] {
+    const activated = state.activatedTools ?? [];
+    if (activated.length === 0 || this.discoverableByName.size === 0) return this.tools;
+    const extra: LLMToolDefinition[] = [];
+    for (const name of activated) {
+      const tool = this.discoverableByName.get(name);
+      if (tool !== undefined) extra.push(tool);
+    }
+    return extra.length === 0 ? this.tools : [...this.tools, ...extra];
   }
 
   next(input: AgentDecisionInput): AgentTask {
@@ -163,7 +183,7 @@ export class PrimaryAgent implements Agent {
     state: AgentState,
     calls: readonly ToolCall[],
   ): { allowed: ToolCall[]; blocked: BlockedToolCall[] } {
-    const definitions = new Map(this.tools.map((tool) => [tool.name, tool]));
+    const definitions = new Map(this.toolsFor(state).map((tool) => [tool.name, tool]));
     const signatures = new Map<string, number>();
     for (const existing of state.toolCalls) {
       const key = callSignature(existing);

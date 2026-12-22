@@ -31,6 +31,8 @@ export interface AgentDecisionInput {
 export interface Agent {
   readonly name?: string;
   readonly tools?: readonly LLMToolDefinition[];
+  /** Tool list for the current state; may include tools activated mid-turn. */
+  toolsFor?(state: AgentState): readonly LLMToolDefinition[] | undefined;
   readonly modelConfig?: AgentModelConfig;
   readonly calculateCost?: (
     usage: TokenUsage,

@@ -35,6 +35,7 @@ function createRuntime(
   script: Parameters<typeof createRecordingLLM>[0]['script'],
   options?: {
     tools?: LLMToolDefinition[];
+    discoverableTools?: LLMToolDefinition[];
     requireApprovalFor?: string[];
     maxToolCalls?: number;
     maxRepeatedToolCalls?: number;
@@ -47,6 +48,9 @@ function createRuntime(
   const { host, published } = createHost({ llm, tools });
   const agent = new PrimaryAgent({
     ...(options?.tools === undefined ? {} : { tools: options.tools }),
+    ...(options?.discoverableTools === undefined
+      ? {}
+      : { discoverableTools: options.discoverableTools }),
     ...(options?.requireApprovalFor === undefined
       ? {}
       : { requireApprovalFor: options.requireApprovalFor }),
@@ -186,6 +190,54 @@ describe('PrimaryAgent guardrails', () => {
       reason: 'time_limit',
       type: 'done',
     });
+  });
+});
+
+describe('progressive tool discovery', () => {
+  const discoverTool: LLMToolDefinition = {
+    name: 'activate',
+    description: 'Activate a hidden tool',
+    parameters: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+  };
+
+  it('hides discoverable tools until activated and validates dynamically', async () => {
+    const tools = new RecordingTools((call, context) => {
+      if (call.name === 'activate') {
+        context.state.activatedTools = ['other'];
+        return { output: 'Activated tools: other', error: false };
+      }
+      return { output: `echo:${String(call.args.value)}`, error: false };
+    });
+    const { llm, runtime } = createRuntime(
+      [
+        { toolCalls: [{ args: { value: 'early' }, id: 'h1', name: 'other' }] },
+        { toolCalls: [{ args: { name: 'other' }, id: 'a1', name: 'activate' }] },
+        { toolCalls: [{ args: { value: 'late' }, id: 'h2', name: 'other' }] },
+        { text: 'Done' },
+      ],
+      { tools: [discoverTool], discoverableTools: [secondTool], toolsTransport: tools },
+    );
+
+    const result = await runtime.run(
+      createChatState({ input: 'Discover' }),
+      createRuntimeContext(),
+    );
+
+    expect(result.stopReason).toBe('done');
+    const initialTools = llm.requests[0]?.tools?.map((tool) => tool.name) ?? [];
+    expect(initialTools).toEqual(['activate']);
+    const finalTools = llm.requests.at(-1)?.tools?.map((tool) => tool.name) ?? [];
+    expect(finalTools).toEqual(['activate', 'other']);
+    expect(tools.calls.map((call) => call.name)).toEqual(['activate', 'other']);
+    expect(result.state.activatedTools).toEqual(['other']);
+    const toolMessages = result.state.messages.filter((message) => message.role === 'tool');
+    expect(toolMessages[0]).toMatchObject({ isError: true });
+    expect(toolMessages[0]?.content).toContain('unknown tool "other"');
+    expect(result.state.toolCalls.map((call) => call.output)).toEqual([
+      'Error: unknown tool "other"',
+      'Activated tools: other',
+      'echo:late',
+    ]);
   });
 });
 

@@ -89,7 +89,7 @@ export function createSubAgentTool(
       const task = typeof args.task === 'string' ? args.task.trim() : '';
       if (task === '') throw new Error('Sub-agent task is required');
 
-      const runContext = executeContext.context;
+      const runContext = executeContext.context as Parameters<SubAgentTransport['execSubAgent']>[1];
       const depth = (runContext.state.origin.depth ?? 0) + 1;
       if (depth > maxDepth) {
         throw new Error(`Nested sub-agents are not allowed (max depth ${maxDepth})`);

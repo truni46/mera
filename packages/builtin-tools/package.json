@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@mera/agent-runtime": "workspace:*"
+    "@mera/tools": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

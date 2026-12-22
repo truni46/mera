@@ -1,5 +1,5 @@
 import type { AgentModelConfig } from '../core/agent';
-import type { LLMRequest, LLMToolCallChunk } from '../core/llm';
+import type { LLMRequest, LLMToolCallChunk, LLMToolDefinition } from '../core/llm';
 import { buildAssistantMessage, parseToolArguments } from '../core/messages';
 import type { ToolCall } from '../core/message';
 import type { ContextBuildResult, LLMTrace } from '../core/ports';
@@ -36,10 +36,15 @@ function abortError(signal: AbortSignal): Error {
   return error;
 }
 
+function agentToolsFor(ctx: ExecutorContext): readonly LLMToolDefinition[] | undefined {
+  return ctx.agent.toolsFor?.(ctx.state) ?? ctx.agent.tools;
+}
+
 function defaultContext(ctx: ExecutorContext): ContextBuildResult {
+  const tools = agentToolsFor(ctx);
   return {
     messages: ctx.state.messages,
-    ...(ctx.agent.tools === undefined ? {} : { tools: [...ctx.agent.tools] }),
+    ...(tools === undefined ? {} : { tools: [...tools] }),
     ...(ctx.agent.modelConfig === undefined ? {} : { modelConfig: ctx.agent.modelConfig }),
   };
 }
@@ -142,7 +147,7 @@ export const handleModelCall: Executor = async (task, ctx) => {
   }
 
   const modelConfig = built.modelConfig ?? ctx.agent.modelConfig;
-  const tools = built.tools ?? ctx.agent.tools;
+  const tools = built.tools ?? agentToolsFor(ctx);
   const request = buildRequest(
     { ...built, messages, ...(tools === undefined ? {} : { tools: [...tools] }) },
     modelConfig,

@@ -1,4 +1,7 @@
+import type { ReasoningEffort } from '@mera/types';
 import type { AgentMessage } from './message';
+
+export type { ReasoningEffort };
 import type { TokenUsage } from './usage';
 
 export interface LLMToolDefinition {
@@ -19,8 +22,6 @@ export interface LLMResponseFormat {
     strict?: boolean;
   };
 }
-
-export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
 
 export interface LLMToolCallChunk {
   arguments?: string;
