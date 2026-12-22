@@ -110,6 +110,39 @@ const schema = z.object({
   // Base URL the server uses to call its own async router; defaults to AUTH_BASE_URL.
   INTERNAL_APP_URL: z.string().default(''),
 
+  // Public server URL used for OAuth redirects; falls back to AUTH_BASE_URL.
+  APP_URL: z.string().default(''),
+
+  // Deployment-default OAuth clients (optional); users may override per provider.
+  GOOGLE_OAUTH_CLIENT_ID: z.string().default(''),
+  GOOGLE_OAUTH_CLIENT_SECRET: z.string().default(''),
+  JIRA_OAUTH_CLIENT_ID: z.string().default(''),
+  JIRA_OAUTH_CLIENT_SECRET: z.string().default(''),
+
+  // MCP client + marketplace (Official MCP Registry; no key required).
+  MCP_REGISTRY_URL: z.string().default('https://registry.modelcontextprotocol.io/v0.1'),
+  MCP_REGISTRY_API_KEY: z.string().default(''),
+  MARKETPLACE_SYNC_ON_STARTUP: z.string().default('true'),
+  MARKETPLACE_SYNC_INTERVAL_HOURS: z.coerce.number().default(6),
+  MCP_CONNECT_TIMEOUT_MS: z.coerce.number().default(15_000),
+  MCP_TOOL_TIMEOUT_MS: z.coerce.number().default(60_000),
+  MCP_MAX_OUTPUT_BYTES: z.coerce.number().default(1_048_576),
+  MCP_SESSION_IDLE_TTL_MS: z.coerce.number().default(300_000),
+  MCP_ALLOW_PRIVATE_NETWORK: z.string().default('false'),
+  MCP_STDIO_ENABLED: z.string().default('false'),
+  MCP_STDIO_ALLOWED_COMMANDS: z.string().default('npx,uvx,node,docker,bunx'),
+  MCP_STDIO_IDLE_TTL_MS: z.coerce.number().default(300_000),
+  MCP_STDIO_MAX_PROCESSES: z.coerce.number().default(2),
+
+  // Builtin filesystem tools, sandboxed under WORKSPACE_ROOT/<userId>.
+  BUILTIN_FS_ENABLED: z.string().default('true'),
+  WORKSPACE_ROOT: z.string().default('./data/workspaces'),
+  FS_MAX_READ_BYTES: z.coerce.number().default(262_144),
+  FS_MAX_WRITE_BYTES: z.coerce.number().default(1_048_576),
+  FS_MAX_GREP_MATCHES: z.coerce.number().default(200),
+  FS_MAX_LIST_ENTRIES: z.coerce.number().default(500),
+  FS_WRITE_APPROVAL: z.string().default('true'),
+
   // Observability is opt-in and metadata-only. Prompt/completion content is
   // never captured. OTLP endpoints point at the local collector.
   ENABLE_TELEMETRY: z.string().default('false'),
@@ -215,6 +248,42 @@ export const env = {
   },
   internal: {
     appUrl: (raw.INTERNAL_APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
+  },
+  connectors: {
+    appUrl: (raw.APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, ''),
+    redirectUri: `${(raw.APP_URL || raw.AUTH_BASE_URL).replace(/\/+$/, '')}/webapi/connectors/oauth/callback`,
+    oauth: {
+      google: { clientId: raw.GOOGLE_OAUTH_CLIENT_ID, clientSecret: raw.GOOGLE_OAUTH_CLIENT_SECRET },
+      jira: { clientId: raw.JIRA_OAUTH_CLIENT_ID, clientSecret: raw.JIRA_OAUTH_CLIENT_SECRET },
+    },
+  },
+  mcp: {
+    registryUrl: raw.MCP_REGISTRY_URL.replace(/\/+$/, ''),
+    registryApiKey: raw.MCP_REGISTRY_API_KEY,
+    syncOnStartup: truthy(raw.MARKETPLACE_SYNC_ON_STARTUP),
+    syncIntervalHours: raw.MARKETPLACE_SYNC_INTERVAL_HOURS,
+    connectTimeoutMs: raw.MCP_CONNECT_TIMEOUT_MS,
+    toolTimeoutMs: raw.MCP_TOOL_TIMEOUT_MS,
+    maxOutputBytes: raw.MCP_MAX_OUTPUT_BYTES,
+    sessionIdleTtlMs: raw.MCP_SESSION_IDLE_TTL_MS,
+    allowPrivateNetwork: truthy(raw.MCP_ALLOW_PRIVATE_NETWORK),
+    stdio: {
+      enabled: truthy(raw.MCP_STDIO_ENABLED),
+      allowedCommands: raw.MCP_STDIO_ALLOWED_COMMANDS.split(',')
+        .map((command) => command.trim())
+        .filter((command) => command.length > 0),
+      idleTtlMs: raw.MCP_STDIO_IDLE_TTL_MS,
+      maxProcesses: raw.MCP_STDIO_MAX_PROCESSES,
+    },
+  },
+  filesystem: {
+    enabled: truthy(raw.BUILTIN_FS_ENABLED),
+    workspaceRoot: raw.WORKSPACE_ROOT,
+    maxReadBytes: raw.FS_MAX_READ_BYTES,
+    maxWriteBytes: raw.FS_MAX_WRITE_BYTES,
+    maxGrepMatches: raw.FS_MAX_GREP_MATCHES,
+    maxListEntries: raw.FS_MAX_LIST_ENTRIES,
+    writeApproval: truthy(raw.FS_WRITE_APPROVAL),
   },
   observability: {
     enabled: truthy(raw.ENABLE_TELEMETRY),

@@ -23,6 +23,14 @@ export default defineConfig({
       '@mera/builtin-tools': fileURLToPath(
         new URL('../../packages/builtin-tools/src', import.meta.url),
       ),
+      '@mera/tools': fileURLToPath(new URL('../../packages/tools/src', import.meta.url)),
+      '@mera/tool-runtime': fileURLToPath(
+        new URL('../../packages/tool-runtime/src', import.meta.url),
+      ),
+      '@mera/mcp': fileURLToPath(new URL('../../packages/mcp/src', import.meta.url)),
+      '@mera/connectors': fileURLToPath(
+        new URL('../../packages/connectors/src', import.meta.url),
+      ),
       '@mera/prompts': fileURLToPath(new URL('../../packages/prompts/src', import.meta.url)),
       '@mera/observability': fileURLToPath(
         new URL('../../packages/observability/src', import.meta.url),

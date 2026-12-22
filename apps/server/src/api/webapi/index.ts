@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { agentWebapi } from './agent';
 import { asyncApi } from './async';
 import { chatWebapi } from './chat';
+import { connectorWebapi } from './connector';
 import { knowledgeWebapi } from './knowledge';
 import { memoryWebapi } from './memory';
 import { modelsWebapi } from './models';
@@ -17,6 +18,9 @@ webapi.route('/chat', chatWebapi);
 
 // Provider model catalog, all model kinds (`api/webapi/models/index.ts`).
 webapi.route('/models', modelsWebapi);
+
+// Connector OAuth callback shared by native connectors and MCP.
+webapi.route('/connectors', connectorWebapi);
 
 // Agent run loop, JSON + SSE (`api/webapi/agent/index.ts`).
 webapi.route('/agents', agentWebapi);

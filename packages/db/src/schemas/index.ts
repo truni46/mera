@@ -9,3 +9,6 @@ export * from './file';
 export * from './rag';
 export * from './memory';
 export * from './task';
+export * from './connector';
+export * from './marketplace';
+export * from './agentRun';

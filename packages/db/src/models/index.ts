@@ -6,3 +6,6 @@ export * from './memory';
 export * from './message';
 export * from './user';
 export * from './userSettings';
+export * from './connector';
+export * from './marketplace';
+export * from './agentRun';
