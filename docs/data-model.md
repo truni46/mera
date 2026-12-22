@@ -70,6 +70,7 @@ Type notation follows Drizzle. Shared columns `id/createdAt/updatedAt/accessedAt
 `id` (text PK), `slug`, `title`, `name`, `description`, `tags` (jsonb string[]), `avatar`, `backgroundColor`, `metadata` (jsonb), `profile` (jsonb `AgentProfile`), `plugins` (jsonb `AgentPluginEntry[]`), `agencyConfig` (jsonb), `chatConfig` (jsonb, `AgentChatConfigSchema`), `fewShots` (jsonb), `model` (text), `provider` (text), `params` (jsonb), `systemRole` (text), `tts` (jsonb), `virtual` (bool), `pinned` (bool), `openingMessage` (text), `openingQuestions` (text[]), `sessionGroupId` (FK), `visibility` (`private|public`) + timestamps/soft-delete/`userId`.
 > Removed: `marketIdentifier`, `societyId` (marketplace/org). `model/provider/systemRole/params/chatConfig` are the fields needed for a chat turn.
 > The API's agent domain maps onto this table: `userId` = author, `systemRole` = instructions, `params` = modelParameters, `plugins` = tools, `metadata` holds accessLevel/recursionLimit (see `packages/db/src/models/agent.ts`).
+> Tool grants in `plugins`: plain wire names for builtin tools (e.g. `calculator`, `read_file`) or `connector:<connectorId>` to include that connector's enabled tools (`connectorTools.permission != 'disabled'`). Server verifies connector ownership at turn build time.
 
 **`agentsKnowledgeBases`** — n-n agent ↔ knowledge base: `agentId`+`knowledgeBaseId` (PK), `enabled` (bool) + userId/timestamps.
 
@@ -168,6 +169,38 @@ table (deprecated). `agentId` is kept for per-agent memory.
 > tRPC agent. Record pipeline operations via the internal async router (`/webapi/async/*`, `async_tasks`,
 > internal JWT) like knowledge.
 
+### 3.7 Connectors, OAuth & MCP
+
+All tables follow D1 (camelCase quoted), with `timestamps` and `userId` FK cascade unless noted. Secrets are stored only as AES-256-GCM (`encryptSecret`, `iv.tag.ciphertext`) and never returned to the client.
+
+**`oauthClients`** — per-user OAuth app override (Google/Atlassian):
+`id` (uuid PK), `userId` (FK cascade), `provider` (`google | atlassian`), `clientId`, `clientSecretEncrypted`, `metadata` (jsonb), timestamps; unique `(userId, provider)`.
+> Deployment admin client comes from env (`GOOGLE_OAUTH_CLIENT_ID/SECRET`, `JIRA_OAUTH_CLIENT_ID/SECRET`). Resolution when starting authorization: **user's own row if present → admin env client → not-configured error**. Client secret is write-only over the API (responses expose `hasSecret` + masked hint only). Tokens are bound to the client ID that issued them: removing/switching a client (user → admin or vice versa) requires reconnecting; connection errors never silently switch clients.
+
+**`connectors`** — one installed external connection per (user, identifier):
+`id` (uuid PK), `userId` (FK cascade), `catalogId` (nullable; curated/registry id), `identifier` (wire source id, e.g. `google-workspace`, `jira`, `smithery:<name>`), `name`, `kind` (`native | mcp_http | mcp_stdio`), `source` (`catalog | custom`), `config` (jsonb: non-secret endpoint/command/args/cloudId/etc.), `authType` (`none | oauth2 | api_key | headers`), `authConfig` (jsonb: endpoint/issuer/scopes/oauth registration scheme — no secrets), `credentialsEncrypted` (text: access/refresh token, headers, API keys), `tokenExpiresAt` (timestamptz, indexed), `refreshState` (jsonb: `{ status: 'pending'|'idle', owner, deadline }` lock for refresh), `status` (`pending_auth | connected | error | disconnected`), `enabled` (bool), `lastError`, `lastSyncedAt`, timestamps; unique `(userId, identifier)`.
+> Multi-account per connector (multiple Google accounts) is deferred; add a `connectorLinks` table later without changing this shape. Credentials for MCP OAuth (client id/secret, registration access token) live in `authConfig`/`credentialsEncrypted` as applicable; `oauth` client resolution follows pre-registered → CIMD → DCR.
+
+**`connectorTools`** — synced tool manifest for a connector:
+`id` (uuid PK), `connectorId` (FK cascade), `toolName` (raw name on adapter/MCP server), `displayName`, `description`, `inputSchema` (jsonb), `outputSchema` (jsonb, nullable), `category` (`read | write | delete | other`), `permission` (`auto | needs_approval | disabled`), `metadata` (jsonb), `syncedAt`, timestamps; unique `(connectorId, toolName)`.
+> Sync upserts manifest fields only and **never overwrites `permission`**; new tools get the manifest default (read → `auto`, write/delete → `needs_approval`). Tools removed from the source are deleted or tombstoned if referenced. Wire name exposed to the model is `${sourceId}____${toolName}` (hashed segment when invalid/long), derived in `@mera/tools`.
+
+**`oauthStates`** — one-time OAuth state (native + MCP):
+`state` (text PK), `userId` (FK cascade), `connectorId` (FK cascade, nullable for install-before-create), `flow` (`native | mcp`), `codeVerifier` (nullable, PKCE), `returnTo` (nullable), `expiresAt` (TTL 10 min), `consumedAt` (nullable, one-time); timestamps.
+> Callback route: `GET /webapi/connectors/oauth/callback` (redirect URI `${APP_URL}/webapi/connectors/oauth/callback`). Verify state belongs to the caller, unexpired, unconsumed before exchanging the code.
+
+**`agentRuns`** — paused/resumable agent turns (approval/human-in-the-loop):
+`id` (uuid PK), `userId` (FK cascade), `conversationId` (FK cascade), `agentId` (nullable), `status` (`waiting_for_human | completed | failed | expired`), `state` (jsonb: serialized `AgentState` + pending tool batch), `pendingRequest` (jsonb: approval/prompt/select request), `expiresAt`, timestamps.
+> Used by the SSE `approval_required` flow; approve/reject resumes through `services/chat` and then marks the run completed. Expired runs are cleaned up by a background job.
+
+**`marketplaceServers`** — cached catalog from the Official MCP Registry:
+`name` (text PK, registry server name), `version`, `title`, `description`, `iconUrl`, `homepage`, `repoUrl`, `remotes` (jsonb: array of `{ type, url, headers? }`), `packages` (jsonb: array of `{ registryType, identifier, version, runtimeHint, transport, runtimeArguments, environmentVariables }`), `categories` (text[], optional), `status` (`active | deprecated | removed`), `registryUpdatedAt`, `syncedAt`, timestamps (indexed on `status`, `syncedAt`).
+> Synced by `services/marketplace` (cursor pagination, `version=latest`, `updated_since` incremental) behind a `MarketplaceSource` interface; local search over name/title/description; curated static entries live in `@mera/connectors` and are merged ahead of registry rows.
+
+### 3.8 Reasoning metadata (no new table)
+
+`ModelInfo` gains an explicit `supportsReasoning?: boolean` (alongside provider-published `reasoning?: ModelReasoning`). Sources: live provider metadata (`ollama /api/show` capabilities includes `thinking`; OpenRouter reasoning), models.dev catalog shard, static `ModelCard.abilities` containing `'reasoning'`. Available models only carry `reasoning` control when supported; backend ignores reasoning effort fields for unsupported models. No schema change.
+
 ## 4. LobeHub → Mera mapping (summary)
 
 | LobeHub | Mera | Notes |
@@ -182,9 +215,13 @@ table (deprecated). `agentId` is kept for per-agent memory.
 | `rag` (`chunks`/`embeddings`/`documentChunks`) | as above | pgvector; chunking in `@mera/rag` |
 | `asyncTask` | `asyncTasks` | keep |
 | `userMemories*` + `user_memories_operations` | `userMemories*` + `userMemoryOperations` | §3.6; drop workspace/project + `experiences`; keep `agentId`; 1024-dim vectors + HNSW cosine |
+| `user_connectors` + `user_connector_tools` | `connectors` + `connectorTools` | §3.7; add `oauthClients` (user override) + `oauthStates`; MCP client only |
+| connector OAuth state store | `oauthStates` | one-time state + PKCE verifier, TTL 10 min |
+| — (Mera addition) | `agentRuns` | paused `AgentState` for approval resume |
+| — (Mera addition) | `marketplaceServers` | cached Official MCP Registry catalog |
 
-**Not carried into v1**: `workspace`, `chatGroup`, `thread` (deferred), `project`, `goal*`, `task*`, `channel`, `connector`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, marketplace.
-> `userMemories` was previously deferred — now included in §3.6 (work through stages M1→M3).
+**Not carried into v1**: `workspace`, `chatGroup`, `thread` (deferred), `project`, `goal*`, `task*`, `channel`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, inbound MCP server, multi-account connector links.
+> Connectors + marketplace are now in §3.7 (previously deferred). `userMemories` was previously deferred — now included in §3.6 (work through stages M1→M3).
 
 ## 5. Zod strategy
 
@@ -225,3 +262,6 @@ export type ConversationItem = typeof conversations.$inferSelect;
 3. **D3 — drop `workspace`** for v1: ✅ **drop** (decided).
 4. Scope of tables in §3 — keep as is, or add/remove any (e.g. keep `threads` to have branching now)?
 5. **Schema file naming**: ✅ approved — `packages/db/src/schemas/<entity>.ts` (one entity per file, camelCase, per LobeHub).
+6. **Connector OAuth ownership**: ✅ admin env client default, per-user `oauthClients` override with full fallback (user → admin → error); Google/Atlassian pre-registered only; MCP OAuth resolution pre-registration → CIMD → DCR.
+7. **MCP scope**: ✅ client only; stdio gated (`MCP_STDIO_ENABLED=false` default); marketplace from Official MCP Registry (free, keyless) cached in `marketplaceServers`.
+8. **Builtin tools**: ✅ add filesystem sandbox tools + discovery tools (§3.8 architecture tooling layer); filesystem writes need approval.

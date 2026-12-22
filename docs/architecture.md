@@ -1,6 +1,8 @@
 # Mera — Target architecture (modular monolith)
 
-> Status: **proposed, awaiting approval**. No code has been changed according to this document yet.
+> Status: **implemented (P1-P5)** for the tooling layer, native connectors, MCP client +
+> marketplace, filesystem/discovery tools and reasoning metadata. See section 13 for the phase
+> checklist and remaining optional follow-ups.
 > Reference source: [lobehub/lobehub](https://github.com/lobehub/lobehub) @ branch `canary`
 > (surveyed 2026-12-08). Prompt-by-prompt evidence in `REPO-RULES.md`.
 > This document replaces the architecture section in the old version of `docs/conventions.md` (based on LibreChat).
@@ -72,8 +74,12 @@ mera/
 │   ├── file/                    # @mera/file        — document parsers (pdf/docx/xlsx/pptx/text)
 │   ├── rag/                     # @mera/rag         — chunking + vector store + retrieval
 │   ├── prompts/                 # @mera/prompts     — prompt templates
+│   ├── tools/                   # @mera/tools       — tool contract, registry, wire naming, permission, ToolSource (no DB/SDK)
+│   ├── tool-runtime/            # @mera/tool-runtime — single execution gateway for builtin/connector/MCP tools (no DB)
+│   ├── mcp/                     # @mera/mcp         — MCP client manager (SDK; HTTP + gated stdio) + OAuth helpers
+│   ├── connectors/              # @mera/connectors  — connector catalog + native adapters (Google Workspace, Jira)
 │   ├── agent-runtime/           # @mera/agent-runtime — agent orchestration engine (no DB)
-│   ├── builtin-tools/           # @mera/builtin-tools — concrete built-in tools (calculator)
+│   ├── builtin-tools/           # @mera/builtin-tools — calculator, current time, filesystem, tool discovery
 │   └── openapi/                 # @mera/openapi     — Public REST: routes/ controllers/ middleware/ spec.ts
 │
 ├── e2e/
@@ -113,6 +119,8 @@ A capability = a vertical slice spanning the standard folders by name:
 | `chat`      | `api/trpc/chat/`      | `services/chat/`      | `conversations`, `messages`                                                                               |
 | `knowledge` | `api/trpc/knowledge/` | `services/knowledge/` | `documents` (folder tree via `fileType='custom/folder'`), `files`/`globalFiles` (+ `chunks`/`embeddings`) |
 | `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ runtime tables)                                                                               |
+| `connector` | `api/trpc/connector/` | `services/connector/` | `connectors`, `connectorTools`, `oauthClients`, `oauthStates` (OAuth callback route in `api/webapi/connector/`) |
+| `marketplace` | `api/trpc/marketplace/` | `services/marketplace/` | `marketplaceServers` (cached Official MCP Registry entries)                                         |
 
 \* `users` is owned by the `user` domain; Better Auth reads/writes the same table through the shared schema.
 
@@ -174,6 +182,9 @@ All three are mounted in one Hono app at `apps/server/src/api/app.ts`. Beyond th
 
 - `@mera/config`: parse env with zod (fail fast), structured logger, `AppError` class + `notFound`/`errorHandler`; expand `${VAR}` in `.env` (dotenv-expand); includes env for Better Auth (`AUTH_SECRET` — optional, Better Auth falls back automatically in dev), `JWKS_KEY`/`INTERNAL_JWT_EXPIRATION` for internal JWT, base URL, provider keys.
 - Do not read `process.env` all over the place; everything imports from `@mera/config`.
+- Connector/MCP env: `APP_URL` (public server URL; OAuth redirect `${APP_URL}/webapi/connectors/oauth/callback`, falls back to `AUTH_BASE_URL`), admin-default OAuth clients `GOOGLE_OAUTH_CLIENT_ID/SECRET`, `JIRA_OAUTH_CLIENT_ID/SECRET` (optional; users may override in Settings, see §11), `MCP_REGISTRY_URL` (default Official MCP Registry v0.1, no key), `MCP_REGISTRY_API_KEY` (private registry only), `MARKETPLACE_SYNC_ON_STARTUP`, `MARKETPLACE_SYNC_INTERVAL_HOURS`, `MCP_CONNECT_TIMEOUT_MS`, `MCP_TOOL_TIMEOUT_MS`, `MCP_MAX_OUTPUT_BYTES`, `MCP_SESSION_IDLE_TTL_MS`, `MCP_ALLOW_PRIVATE_NETWORK=false`, `MCP_STDIO_ENABLED=false`, `MCP_STDIO_ALLOWED_COMMANDS`, `MCP_STDIO_IDLE_TTL_MS`, `MCP_STDIO_MAX_PROCESSES`.
+- Builtin filesystem env: `BUILTIN_FS_ENABLED=true`, `WORKSPACE_ROOT=./data/workspaces` (per-user subfolder), `FS_MAX_READ_BYTES`, `FS_MAX_WRITE_BYTES`, `FS_MAX_GREP_MATCHES`, `FS_MAX_LIST_ENTRIES`, `FS_WRITE_APPROVAL=true`.
+- OAuth tokens/connector credentials use `BYOK_SECRET` (fallback `AUTH_SECRET` → `JWKS_KEY`) via `encryptSecret`/`decryptSecret`; never rotate it after connectors exist.
 - Observability is **opt-in** (`ENABLE_TELEMETRY=1`, off by default): `@mera/observability` builds the OTel SDK (traces/metrics/logs) and HTTP/tRPC/pg/LLM/agent/tool instrumentation; the pino logger has a sink hook + trace/span id to bridge to OTel Logs. Only metadata is recorded, **never** prompts/completions/tool arguments/output/SQL/headers/API keys. The app sends OTLP to `otel-collector`; the collector fans out traces → Tempo + self-hosted Langfuse (OTLP, no Langfuse SDK), metrics → Prometheus, logs → Loki; Grafana reads all three. Details + compose overlay: `docs/observability.md`.
 
 ## 11. AI runtime (TypeScript)
@@ -194,7 +205,9 @@ OpenAI-compatible is the default path (`createOpenAICompatibleRuntime`); provide
 
 `generateObject` runs on the provider's own `chat` stream: by default it sends `response_format: json_schema` then parses the JSON text; if the vendor rejects `json_schema`, it retries once with a forced tool call (`useToolsCalling: true` for DeepSeek; Anthropic always uses tool call). The result returns `{ object, usage }`; parse errors are `RuntimeError(ProviderError)` and **do not** include the model output. `debug` has two levels: the namespace `mera-model-runtime:<provider>:<capability>` enabled via `DEBUG=mera-model-runtime:*` only logs metadata; raw body/chunk dumps only run when `params.debug` returns true (providers use `providerDebug()` → enables the namespace `...:<capability>:raw`), the stream is `tee()`'d so the debug copy does not consume chunks from the real stream. Raw dumps contain prompt/output so must never be enabled in production; headers/API keys never go into logs.
 
-**Payload / options boundary** (following Lobehub): `ChatPayload` is neutral intent (`reasoningEffort`, `thinkingBudget`, `toolChoice`, `responseFormat`, sampling, tools) — the provider translates it into vendor fields in `handlePayload`; `RequestOptions` is transport concerns (`signal`, `headers`, `user`, `metadata`, `onUsage`) and **must not** be serialized, unless the provider deliberately maps it (Anthropic puts `user` into `metadata.user_id`). Lobehub splits payload by **capability** (`chat`, `createImage`, `createVideo`, `tts`, `asr`, `embeddings`, `generateObject`), not by modality inside chat — Mera keeps the same approach.
+**Payload / options boundary** (following Lobehub): `ChatPayload` is neutral intent (`reasoningEffort`, `thinkingBudget`, `toolChoice`, `responseFormat`, sampling, tools) — the provider translates it into vendor fields in `handlePayload`; `RequestOptions` is transport concerns (`signal`, `headers`, `user`, `metadata`, `onUsage`) and **must not** be serialized, unless the provider deliberately maps it (Anthropic puts `user` into `metadata.user_id`). `reasoningCapability(provider, model)` in `@mera/model-runtime` is the single source for each model's supported reasoning control (`effort` slider levels or a `toggle`), which the model catalog exposes to the composer; providers map `none` to their off semantics (DeepSeek `thinking.disabled`, Gemini `reasoning_effort: none`, OpenRouter `reasoning.effort: none`, Anthropic disabled/omitted thinking, OpenAI omitting the field). Lobehub splits payload by **capability** (`chat`, `createImage`, `createVideo`, `tts`, `asr`, `embeddings`, `generateObject`), not by modality inside chat — Mera keeps the same approach.
+
+Reasoning capability is **declared by metadata, not guessed from the model id**: `ModelInfo` carries an explicit `supportsReasoning?: boolean` (alongside provider-published `reasoning?: ModelReasoning` such as OpenRouter), filled from live provider metadata, the models.dev catalog shard, or static `ModelCard.abilities` (`'reasoning'`). `toAvailable` only exposes `reasoning` when the model actually supports it; blanket fallbacks (Ollama/vLLM/DeepSeek every model) are removed. Requests that send a reasoning effort for a model without reasoning support have the effort ignored server-side. The web composer keeps rendering `ReasoningControl` only when `selection.reasoning !== undefined`.
 
 `AIModelRuntime` is the interface each provider implements. **Every capability is optional** — `chat`, `generateObject`, `generateImage`, `generateVideo`, `textToSpeech`, `transcribe`, `decide`, `rerank`, `listModels` — a provider only declares what it serves; `ModelRuntime` turns missing methods into a `CapabilityNotSupported` error. Embedding is not yet in the runtime: the temporary integration is at `apps/server/src/integrations/ai/embeddings.ts`, to be redesigned following LobeHub before moving into `@mera/model-runtime`.
 
@@ -267,6 +280,28 @@ No DB access; uses `@mera/model-runtime` to call models, `@mera/context` to buil
 A chat turn passes through: `api/trpc/chat` (or `api/webapi/chat` for SSE) → `services/chat` → `@mera/agent-runtime` → `@mera/context` (build context) → `@mera/model-runtime` (call model, stream) → `services/chat` saves to `@mera/db`.
 
 **Exception — preset tasks** (title generation, translation, language detection, summarization, structured output): call `@mera/model-runtime` directly, **not** through the agent runtime.
+
+### Tooling layer (`@mera/tools`, `@mera/tool-runtime`, `@mera/mcp`, `@mera/connectors`)
+
+Every tool — builtin, native connector, MCP — executes through one gateway. Packages stay DB-free and never import `apps/*`.
+
+| Package | Responsibility |
+| --- | --- |
+| `@mera/tools` | Pure contract + registry: `ToolDescriptor` (wire name, displayName, description, JSON Schema parameters, `source: builtin\|mcp\|connector`, `sourceId`, `originalName`, `permission: auto\|needs_approval\|disabled`), `ToolSource` interface (`listTools` + `createHandler`), `ToolResult`, typed `ToolSourceError`, wire-name helpers `${sourceId}____${toolName}` (invalid/long segments hashed `MD5HASH_…`), default-permission manifest helpers. `@mera/agent-runtime` and `@mera/builtin-tools` depend on it (agent-runtime re-exports for compatibility). |
+| `@mera/tool-runtime` | Single execution gateway, wired by `apps/server` with tool sources injected. `buildTurn(ctx, grants)` resolves grants (builtin names or `connector:<id>` expanded from `connectorTools`, skipping `disabled`), produces per-turn `ToolRegistry` + approval predicate for `PrimaryAgent.requireApprovalFor`. `execute()` checks policy, runs `beforeExecute` hook (used for token refresh), validates args, enforces timeout/AbortSignal, normalizes MCP content blocks (text + artifacts), maps errors, emits metadata-only OTel spans/logs; never logs args/output/tokens. |
+| `@mera/mcp` | MCP **client only** using `@modelcontextprotocol/sdk`: `McpClientManager` with `StreamableHTTPClientTransport` and `StdioClientTransport`; SSRF-safe fetch (HTTPS, private/loopback/link-local blocked unless `MCP_ALLOW_PRIVATE_NETWORK`), session cache keyed by owner + endpoint + auth fingerprint, idle TTL, one stale-session retry, `tools/list_changed` invalidates cache, typed errors. Stdio is gated by `MCP_STDIO_ENABLED` + command allowlist (default off for hosted; opt-in for self-host single-user) with curated env (never spreads `process.env`), pre-check spawn, kill idle. OAuth helpers: RFC 9728 → RFC 8414 discovery, PKCE, client resolution order **pre-registered client → CIMD (public HTTPS `APP_URL` only) → DCR (RFC 7591)**. |
+| `@mera/connectors` | Static catalog + marketplace curated entries + native adapters for Google Workspace (`calendar`, `gmail`, `drive` — incremental scopes, `access_type=offline`, `prompt=consent`, timezone-aware calendar tools) and Jira (OAuth 2.0 3LO via `accessible-resources` cloudId, or API token). Pure OAuth helpers (`buildAuthorizationUrl`, `exchangeCode`, `refreshToken`, `revokeToken`, token normalization keeping old refresh token). Adapters implement `ToolSource` and receive a `getAccessToken()` callback from the server; write/delete tools default to `needs_approval`. |
+| `@mera/builtin-tools` | Concrete builtin `ToolSource`: `calculator`, `current_time`; **filesystem** tools (`list_files`, `glob_files`, `grep_files`, `read_file` auto; `write_file`, `edit_file`, `delete_file` `needs_approval`, sandboxed under `WORKSPACE_ROOT/<userId>`, symlink/traversal/binary/size guards, atomic writes, unified diff); **discovery** tools (`search_tools`, `get_tool_details`, `activate_tools`) for progressive disclosure. |
+
+**OAuth client ownership (native Google/Jira).** Default is the deployment admin client from env (Composio-style: users just click Connect). Users may additionally configure their own OAuth client (client ID/secret) in Settings → Connectors; the secret is encrypted with `encryptSecret` and never returned to the browser. Resolution order when starting authorization: **user's own client (if configured) → admin env client → error "OAuth client not configured"**. Both native connectors and custom MCP connectors share the single callback route `GET /webapi/connectors/oauth/callback`; `state` is one-time, TTL 10 minutes (`oauthStates`), and tokens are stored encrypted per user/connector. Google/Atlassian do not support CIMD/DCR, so their client must be pre-registered; for custom MCP servers the client resolution follows the LobeHub order above.
+
+**Connector sync & token refresh.** Install creates a `connectors` row (`native | mcp_http | mcp_stdio`); OAuth completes at the callback, then tools are synced into `connectorTools` from the native manifest or `listTools()`. Sync updates manifest fields only and never overwrites a user-adjusted `permission`; removed server tools are deleted (or tombstoned when referenced). Before each tool call and via background job, `ensureFreshToken` refreshes tokens expiring within 60s under a DB `refreshState` lock (prevents double-spend of rotating Jira refresh tokens); `invalid_grant` sets `status='error'` and the UI shows Reconnect. Agent grants reuse `agents.plugins`: plain names for builtin tools and `connector:<connectorId>` to include that connector's enabled tools.
+
+**Marketplace.** `services/marketplace` syncs the free Official MCP Registry (`GET /v0.1/servers?version=latest`, cursor pagination, `updated_since`) into `marketplaceServers` on startup + interval + manual refresh, behind a `MarketplaceSource` interface (swappable via `MCP_REGISTRY_URL`). Local search covers title/description/name; curated entries (native Google/Jira, popular MCP servers) rank first. A registry entry offers either a remote install (`remotes[]` streamable-http → `mcp_http`) or a package install (`packages[]` stdio → `mcp_stdio` with `npx`/`uvx`/`docker` command derived from runtime hint, input schema/env vars, secrets encrypted). Stdio entries stay visible but cannot run when stdio is disabled. Custom MCP (URL + headers or pasted `mcpServers` JSON) is also supported.
+
+**Approval flow.** When a tool is `needs_approval`, `PrimaryAgent` raises `request_approval` and the runtime parks in `waiting_for_human`. The server persists the run (`agentRuns` table: serialized `AgentState` + `pendingRequest`, expiry) and emits an SSE `approval_required` event; the web client shows Approve/Reject and calls `chat.resolveApproval`. Approve resumes the runtime and runs the tool; Reject returns a "blocked by user" tool result so the model can recover.
+
+**MCP Server is out of scope**: Mera only acts as an MCP client and manages server connections; it does not expose itself as an MCP server.
 
 ### Others
 
@@ -358,6 +393,17 @@ Memory recall runs when the user enables memory, or the conversation's agent ena
 Extraction runs in the background via the async router after the chat turn when the user has enabled it; it also resolves entities and writes
 `mentions` edges into the graph. Memory Agent chat is at `/webapi/memory/chat`. Remaining: periodic contexts/dossiers regrouping and the persona writer.
 
+### Tools, connectors, MCP, marketplace & reasoning (run by phase)
+
+| Phase | Work | Verification gate |
+| ----- | ---- | ----------------- |
+| P0 | Update `docs/architecture.md` + `docs/data-model.md`; spike MCP SDK (connect/list/call), Official MCP Registry API, Google/Jira OAuth callback; verify Google Workspace MCP policy timeline (Feb 2027) and models.dev reasoning field | docs consistent; spike runs; schema agreed |
+| P1 | New `@mera/tools` + `@mera/tool-runtime`; refactor `@mera/agent-runtime`/`@mera/builtin-tools`/server to use them without behavior change; filesystem builtin tools; reasoning metadata source + backend gating (models.dev/live/Ollama `/api/show`/static cards; remove blanket fallbacks) | existing tests + typecheck green; new tool/fs/reasoning tests |
+| P2 | DB `oauthClients`, `connectors`, `connectorTools`, `oauthStates`, `agentRuns`; `services/connector` + Google OAuth + admin env client/user override + callback; native Google Calendar adapter; approval host flow (SSE + resume + UI); tRPC connector; Settings → Connectors | OAuth/token/sync/approval tests; mocked e2e "book meeting" |
+| P3 | `@mera/mcp` client (HTTP + gated stdio + OAuth helpers); generic MCP connector; `marketplaceServers` + Official Registry sync; Marketplace UI + custom MCP install | MCP client tests against mock server; install → sync → call tool |
+| P4 | Native Gmail, Drive, Jira adapters + incremental scopes; discovery builtin tools (`search_tools`, `get_tool_details`, `activate_tools`) + `AgentState.activatedTools` dynamic validation/prompt injection | adapter tests; activation tests |
+| P5 | Background token refresh + marketplace sync jobs; curated marketplace entries; observability polish; optional external registry/Composio source | refresh/sync tests; metadata-only traces |
+
 ## 14. Deviations & tradeoffs
 
 - **pnpm + workspaces**: biggest toolchain churn (drop `package-lock.json`, add `pnpm-lock.yaml`). In return: per-package build/typecheck, clear dependency boundaries.
@@ -374,6 +420,10 @@ Extraction runs in the background via the async router after the chat turn when 
 2. Auth: which Better Auth plugins to enable first (email/password, apiKey, magicLink, SSO)?
 3. RAG/embedding/OCR (old Python) — replace with TS (parser + pgvector) or use external services?
 4. ✅ Self-built AI layer: `@mera/model-runtime` (OpenAI-compatible factory; first adapters: deepseek/openai/openrouter) + `@mera/model-catalog` (static cards).
+5. ✅ MCP scope: client + server connections only; Mera does not expose an inbound MCP server.
+6. ✅ Marketplace source: Official MCP Registry (free, no key; Smithery API shut down Oct 2026), cached in DB, curated entries layered first.
+7. ✅ Native connectors for Google Workspace (Calendar first, then Gmail/Drive) + Jira with OAuth 2.0; stdio supported but gated (`MCP_STDIO_ENABLED=false` by default).
+8. ✅ OAuth clients: deployment admin env client is the default; users may configure their own client in the UI (user client takes precedence, admin client is the fallback).
 
 ## 16. Reference architecture from Lobehub (learn to build our own)
 
