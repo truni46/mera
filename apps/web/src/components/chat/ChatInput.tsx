@@ -21,7 +21,10 @@ import {
 import ProviderIcon from '../ProviderIcon';
 import SlashCommandMenu from './SlashCommandMenu';
 import ModelHoverCard from './ModelHoverCard';
-import ReasoningControl from './ReasoningControl';
+import ReasoningControl, {
+  reasoningDisplayLabel,
+  reasoningOptions,
+} from './ReasoningControl';
 import { DocumentPickerModal } from '@/modules/knowledge';
 import { useAgents } from '@/modules/agent';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -59,34 +62,10 @@ interface SlashCommand {
 
 const SLASH_COMMANDS: SlashCommand[] = [
   {
-    id: '/agents:research',
-    label: '/agents:research',
-    description: 'Search and gather information',
-    command: '/agents:research',
-  },
-  {
-    id: '/agents:plan',
-    label: '/agents:plan',
-    description: 'Create an execution plan',
-    command: '/agents:plan',
-  },
-  {
-    id: '/agents:implement',
-    label: '/agents:implement',
-    description: 'Write code or documents',
-    command: '/agents:implement',
-  },
-  {
-    id: '/agents:report',
-    label: '/agents:report',
-    description: 'Generate a summary report',
-    command: '/agents:report',
-  },
-  {
-    id: '/agents:browser',
-    label: '/agents:browser',
-    description: 'Automate browser actions',
-    command: '/agents:browser',
+    id: '/compact',
+    label: '/compact',
+    description: 'Compress this conversation into a summary',
+    command: '/compact',
   },
 ];
 
@@ -173,11 +152,6 @@ function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
   );
 }
 
-const allowedEfforts = (reasoning?: ModelReasoning): ReasoningEffort[] => {
-  if (reasoning === undefined) return [];
-  return reasoning.canDisable ? ['none', ...reasoning.efforts] : [...reasoning.efforts];
-};
-
 /** Keeps the effort only while the selected model accepts it. */
 function keepSupportedEffort(
   option: { reasoning?: ModelReasoning },
@@ -186,7 +160,7 @@ function keepSupportedEffort(
   const reasoning = option.reasoning;
   if (reasoning === undefined) return undefined;
 
-  const efforts = allowedEfforts(reasoning);
+  const efforts = reasoningOptions(reasoning);
   if (previous?.effort !== undefined && efforts.includes(previous.effort)) return previous.effort;
   if (efforts.includes(reasoning.defaultEffort)) return reasoning.defaultEffort;
 
@@ -342,6 +316,17 @@ export default function ChatInput({
             option.providerLabel.toLowerCase().includes(modelQueryTrimmed) ||
             option.provider.toLowerCase().includes(modelQueryTrimmed),
         );
+  // Opening the picker puts the model in use at the top of the list.
+  const orderedModels =
+    selection === null
+      ? filteredModels
+      : [...filteredModels].sort((left, right) => {
+          const leftActive = left.provider === selection.provider && left.model === selection.model;
+          const rightActive =
+            right.provider === selection.provider && right.model === selection.model;
+          if (leftActive === rightActive) return 0;
+          return leftActive ? -1 : 1;
+        });
 
   useEffect(() => {
     if (message.startsWith('/')) {
@@ -367,7 +352,7 @@ export default function ChatInput({
     const cmd = getSlashCommand(message);
     if (cmd) {
       const rest = message.slice(cmd.raw.length);
-      const html = `<span class="slash-cmd" style="color:#007E6E;font-weight:600;">${cmd.raw}</span>${escapeHtml(rest)}`;
+      const html = `<span class="slash-cmd" style="color:#111827;font-weight:600;">${cmd.raw}</span>${escapeHtml(rest)}`;
       if (el.innerHTML !== html) {
         const offset = getCaretOffset(el);
         el.innerHTML = html;
@@ -564,6 +549,11 @@ export default function ChatInput({
                       <span className="max-w-[230px] truncate">
                         {selection?.name ?? 'Select model'}
                       </span>
+                      {selection?.reasoning !== undefined && (
+                        <span className="text-text-muted shrink-0 text-sm font-normal">
+                          {reasoningDisplayLabel(selection.reasoning, selection.effort)}
+                        </span>
+                      )}
                       <ChevronDown className="size-4 shrink-0" />
                     </button>
                   </PopoverTrigger>
@@ -585,7 +575,7 @@ export default function ChatInput({
                           No model matches “{modelQuery.trim()}”
                         </p>
                       ) : (
-                        filteredModels.map((option) => {
+                        orderedModels.map((option) => {
                           const active =
                             selection?.provider === option.provider &&
                             selection?.model === option.model;
@@ -617,16 +607,17 @@ export default function ChatInput({
                         })
                       )}
                     </div>
+                    {selection?.reasoning !== undefined && (
+                      <div className="border-border border-t">
+                        <ReasoningControl
+                          reasoning={selection.reasoning}
+                          value={selection.effort}
+                          onChange={chooseEffort}
+                        />
+                      </div>
+                    )}
                   </PopoverContent>
                 </Popover>
-              )}
-
-              {selection?.reasoning !== undefined && (
-                <ReasoningControl
-                  reasoning={selection.reasoning}
-                  value={selection.effort}
-                  onChange={chooseEffort}
-                />
               )}
             </div>
 

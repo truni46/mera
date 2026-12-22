@@ -17,12 +17,17 @@ import {
 import type {
   AssistantActivity,
   ChatMessage as ChatMessageType,
+  CompactInfo,
   DocumentItem,
   ModelSelection,
   QuotaStatus,
 } from '../types';
 
 const SCROLL_THRESHOLD = 120;
+
+function isCompactCommand(text: string): boolean {
+  return text.trim().toLowerCase() === '/compact';
+}
 
 export interface ViewingDocument {
   doc: DocumentItem | { filename?: string; id?: string };
@@ -79,6 +84,7 @@ export default function useChatMessaging({
   const prevConvIdRef = useRef(activeConversationId);
   const streamingTurnRef = useRef<StreamingTurn>(EMPTY_STREAMING_TURN);
   const partialOnErrorRef = useRef(false);
+  const compactInfoRef = useRef<CompactInfo | null>(null);
   const streamingMessage = streamingTurn.content;
   const streamingActivities = streamingTurn.activities;
 
@@ -159,6 +165,7 @@ export default function useChatMessaging({
       ]);
     }
     resetStreamingTurn();
+    compactInfoRef.current = null;
     setIsTyping(false);
     setIsStreaming(false);
   };
@@ -174,6 +181,7 @@ export default function useChatMessaging({
         partialOnErrorRef.current = true;
       }
       resetStreamingTurn();
+      compactInfoRef.current = null;
       setIsTyping(false);
       setIsStreaming(false);
       const normalized = error instanceof Error ? error : new Error(String(error));
@@ -218,7 +226,7 @@ export default function useChatMessaging({
     partialOnErrorRef.current = false;
     setStreamError(null);
 
-    if (!isRetry) {
+    if (!isRetry && !isCompactCommand(messageText)) {
       const userMessage: ChatMessageType = {
         role: 'user',
         content: messageText,
@@ -235,6 +243,7 @@ export default function useChatMessaging({
 
     try {
       resetStreamingTurn();
+      compactInfoRef.current = null;
 
       await streamingService.sendMessage(
         messageText,
@@ -259,12 +268,19 @@ export default function useChatMessaging({
               ),
             }));
           },
+          onCompacted: (compacted) => {
+            compactInfoRef.current = compacted;
+          },
           onComplete: (fullResponse, activities) => {
             const latest = streamingTurnRef.current;
             const finalActivities = activities.length > 0 ? activities : latest.activities;
+            const compact = compactInfoRef.current;
+            compactInfoRef.current = null;
             const aiMessage = createAssistantMessage(
               fullResponse || latest.content,
               finalActivities,
+              new Date(),
+              compact === null ? undefined : { compact },
             );
             setMessages((prev) => [...prev, aiMessage]);
             resetStreamingTurn();

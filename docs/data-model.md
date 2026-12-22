@@ -83,13 +83,14 @@ Type notation follows Drizzle. Shared columns `id/createdAt/updatedAt/accessedAt
 `id`, `title`, `favorite` (bool), `agentId` (FK agents, ← this is the "agent-native topic"), `userId` (FK, notNull), `description`, `historySummary` (text), `metadata` (jsonb), `trigger` (`cron|chat|api|eval|share`), `mode` (`temp|test|default`), `status` (enum `active|running|waitingForHuman|scheduled|failed|completed|archived|unread`), `completedAt`, `model`, `provider`, **usage aggregates** (`totalCost` numeric, `totalInputTokens`/`totalOutputTokens`/`totalTokens` bigint, `cost`/`usage` jsonb) + `timestamps`/soft-delete.
 > Keep: `agentId` links the agent to the conversation; aggregates for stats/budget. Removed: `sessionId` (legacy), `groupId`, `projectId`, `projectWorkingDirectoryId`, `senderId`, `editorData`.
 > `favorite`, `status`, `totalTokens` are parts Mera should have.
+> `historySummary` holds the latest `/compact` handoff summary; the matching assistant message stores it in `messages.content` with `metadata.compact: { inputTokens, outputTokens }`.
 
 **`conversationDocuments`** (per `topicDocuments`) — n-n conversation ↔ document: `conversationId`+`documentId` (PK), `userId`.
 
 **`messages`**:
 `id`, `role` (varchar, notNull), `content` (text), `reasoning` (jsonb), `search` (jsonb), `metadata` (jsonb), `usage` (jsonb `ModelUsage`), `model`, `provider`, `favorite` (bool), `error` (jsonb), `tools` (jsonb), `traceId`, `userId` (notNull), `conversationId` (FK, notNull), `parentId` (FK self, nullable), `agentId` (FK), `targetId` (text) + `clientId`, timestamps, soft-delete.
 > Keep `usage` as its own column (not inside metadata) + expression indexes `(usage->>'cost')`, `(usage->>'totalTokens')`. Removed `sessionId`, `groupId`, `threadId` (deferred), `quotaId`, `messageGroupId`.
-> Chat assistant messages keep turn details in `metadata`: `sources`, and when present `thinking`, `thinkingDuration`, and `activities` (normalized `AssistantActivity[]` timeline for replay; `chat.history` hydrates them onto the message).
+> Chat assistant messages keep turn details in `metadata`: `sources`, and when present `thinking`, `thinkingDuration`, and `activities` (normalized `AssistantActivity[]` timeline for replay; `chat.history` hydrates them onto the message). A `/compact` summary message carries `metadata.compact: { inputTokens, outputTokens }`; the UI renders the summary plus the `Session compacted · … in · … out` divider, and later turns start history at the latest compact message.
 
 **`messagePlugins`** (tool call in a message): `id` (FK messages, PK), `toolCallId`, `type`, `apiName`, `arguments`, `identifier`, `intervention` (jsonb), `state` (jsonb), `error` (jsonb), `userId`.
 
@@ -204,7 +205,7 @@ All tables follow D1 (camelCase quoted), with `timestamps` and `userId` FK casca
 
 ### 3.8 Reasoning metadata (no new table)
 
-`ModelInfo` gains an explicit `supportsReasoning?: boolean` (alongside provider-published `reasoning?: ModelReasoning`). Sources: live provider metadata (`ollama /api/show` capabilities includes `thinking`; OpenRouter reasoning), models.dev catalog shard, static `ModelCard.abilities` containing `'reasoning'`. Available models only carry `reasoning` control when supported; backend ignores reasoning effort fields for unsupported models. No schema change.
+`ModelInfo` gains an explicit `supportsReasoning?: boolean` (alongside provider-published `reasoning?: ModelReasoning`), plus optional `kind` and `deprecated` metadata from models.dev. Sources: live provider metadata (`ollama /api/show` capabilities includes `thinking`; OpenRouter reasoning gated by `supported_parameters`), models.dev catalog shard (`capabilities.reasoning` effort/toggle shape, `type`, `status`), static `ModelCard.abilities` containing `'reasoning'`. Available models only carry `reasoning` control when supported; deprecated models are filtered from the catalog; backend ignores reasoning effort fields for unsupported models. No schema change.
 
 ## 4. LobeHub → Mera mapping (summary)
 

@@ -74,7 +74,7 @@ export interface AgentState {
   /** Tools activated mid-turn via progressive disclosure (hidden until listed). */
   activatedTools?: string[];
   origin: AgentOrigin;
-  compressionCount: number;
+  compactCount: number;
   pendingHumanRequest?: HumanRequest;
   pendingToolsCalling?: ToolCall[];
   pendingToolBatch?: PendingToolBatch;
@@ -94,7 +94,7 @@ export function createAgentState(input: Partial<AgentState> = {}): AgentState {
     stepCount: 0,
     toolCalls: [],
     origin: {},
-    compressionCount: 0,
+    compactCount: 0,
     ...input,
   };
 }

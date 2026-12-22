@@ -7,7 +7,7 @@ import type { TokenUsage } from '../core/usage';
 import { addUsage } from '../core/usage';
 import type { Executor, ExecutorContext } from './types';
 
-const MAX_COMPRESSION_ATTEMPTS = 2;
+const MAX_COMPACT_ATTEMPTS = 2;
 
 interface PendingToolCall {
   arguments: string;
@@ -119,30 +119,30 @@ export const handleModelCall: Executor = async (task, ctx) => {
   let messages = built.messages;
   let usage = ctx.state.usage;
   let cost = ctx.state.cost;
-  let compressionCount = ctx.state.compressionCount;
-  const compression = ctx.host.transports.compression;
+  let compactCount = ctx.state.compactCount;
+  const compact = ctx.host.transports.compact;
   if (
-    built.needsCompression === true &&
-    compression !== undefined &&
-    compressionCount < MAX_COMPRESSION_ATTEMPTS
+    built.needsCompact === true &&
+    compact !== undefined &&
+    compactCount < MAX_COMPACT_ATTEMPTS
   ) {
     try {
-      const compressed = await compression.compress({
+      const compacted = await compact.compact({
         state: ctx.state,
         stepContext: ctx.stepContext,
       });
-      messages = compressed.messages;
-      usage = addUsage(usage, compressed.usage);
-      const compressionCost =
-        compressed.usage === undefined
+      messages = compacted.messages;
+      usage = addUsage(usage, compacted.usage);
+      const compactCost =
+        compacted.usage === undefined
           ? undefined
-          : ctx.agent.calculateCost?.(compressed.usage, built.modelConfig ?? ctx.agent.modelConfig);
-      if (compressionCost !== undefined) cost += compressionCost;
-      compressionCount += 1;
-      await ctx.emit({ type: 'compression_complete', messageCount: compressed.messages.length });
+          : ctx.agent.calculateCost?.(compacted.usage, built.modelConfig ?? ctx.agent.modelConfig);
+      if (compactCost !== undefined) cost += compactCost;
+      compactCount += 1;
+      await ctx.emit({ type: 'compact_complete', messageCount: compacted.messages.length });
     } catch (error) {
-      compressionCount += 1;
-      await ctx.emit({ type: 'compression_error', message: errorMessage(error) });
+      compactCount += 1;
+      await ctx.emit({ type: 'compact_error', message: errorMessage(error) });
     }
   }
 
@@ -284,7 +284,7 @@ export const handleModelCall: Executor = async (task, ctx) => {
       messages: [...messages, assistant],
       usage: addUsage(usage, result.usage),
       cost: cost + (attemptCost ?? 0),
-      compressionCount,
+      compactCount,
     };
 
     await trace?.recordResult?.({

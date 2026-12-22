@@ -88,6 +88,7 @@ export function createAssistantMessage(
   content: string,
   activities: AssistantActivity[],
   createdAt: Date = new Date(),
+  metadata?: Record<string, unknown>,
 ): ChatMessage {
   const thinking = thinkingOf(activities);
   const thinkingDuration = thinkingDurationOf(activities);
@@ -95,6 +96,7 @@ export function createAssistantMessage(
     role: 'assistant',
     content,
     createdAt: createdAt.toISOString(),
+    ...(metadata === undefined ? {} : { metadata }),
     ...(thinking === null ? {} : { thinking }),
     ...(thinkingDuration === null ? {} : { thinkingDuration }),
     ...(activities.length === 0 ? {} : { activities }),

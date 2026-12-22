@@ -26,6 +26,12 @@ export interface ToolActivity {
 
 export type AssistantActivity = ThoughtActivity | ToolActivity;
 
+/** Token usage of one `/compact` summary call. */
+export interface CompactInfo {
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export interface ChatMessage {
   id?: string;
   role: 'user' | 'assistant' | 'system';

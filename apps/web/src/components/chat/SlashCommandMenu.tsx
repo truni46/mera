@@ -54,9 +54,9 @@ export default function SlashCommandMenu<T extends SlashCommandItem>({
 
   return (
     <div
-      className={`absolute ${posClass} border-border animate-fade-in left-0 z-50 w-48 overflow-hidden rounded-lg border bg-white shadow-xl ${className}`}
+      className={`absolute ${posClass} animate-fade-in left-0 z-50 w-64 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-lg ${className}`}
     >
-      <div ref={listRef} className="dropdown-scroll overflow-y-auto p-1.5" style={{ maxHeight }}>
+      <div ref={listRef} className="dropdown-scroll overflow-y-auto p-1" style={{ maxHeight }}>
         {items.map((item, index) => {
           const isActive = index === selectedIndex;
 
@@ -66,26 +66,25 @@ export default function SlashCommandMenu<T extends SlashCommandItem>({
 
           return (
             <button
+              type="button"
               key={item.id ?? index}
               data-active={isActive}
               onClick={() => onSelect?.(item, index)}
               onMouseEnter={() => onHover?.(index)}
-              className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
-                isActive ? 'bg-teal-900/10' : 'hover:bg-gray-50'
+              className={`flex w-full items-center justify-between gap-3 rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-gray-100 ${
+                isActive ? 'bg-gray-100' : ''
               }`}
             >
-              {item.label && (
-                <div
-                  className={`text-sm font-medium ${isActive ? 'text-teal-900' : 'text-text-primary'}`}
-                >
-                  {item.label}
-                </div>
-              )}
-              {item.description && (
-                <div className="text-text-muted truncate text-xs leading-tight">
-                  {item.description}
-                </div>
-              )}
+              <span className="min-w-0">
+                {item.label && (
+                  <div className="text-text-primary truncate text-sm font-medium">{item.label}</div>
+                )}
+                {item.description && (
+                  <div className="text-text-muted truncate text-xs leading-tight">
+                    {item.description}
+                  </div>
+                )}
+              </span>
             </button>
           );
         })}
