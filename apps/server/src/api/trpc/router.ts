@@ -3,7 +3,9 @@ import { agentRouter } from './agent';
 import { aiProviderRouter } from './aiProvider';
 import { apiKeyRouter } from './apiKey';
 import { chatRouter } from './chat';
+import { connectorRouter } from './connector';
 import { knowledgeRouter } from './knowledge';
+import { marketplaceRouter } from './marketplace';
 import { memoryRouter } from './memory';
 import { userRouter } from './user';
 
@@ -16,6 +18,8 @@ export const appRouter = router({
   memory: memoryRouter,
   apiKey: apiKeyRouter,
   aiProvider: aiProviderRouter,
+  connector: connectorRouter,
+  marketplace: marketplaceRouter,
 });
 
 export type AppRouter = typeof appRouter;
