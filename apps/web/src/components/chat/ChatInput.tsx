@@ -650,8 +650,19 @@ export default function ChatInput({
                     {agentId === null && <Check className="ml-auto size-4" />}
                   </DropdownMenuItem>
                   {(agents.data ?? []).map((agent) => (
-                    <DropdownMenuItem key={agent.id} onSelect={() => setAgentId(agent.id)}>
-                      <span className="max-w-[200px] truncate">{agent.name}</span>
+                    <DropdownMenuItem
+                      key={agent.id}
+                      onSelect={() => setAgentId(agent.id)}
+                      title={agent.description ?? undefined}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="max-w-[200px] truncate">{agent.name}</span>
+                        {agent.description !== null && agent.description !== undefined && (
+                          <span className="text-text-muted max-w-[200px] truncate text-xs">
+                            {agent.description}
+                          </span>
+                        )}
+                      </span>
                       {agentId === agent.id && <Check className="ml-auto size-4" />}
                     </DropdownMenuItem>
                   ))}

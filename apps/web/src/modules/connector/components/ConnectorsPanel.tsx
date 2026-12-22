@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ExternalLink, Plug, RefreshCw, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -81,6 +81,24 @@ export default function ConnectorsPanel() {
     void queryClient.invalidateQueries(trpc.connector.list.queryFilter());
     void queryClient.invalidateQueries(trpc.connector.oauthClients.queryFilter());
   };
+
+  // The OAuth callback redirects back with `connector=connected|error`; surface it once and clean the URL.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const outcome = params.get('connector');
+    if (outcome === null) return;
+    if (outcome === 'connected') {
+      toast.success('Connector connected');
+    } else if (outcome === 'error') {
+      toast.error(params.get('connector_error') ?? 'OAuth connection failed');
+    }
+    for (const key of ['connector', 'connectorId', 'connector_error']) params.delete(key);
+    const query = params.toString();
+    const next = `${window.location.pathname}${query === '' ? '' : `?${query}`}${window.location.hash}`;
+    window.history.replaceState(null, '', next);
+    invalidateConnectors();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const startAuth = useMutation(
     trpc.connector.startAuth.mutationOptions({

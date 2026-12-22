@@ -45,6 +45,8 @@ mera/
 │   │       ├── modules/<m>/     # user | chat | knowledge | agent (components,hooks,api,store)
 │   │       ├── components/      # shared: ui/ (shadcn) + composite
 │   │       └── libs/  routes/  layouts/  stores/  styles/  utils/
+│   ├── admin/                   # Vite React SPA admin console (port 5174, separate from product)
+│   │   └── src/pages/           # Overview | Agents | Configuration | Observability
 │   └── server/                  # Hono host (a single Hono app)
 │       └── src/
 │           ├── main.ts          # bootstrap (@hono/node-server)
@@ -121,6 +123,7 @@ A capability = a vertical slice spanning the standard folders by name:
 | `agent`     | `api/trpc/agent/`     | `services/agent/`     | `agents` (+ runtime tables)                                                                               |
 | `connector` | `api/trpc/connector/` | `services/connector/` | `connectors`, `connectorTools`, `oauthClients`, `oauthStates` (OAuth callback route in `api/webapi/connector/`) |
 | `marketplace` | `api/trpc/marketplace/` | `services/marketplace/` | `marketplaceServers` (cached Official MCP Registry entries)                                         |
+| `admin`     | `api/trpc/admin/`     | `services/admin/`     | `systemSettings` (DB overrides for runtime config, secrets encrypted)                                     |
 
 \* `users` is owned by the `user` domain; Better Auth reads/writes the same table through the shared schema.
 
@@ -186,6 +189,10 @@ All three are mounted in one Hono app at `apps/server/src/api/app.ts`. Beyond th
 - Builtin filesystem env: `BUILTIN_FS_ENABLED=true`, `WORKSPACE_ROOT=./data/workspaces` (per-user subfolder), `FS_MAX_READ_BYTES`, `FS_MAX_WRITE_BYTES`, `FS_MAX_GREP_MATCHES`, `FS_MAX_LIST_ENTRIES`, `FS_WRITE_APPROVAL=true`.
 - OAuth tokens/connector credentials use `BYOK_SECRET` (fallback `AUTH_SECRET` → `JWKS_KEY`) via `encryptSecret`/`decryptSecret`; never rotate it after connectors exist.
 - Observability is **opt-in** (`ENABLE_TELEMETRY=1`, off by default): `@mera/observability` builds the OTel SDK (traces/metrics/logs) and HTTP/tRPC/pg/LLM/agent/tool instrumentation; the pino logger has a sink hook + trace/span id to bridge to OTel Logs. Only metadata is recorded, **never** prompts/completions/tool arguments/output/SQL/headers/API keys. The app sends OTLP to `otel-collector`; the collector fans out traces → Tempo + self-hosted Langfuse (OTLP, no Langfuse SDK), metrics → Prometheus, logs → Loki; Grafana reads all three. Details + compose overlay: `docs/observability.md`.
+- Admin console env: `ADMIN_FRONTEND_URL` (default `http://localhost:5174`; allowed in CORS + Better Auth `trustedOrigins`), `ADMIN_EMAILS` (comma-separated bootstrap admins, combined with `users.role = 'admin'`).
+- **Runtime configuration (admin console).** Settings that used to be `.env`-only can be overridden at runtime in `systemSettings` (`services/admin/settings.ts` registry). `main.ts` loads DB overrides with `loadAdminSettings(db)` **before** importing observability/host/storage/jobs/MCP so env-derived module config sees the effective values. Defaults are snapshotted from `env` at import; overrides mutate `env` sections (cast to mutable). Keys whose consumers read env at module init (MCP limits, marketplace schedule, R2, observability) are flagged `restartRequired`; the API returns the changed restart-required keys. Secret settings are encrypted with `encryptSecret` and never returned (`value: null`, `hasValue`, `maskedValue`). Malformed stored overrides are logged and ignored (env fallback). The admin API never exposes `.env` secrets; updating/resetting a secret cannot read the stored value back.
+- **Admin console (`apps/admin`, port 5174).** Separate Vite SPA (`@mera/admin`) proxying `/trpc`, `/webapi`, `/api` → `localhost:3001`; auth via `better-auth/react`. Pages: **Overview** (aggregate stats: users, conversations/tokens/cost, messages by role + 14-day series, documents/files/KBs, agents, connectors/tools/status, agent runs/status, marketplace; SQL aggregates in `packages/db/src/models/adminStats.ts`), **Agents** (CRUD of deployment-shared agents: name, description, system prompt, and tool grants; seeds the default **Personal Agent** when no shared agent exists), **Configuration** (registry-driven form by groups, env/database badges, masked secrets, per-group save, per-field reset, restart-required banner), **Observability** (process/CPU/memory/uptime, DB ping latency, in-memory request metrics from telemetry middleware — bounded top 50 routes, background job statuses tracked in `services/jobs`, OTel config summary with no headers). tRPC router `admin` guarded by `adminProcedure` (session + `isAdminUser`): `me` (any session, reports `isAdmin`), `overview`, `observability`, `settings.list`, `settings.update`, `settings.reset`, `agents.list`, `agents.tools`, `agents.create`, `agents.update`, `agents.delete`.
+- **Shared agents (admin-managed).** Rows in `agents` with `visibility = 'public'` are deployment-shared agents visible to every user through `agent.list`; user-created agents are `private` by default. Admin CRUD lives in `services/admin/agents.ts` and tool options come from built-in tools plus synced connector tools (`connector:<identifier>:<toolName>` grants, resolved per requesting user; `connector:<identifier>` keeps whole-connector grants). Chat turns resolve shared agents by id + `userId OR visibility = 'public'`, so users can select an admin-updated agent in the composer; edits appear on the next `agent.list` refetch.
 
 ## 11. AI runtime (TypeScript)
 
@@ -404,6 +411,14 @@ Extraction runs in the background via the async router after the chat turn when 
 | P4 | Native Gmail, Drive, Jira adapters + incremental scopes; discovery builtin tools (`search_tools`, `get_tool_details`, `activate_tools`) + `AgentState.activatedTools` dynamic validation/prompt injection | adapter tests; activation tests |
 | P5 | Background token refresh + marketplace sync jobs; curated marketplace entries; observability polish; optional external registry/Composio source | refresh/sync tests; metadata-only traces |
 
+### Admin console (port 5174, separate app)
+
+| Phase | Work | Verification gate |
+| ----- | ---- | ----------------- |
+| A1 | `systemSettings` schema + migration (`0006_admin_system_settings`), `admin` service (settings registry, access, stats, observability), `admin` tRPC router, `ADMIN_EMAILS`/`ADMIN_FRONTEND_URL`, CORS/Better Auth origins, startup load order in `main.ts` | settings service + admin router tests |
+| A2 | `apps/admin` SPA: Overview, Configuration, Observability pages; root `dev:admin` + `dev:all` scripts; docs update | typecheck + admin pages render against local server after migration |
+| A3 | Admin **Agents** CRUD (shared `visibility = 'public'` agents, default Personal Agent seed) + tool-picker catalog (`connector:<identifier>:<toolName>` grants, per-user connector resolution) + user composer shows shared agents with updated prompt/tools | admin agent service/router tests; web typecheck; user side lists and runs shared agent |
+
 ## 14. Deviations & tradeoffs
 
 - **pnpm + workspaces**: biggest toolchain churn (drop `package-lock.json`, add `pnpm-lock.yaml`). In return: per-package build/typecheck, clear dependency boundaries.
@@ -424,6 +439,7 @@ Extraction runs in the background via the async router after the chat turn when 
 6. ✅ Marketplace source: Official MCP Registry (free, no key; Smithery API shut down Oct 2026), cached in DB, curated entries layered first.
 7. ✅ Native connectors for Google Workspace (Calendar first, then Gmail/Drive) + Jira with OAuth 2.0; stdio supported but gated (`MCP_STDIO_ENABLED=false` by default).
 8. ✅ OAuth clients: deployment admin env client is the default; users may configure their own client in the UI (user client takes precedence, admin client is the fallback).
+9. ✅ Admin console: separate app on port 5174; bootstrap admins via `ADMIN_EMAILS` env plus `users.role = 'admin'`; runtime config including secrets stored in `systemSettings` (secrets AES-256-GCM encrypted, write-only over the API).
 
 ## 16. Reference architecture from Lobehub (learn to build our own)
 

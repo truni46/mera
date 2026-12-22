@@ -19,8 +19,8 @@ A single Hono/Node host (`apps/server`) serves three surfaces, split by prefix
 
 Base URLs:
 
-- **Dev**: web `http://localhost:5173`, server `http://localhost:3001`. Vite proxies
-  `/api/v1` and `/trpc` → `3001`; the frontend calls relative paths (`/api/v1`, `/trpc`).
+- **Dev**: web `http://localhost:5173`, admin console `http://localhost:5174`, server `http://localhost:3001`.
+  Both Vite apps proxy `/api`, `/trpc` and `/webapi` → `3001`; the frontends call relative paths.
 - **Prod**: nginx (port 80) proxies `/api/` → `server:3001`.
 
 ## `/api/v1` — Public REST (Hono, `@mera/openapi`)
@@ -90,7 +90,7 @@ session → `ctx.user` (`api/trpc/context.ts`); routers live in `api/trpc/<cap>/
 | `knowledge.documentUpdate` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
 | `knowledge.documentDelete` | mutation | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
 | `knowledge.search` | query | session (`authedProcedure`) | `api/trpc/knowledge/index.ts` |
-| `agent.list` | query | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
+| `agent.list` | query | session (`authedProcedure`); own agents + admin-shared (`public`) agents | `api/trpc/agent/index.ts` |
 | `agent.get` | query | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
 | `agent.create` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
 | `agent.update` | mutation | session (`authedProcedure`) | `api/trpc/agent/index.ts` |
@@ -109,6 +109,17 @@ session → `ctx.user` (`api/trpc/context.ts`); routers live in `api/trpc/<cap>/
 | `aiProvider.list` | query | session (`authedProcedure`) | `api/trpc/aiProvider/index.ts` |
 | `aiProvider.save` | mutation | session (`authedProcedure`) | `api/trpc/aiProvider/index.ts` |
 | `aiProvider.remove` | mutation | session (`authedProcedure`) | `api/trpc/aiProvider/index.ts` |
+| `admin.me` | query | session (`authedProcedure`); reports `isAdmin`/`email`/`role` | `api/trpc/admin/index.ts` |
+| `admin.overview` | query | admin (`adminProcedure`: `role = admin` or email in `ADMIN_EMAILS`) | `api/trpc/admin/index.ts` |
+| `admin.observability` | query | admin | `api/trpc/admin/index.ts` |
+| `admin.settings.list` | query | admin; registry + current values (secrets masked) | `api/trpc/admin/index.ts` |
+| `admin.settings.update` | mutation | admin; `{ values: Record<string, unknown> }` → settings + `restartRequired` | `api/trpc/admin/index.ts` |
+| `admin.settings.reset` | mutation | admin; `{ keys: string[] }` deletes DB overrides (env default) | `api/trpc/admin/index.ts` |
+| `admin.agents.list` | query | admin; shared agents (seeds Personal Agent when none) | `api/trpc/admin/index.ts` |
+| `admin.agents.tools` | query | admin; selectable builtin + connector tool groups (`connector:<identifier>:<toolName>`) | `api/trpc/admin/index.ts` |
+| `admin.agents.create` | mutation | admin; `{ name, description?, instructions?, tools? }` creates a shared agent | `api/trpc/admin/index.ts` |
+| `admin.agents.update` | mutation | admin; `{ agentId, ...same fields }` updates a shared agent | `api/trpc/admin/index.ts` |
+| `admin.agents.delete` | mutation | admin; `{ agentId }` deletes a shared agent | `api/trpc/admin/index.ts` |
 
 ## `/api/auth/*` — Better Auth
 

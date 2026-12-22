@@ -222,6 +222,40 @@ export async function listConnectorToolsByUser(
     .orderBy(asc(connectorTools.connectorId), asc(connectorTools.toolName));
 }
 
+/** Distinct synced tools per connector identifier across a deployment. */
+export async function listConnectorToolsByIdentifier(db: Database): Promise<
+  {
+    identifier: string;
+    toolName: string;
+    displayName: string | null;
+    description: string;
+    category: ConnectorToolRow['category'];
+    permission: ConnectorToolRow['permission'];
+  }[]
+> {
+  const rows = await db
+    .select({
+      identifier: connectors.identifier,
+      toolName: connectorTools.toolName,
+      displayName: connectorTools.displayName,
+      description: connectorTools.description,
+      category: connectorTools.category,
+      permission: connectorTools.permission,
+    })
+    .from(connectorTools)
+    .innerJoin(connectors, eq(connectorTools.connectorId, connectors.id))
+    .orderBy(asc(connectors.identifier), asc(connectorTools.toolName));
+  const seen = new Set<string>();
+  const unique: (typeof rows)[number][] = [];
+  for (const row of rows) {
+    const key = `${row.identifier}:${row.toolName}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    unique.push(row);
+  }
+  return unique;
+}
+
 export async function findConnectorTool(
   db: Database,
   connectorId: string,

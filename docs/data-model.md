@@ -70,7 +70,8 @@ Type notation follows Drizzle. Shared columns `id/createdAt/updatedAt/accessedAt
 `id` (text PK), `slug`, `title`, `name`, `description`, `tags` (jsonb string[]), `avatar`, `backgroundColor`, `metadata` (jsonb), `profile` (jsonb `AgentProfile`), `plugins` (jsonb `AgentPluginEntry[]`), `agencyConfig` (jsonb), `chatConfig` (jsonb, `AgentChatConfigSchema`), `fewShots` (jsonb), `model` (text), `provider` (text), `params` (jsonb), `systemRole` (text), `tts` (jsonb), `virtual` (bool), `pinned` (bool), `openingMessage` (text), `openingQuestions` (text[]), `sessionGroupId` (FK), `visibility` (`private|public`) + timestamps/soft-delete/`userId`.
 > Removed: `marketIdentifier`, `societyId` (marketplace/org). `model/provider/systemRole/params/chatConfig` are the fields needed for a chat turn.
 > The API's agent domain maps onto this table: `userId` = author, `systemRole` = instructions, `params` = modelParameters, `plugins` = tools, `metadata` holds accessLevel/recursionLimit (see `packages/db/src/models/agent.ts`).
-> Tool grants in `plugins`: plain wire names for builtin tools (e.g. `calculator`, `read_file`) or `connector:<connectorId>` to include that connector's enabled tools (`connectorTools.permission != 'disabled'`). Server verifies connector ownership at turn build time.
+> `visibility`: user-created agents are `private` by default; admin-console agents are `public` (deployment-shared, visible to every user in `agent.list` and selectable in the chat composer). The first shared agent is seeded as **Personal Agent** when none exists. `agent.list` returns the caller's own agents plus public agents; shared agents are read-only to non-admin users (`updateAgentById`/`deleteAgentById` stay author-scoped).
+> Tool grants in `plugins`: plain names for builtin tools (e.g. `calculator`, `read_file`), `connector:<connectorIdOrIdentifier>` to include all enabled tools of the user's matching connected connector (`connectorTools.permission != 'disabled'`), or `connector:<connectorIdOrIdentifier>:<toolName>` to grant a single connector tool. Server verifies connector ownership and matches by connector row id or identifier at turn build time, so shared agents configured with `connector:google-workspace:calendar_create_event` work with each user's own Google Workspace connection.
 
 **`agentsKnowledgeBases`** — n-n agent ↔ knowledge base: `agentId`+`knowledgeBaseId` (PK), `enabled` (bool) + userId/timestamps.
 
@@ -125,7 +126,11 @@ Type notation follows Drizzle. Shared columns `id/createdAt/updatedAt/accessedAt
 
 ### 3.5 Infrastructure
 
-**`asyncTasks`** — background jobs (parse/chunk/embed): `id` (uuid PK), `type`, `status`, `error` (jsonb), `inferenceId`, `duration` (int), `parentId` (uuid), `metadata` (jsonb) + `userId`/timestamps.
+**`asyncTasks`** - background jobs (parse/chunk/embed): `id` (uuid PK), `type`, `status`, `error` (jsonb), `inferenceId`, `duration` (int), `parentId` (uuid), `metadata` (jsonb) + `userId`/timestamps.
+
+**`systemSettings`** - deployment-wide runtime config overrides managed from the admin console (migration `0006_admin_system_settings`):
+`key` (text PK; registry key, e.g. `LLM_MODEL`, `GOOGLE_OAUTH_CLIENT_SECRET`, `R2_ENABLED`), `value` (text; JSON-encoded for non-secrets, AES-256-GCM ciphertext via `encryptSecret` for secrets), `secret` (bool), `updatedBy` (userId, nullable), timestamps.
+> Registry + validation live in `apps/server/src/services/admin/settings.ts`; env remains the baseline/default. Missing row = use env default. Secrets are write-only over the API (never returned; responses expose only `hasValue` + `maskedValue`). Keys marked `restartRequired` take effect after a server restart; malformed stored values are ignored with a warning and fall back to env.
 
 ### 3.6 Memory (User Memory — learning from LobeHub)
 
@@ -219,6 +224,7 @@ All tables follow D1 (camelCase quoted), with `timestamps` and `userId` FK casca
 | connector OAuth state store | `oauthStates` | one-time state + PKCE verifier, TTL 10 min |
 | — (Mera addition) | `agentRuns` | paused `AgentState` for approval resume |
 | — (Mera addition) | `marketplaceServers` | cached Official MCP Registry catalog |
+| — (Mera addition) | `systemSettings` | admin-console runtime config overrides (secrets encrypted) |
 
 **Not carried into v1**: `workspace`, `chatGroup`, `thread` (deferred), `project`, `goal*`, `task*`, `channel`, `messenger*`, `notification`, `rbac`, `resourcePermission`, `topicShare`/`fileShare`/`agentShare`, inbound MCP server, multi-account connector links.
 > Connectors + marketplace are now in §3.7 (previously deferred). `userMemories` was previously deferred — now included in §3.6 (work through stages M1→M3).

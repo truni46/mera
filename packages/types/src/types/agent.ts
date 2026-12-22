@@ -7,6 +7,7 @@ export interface Agent {
   model: string;
   modelParameters?: Record<string, unknown> | null;
   tools?: string[] | null;
+  visibility?: 'private' | 'public';
   accessLevel?: number | null;
   recursionLimit?: number | null;
   /** Per-agent memory toggle; null falls back to the user's setting. */
