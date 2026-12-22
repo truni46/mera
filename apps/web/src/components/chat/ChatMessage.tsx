@@ -1,4 +1,7 @@
 import ReactMarkdown from 'react-markdown';
+import remarkMath from 'remark-math';
+import rehypeKatex from 'rehype-katex';
+import 'katex/dist/katex.min.css';
 import ThinkingBlock from './ThinkingBlock';
 import AssistantActivity from './activity/AssistantActivity';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
@@ -99,6 +102,8 @@ export default function ChatMessage({
             }
           >
             <ReactMarkdown
+              remarkPlugins={[remarkMath]}
+              rehypePlugins={[rehypeKatex]}
               components={{
                 a({ className, children, href, ...props }) {
                   if (href?.startsWith('#doc:')) {
