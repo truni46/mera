@@ -12,6 +12,7 @@ interface OpenAIChunk {
   choices?: {
     delta?: {
       content?: string | null;
+      extra_content?: { google?: { thought?: boolean } };
       reasoning?: string | null;
       reasoning_content?: string | null;
       tool_calls?: {
@@ -94,6 +95,11 @@ export async function* readSsePayloads(body: ReadableStream<Uint8Array>): AsyncG
 export async function* normalizeOpenAIStream(
   body: ReadableStream<Uint8Array>,
 ): AsyncGenerator<ChatStreamEvent> {
+  const THOUGHT_OPEN = '<thought>';
+  const THOUGHT_CLOSE = '</thought>';
+  let inThought = false;
+  let thoughtMode: 'flag' | 'tag' | null = null;
+
   for await (const payload of readSsePayloads(body)) {
     const chunk = parseChunk(payload);
     if (!chunk) continue;
@@ -105,8 +111,50 @@ export async function* normalizeOpenAIStream(
     if (reasoning) {
       yield { data: reasoning, type: 'reasoning' };
     }
-    if (delta?.content) {
-      yield { data: delta.content, type: 'text' };
+
+    let content = typeof delta?.content === 'string' ? delta.content : '';
+    if (content !== '') {
+      // Gemini OpenAI-compatible thought summaries arrive in `content`, flagged
+      // by `extra_content.google.thought`; older responses wrap them in tags.
+      const flagged = delta?.extra_content?.google?.thought === true;
+      if (flagged) {
+        inThought = true;
+        thoughtMode = 'flag';
+      } else if (inThought && thoughtMode === 'flag') {
+        inThought = false;
+        thoughtMode = null;
+        if (content.startsWith(THOUGHT_CLOSE)) content = content.slice(THOUGHT_CLOSE.length);
+      }
+
+      while (content !== '') {
+        if (inThought) {
+          if (content.startsWith(THOUGHT_OPEN)) content = content.slice(THOUGHT_OPEN.length);
+          const close = content.indexOf(THOUGHT_CLOSE);
+          if (close >= 0) {
+            const part = content.slice(0, close);
+            if (part !== '') yield { data: part, type: 'reasoning' };
+            content = content.slice(close + THOUGHT_CLOSE.length);
+            inThought = false;
+            thoughtMode = null;
+            continue;
+          }
+          if (content !== '') {
+            yield { data: content, type: 'reasoning' };
+            content = '';
+          }
+          continue;
+        }
+
+        if (content.startsWith(THOUGHT_OPEN)) {
+          content = content.slice(THOUGHT_OPEN.length);
+          inThought = true;
+          thoughtMode = 'tag';
+          continue;
+        }
+
+        yield { data: content, type: 'text' };
+        content = '';
+      }
     }
     if (delta?.tool_calls?.length) {
       yield { data: toToolCallChunks(delta.tool_calls), type: 'tool_calls' };

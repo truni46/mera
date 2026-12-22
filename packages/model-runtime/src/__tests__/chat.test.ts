@@ -87,6 +87,73 @@ describe('ModelRuntime.chat', () => {
     expect(events[0]).toEqual({ data: 'plan', type: 'reasoning' });
   });
 
+  it('routes Gemini thought deltas into reasoning events', async () => {
+    const body = sse(
+      {
+        choices: [
+          {
+            delta: {
+              content: 'Check the calendar',
+              extra_content: { google: { thought: true } },
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              content: ' then the attendees.',
+              extra_content: { google: { thought: true } },
+            },
+          },
+        ],
+      },
+      { choices: [{ delta: { content: '</thought>Here is the plan.' } }] },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
+
+    const events = await collect(
+      await ModelRuntime.create({
+        apiKey: 'test-key',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        provider: ProviderId.Google,
+      }).chat({ messages: [{ content: 'hi', role: 'user' }], model: 'gemini-3.5-flash-lite' }),
+    );
+
+    expect(events).toEqual([
+      { data: 'Check the calendar', type: 'reasoning' },
+      { data: ' then the attendees.', type: 'reasoning' },
+      { data: 'Here is the plan.', type: 'text' },
+    ]);
+  });
+
+  it('strips inline thought tags from Gemini content', async () => {
+    const body = sse({
+      choices: [{ delta: { content: '<thought>Weigh options</thought>Final answer' } }],
+    });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
+
+    const events = await collect(
+      await ModelRuntime.create({
+        apiKey: 'test-key',
+        baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+        provider: ProviderId.Google,
+      }).chat({ messages: [{ content: 'hi', role: 'user' }], model: 'gemini-3.5-flash-lite' }),
+    );
+
+    expect(events).toEqual([
+      { data: 'Weigh options', type: 'reasoning' },
+      { data: 'Final answer', type: 'text' },
+    ]);
+  });
+
   it('preserves provider tool-call metadata from the stream', async () => {
     const body = sse({
       choices: [
