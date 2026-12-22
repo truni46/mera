@@ -1,8 +1,65 @@
 import { ToolSourceError } from '@mera/tools';
 
+interface ApiErrorDetail {
+  reason?: string;
+  message?: string;
+  status?: string;
+}
+
+const RATE_LIMIT_REASONS = new Set([
+  'ratelimitexceeded',
+  'userratelimitexceeded',
+  'quotaexceeded',
+  'dailylimitexceeded',
+  'ratelimited',
+]);
+
+function sanitizeMessage(raw: string): string | undefined {
+  const cleaned = raw.replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim();
+  if (cleaned === '') return undefined;
+  return cleaned.length > 400 ? `${cleaned.slice(0, 397)}...` : cleaned;
+}
+
+/** Extracts a safe reason/message from structured provider error payloads (e.g. Google API errors). */
+function extractApiErrorDetail(payload: unknown): ApiErrorDetail | undefined {
+  if (payload === null || typeof payload !== 'object') return undefined;
+  const error = (payload as { error?: unknown }).error;
+  if (error === null || typeof error !== 'object') return undefined;
+  const record = error as Record<string, unknown>;
+  const hasCode = typeof record.code === 'number' || typeof record.code === 'string';
+  const status = typeof record.status === 'string' ? record.status : undefined;
+  if (!hasCode && status === undefined) return undefined;
+  let reason: string | undefined;
+  if (Array.isArray(record.errors)) {
+    for (const item of record.errors) {
+      if (item === null || typeof item !== 'object') continue;
+      const value = (item as Record<string, unknown>).reason;
+      if (typeof value === 'string' && value !== '') {
+        reason = value;
+        break;
+      }
+    }
+  }
+  const message = typeof record.message === 'string' ? sanitizeMessage(record.message) : undefined;
+  return {
+    ...(reason === undefined ? {} : { reason }),
+    ...(message === undefined ? {} : { message }),
+    ...(status === undefined ? {} : { status }),
+  };
+}
+
 /** Maps a non-2xx connector HTTP status to a safe ToolSourceError. */
-export function mapConnectorHttpError(status: number, service = 'connector'): ToolSourceError {
-  const details = { status };
+export function mapConnectorHttpError(
+  status: number,
+  service = 'connector',
+  payload?: unknown,
+): ToolSourceError {
+  const apiError = extractApiErrorDetail(payload);
+  const details: Record<string, unknown> = { status };
+  if (apiError?.reason !== undefined) details.reason = apiError.reason;
+  if (apiError?.status !== undefined) details.providerStatus = apiError.status;
+  const suffix = apiError?.message === undefined ? '' : ` ${apiError.message}`;
+
   if (status === 401) {
     return new ToolSourceError(
       'authorization',
@@ -10,11 +67,20 @@ export function mapConnectorHttpError(status: number, service = 'connector'): To
       { retryable: false, details },
     );
   }
-  if (status === 403 || status === 429) {
+  if (status === 429 || (status === 403 && RATE_LIMIT_REASONS.has((apiError?.reason ?? '').toLowerCase()))) {
+    const reasonText = apiError?.reason === undefined ? '' : `, ${apiError.reason}`;
     return new ToolSourceError(
       'rate_limit',
-      `The ${service} service denied or rate-limited the request (HTTP ${status}).`,
-      { retryable: status === 429, details },
+      `The ${service} service rate-limited the request (HTTP ${status}${reasonText}).${suffix}`,
+      { retryable: true, details },
+    );
+  }
+  if (status === 403) {
+    const reasonText = apiError?.reason === undefined ? '' : `, ${apiError.reason}`;
+    return new ToolSourceError(
+      'authorization',
+      `The ${service} service denied the request (HTTP 403${reasonText}).${suffix}`,
+      { retryable: false, details },
     );
   }
   if (status === 404) {
@@ -84,7 +150,16 @@ export async function connectorRequest(
     throw new ToolSourceError('connection', `Could not reach the ${service} service.`);
   }
 
-  if (!response.ok) throw mapConnectorHttpError(response.status, service);
+  if (!response.ok) {
+    let payload: unknown;
+    try {
+      const text = await response.text();
+      payload = text.length <= 50_000 ? (JSON.parse(text) as unknown) : undefined;
+    } catch {
+      payload = undefined;
+    }
+    throw mapConnectorHttpError(response.status, service, payload);
+  }
   return response;
 }
 
