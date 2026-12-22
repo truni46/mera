@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/truni46/mera/compare/v0.3.0...v0.4.0) (2026-12-22)
+
+### Features
+
+* **admin:** add admin console and shared agent management ([08fbbf1](https://github.com/truni46/mera/commit/08fbbf16bd36b47d9ba6dae6a67edc1dfea57cf1))
+* **chat:** add /compact command with summary divider ([ecb8e7e](https://github.com/truni46/mera/commit/ecb8e7eca516f2d9148c7e5163da63bfefff7fe0))
+
+### Bug Fixes
+
+* **connectors:** preserve provider error details on HTTP failures ([cad3c9d](https://github.com/truni46/mera/commit/cad3c9dae7404e990b781478b4815afcb44a38df))
+* **models:** filter retired models and refine reasoning picker ([e73018e](https://github.com/truni46/mera/commit/e73018ec29b27e6300a8443543419266fec82ad2))
+* **models:** show Gemini thought summaries via thinking_config ([755aae4](https://github.com/truni46/mera/commit/755aae4159193de93393d4fb3ca1a72b68f78bfe))
+
 ## [0.3.0](https://github.com/truni46/mera/compare/v0.2.0...v0.3.0) (2026-12-22)
 
 ### Features
