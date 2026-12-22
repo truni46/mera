@@ -10,10 +10,9 @@ import {
   type MessageRow,
 } from '@mera/db';
 import { RuntimeError, RuntimeErrorType } from '@mera/model-runtime';
-import { supportsReasoningEffort } from '../../integrations/ai/models';
 import { streamAgent } from '../../integrations/agent-runtime';
 import type { AgentMessage } from '@mera/agent-runtime';
-import type { AssistantActivity, ThoughtActivity } from '@mera/types';
+import type { AssistantActivity, ReasoningEffort, ThoughtActivity } from '@mera/types';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { maybeExtractMemory, memoryFor } from '../memory';
 import { AssistantActivityCollector } from './activity';
@@ -41,6 +40,14 @@ export type ChatEvent =
       sources: ChatSource[];
       activities: AssistantActivity[];
     }
+  | {
+      approval_required: {
+        runId: string;
+        calls: { id: string; name: string; args: Record<string, unknown> }[];
+        reason?: string;
+        expiresAt: string;
+      };
+    }
   | { error: string };
 
 export interface ChatTurnInput {
@@ -50,7 +57,7 @@ export interface ChatTurnInput {
   /** Selected in the composer; falls back to the deployment default. */
   model?: string;
   provider?: string;
-  effort?: 'high' | 'low' | 'medium';
+  effort?: ReasoningEffort;
   /**
    * Agent picked in the composer. Sent on every turn, so switching the picker
    * rebinds the conversation; `null` means the plain assistant.
@@ -190,10 +197,7 @@ export async function* streamChat(
 
   const provider = request.provider ?? env.llm.provider;
   const modelName = request.model ?? env.llm.model;
-  const reasoningEffort =
-    request.effort === undefined || !supportsReasoningEffort(provider, modelName)
-      ? undefined
-      : request.effort;
+  const reasoningEffort = request.effort;
   let content = '';
   const collector = new AssistantActivityCollector();
 
@@ -211,9 +215,22 @@ export async function* streamChat(
         ...(agentId === null ? {} : { agentId }),
         tools: grantedTools,
         conversationId,
+        parentMessageId: userMessageId,
+        ...(sources.length === 0 ? {} : { sources }),
       },
       { input: request.input, history: toHistory(history) },
     )) {
+      if (event.type === 'approval_required') {
+        yield {
+          approval_required: {
+            runId: event.runId,
+            calls: event.calls,
+            ...(event.reason === undefined ? {} : { reason: event.reason }),
+            expiresAt: event.expiresAt,
+          },
+        };
+        return;
+      }
       for (const streamEvent of collector.handle(event)) {
         yield streamEvent;
       }

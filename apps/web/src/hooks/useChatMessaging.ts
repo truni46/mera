@@ -1,8 +1,8 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useTRPC } from '@/lib/trpc';
 import { useCreateConversation } from '@/modules/chat';
-import streamingService from '../services/streamingService';
+import streamingService, { type ApprovalRequest } from '../services/streamingService';
 import { toast } from 'sonner';
 import { documentService } from '@/modules/knowledge';
 import logger from '../utils/logger';
@@ -68,6 +68,8 @@ export default function useChatMessaging({
   const [quotaBlocked, setQuotaBlocked] = useState(false);
   const [selectedDocs, setSelectedDocs] = useState<SelectedDoc[]>([]);
   const [viewingDocument, setViewingDocument] = useState<ViewingDocument | null>(null);
+  const [pendingApproval, setPendingApproval] = useState<ApprovalRequest | null>(null);
+  const resolveApprovalMutation = useMutation(trpc.chat.resolveApproval.mutationOptions());
 
   const chatScrollRef = useRef<HTMLDivElement>(null);
   const userScrolledUp = useRef(false);
@@ -120,6 +122,7 @@ export default function useChatMessaging({
       setMessagesLoading(false);
     }
     setStreamError(null);
+    setPendingApproval(null);
     partialOnErrorRef.current = false;
     setViewingDocument(null);
   }, [activeConversationId]);
@@ -147,6 +150,7 @@ export default function useChatMessaging({
 
   const handleStop = () => {
     streamingService.cancel();
+    setPendingApproval(null);
     const turn = streamingTurnRef.current;
     if (turn.content !== '' || turn.activities.length > 0) {
       setMessages((prev) => [
@@ -264,6 +268,12 @@ export default function useChatMessaging({
             );
             setMessages((prev) => [...prev, aiMessage]);
             resetStreamingTurn();
+            setPendingApproval(null);
+            setIsTyping(false);
+            setIsStreaming(false);
+          },
+          onApprovalRequired: (approval) => {
+            setPendingApproval(approval);
             setIsTyping(false);
             setIsStreaming(false);
           },
@@ -309,6 +319,46 @@ export default function useChatMessaging({
     if (streamError === null || isTyping) return;
     const { messageText, selection, agentId } = streamError.request;
     void runTurn(messageText, selection, agentId, true);
+  };
+
+  const handleResolveApproval = async (approved: boolean, reason?: string) => {
+    if (pendingApproval === null || resolveApprovalMutation.isPending) return;
+    try {
+      const result = await resolveApprovalMutation.mutateAsync({
+        runId: pendingApproval.runId,
+        approved,
+        ...(reason === undefined ? {} : { reason }),
+      });
+      if (result.status === 'approval_required') {
+        setPendingApproval(result.approval);
+        return;
+      }
+      const latest = streamingTurnRef.current;
+      const merged = result.activities.reduce<AssistantActivity[]>(
+        (activities, activity) => upsertActivity(activities, activity),
+        latest.activities,
+      );
+      const aiMessage = createAssistantMessage(result.content || latest.content, merged);
+      setMessages((prev) => [...prev, aiMessage]);
+      resetStreamingTurn();
+      setPendingApproval(null);
+      setIsTyping(false);
+      setIsStreaming(false);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Failed to resolve approval';
+      toast.error(message);
+      if (/expired|no longer pending|not found/i.test(message)) {
+        const latest = streamingTurnRef.current;
+        if (latest.content !== '' || latest.activities.length > 0) {
+          setMessages((prev) => [
+            ...prev,
+            createAssistantMessage(latest.content, interruptActivities(latest.activities)),
+          ]);
+        }
+        resetStreamingTurn();
+        setPendingApproval(null);
+      }
+    }
   };
 
   const dismissStreamError = () => {
@@ -388,6 +438,9 @@ export default function useChatMessaging({
     selectedDocs,
     viewingDocument,
     setViewingDocument,
+    pendingApproval,
+    approvalResolving: resolveApprovalMutation.isPending,
+    handleResolveApproval,
     chatScrollRef,
     messagesEndRef,
     handleChatScroll,

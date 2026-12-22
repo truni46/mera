@@ -199,6 +199,26 @@ describe('streamChat', () => {
     });
   });
 
+  it('forwards reasoning effort to non-OpenAI providers', async () => {
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield { type: 'done', content: '', steps: 1, toolCalls: [] };
+    });
+
+    await collect(
+      streamChat(db, 'user-1', {
+        input: 'hard question',
+        conversationId: 'conv-1',
+        provider: 'google',
+        model: 'gemini-2.5-pro',
+        effort: 'high',
+      }),
+    );
+
+    expect(mockedRuntime.streamAgent.mock.calls[0]?.[0]?.modelParameters).toEqual({
+      reasoningEffort: 'high',
+    });
+  });
+
   it('surfaces a model failure as an error event', async () => {
     mockedRuntime.streamAgent.mockImplementation(async function* () {
       throw new Error('model unavailable');

@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-vi.mock('../../../services/aiProvider', () => ({ modelRuntimeFor: vi.fn() }));
+vi.mock('../../../services/aiProvider', () => ({
+  modelRuntimeFor: vi.fn(),
+  modelSupportsReasoning: vi.fn(),
+}));
 
 import type { Database } from '@mera/db';
 import type { ChatPayload, ChatStreamEvent, ModelRuntime } from '@mera/model-runtime';
@@ -60,6 +63,7 @@ async function collect(events: AsyncGenerator<ServerAgentEvent>): Promise<Server
 
 beforeEach(() => {
   vi.resetAllMocks();
+  vi.mocked(aiProvider.modelSupportsReasoning).mockResolvedValue(true);
 });
 
 describe('server agent runtime integration', () => {
@@ -173,5 +177,37 @@ describe('server agent runtime integration', () => {
       content: '4',
       toolCalls: [expect.objectContaining({ name: 'calculator', output: '4' })],
     });
+  });
+
+  it('keeps reasoning effort only when the model supports reasoning', async () => {
+    const supported = fakeRuntime([answerScript('ok')]);
+    vi.mocked(aiProvider.modelRuntimeFor).mockResolvedValue(supported.runtime);
+    vi.mocked(aiProvider.modelSupportsReasoning).mockResolvedValue(true);
+    await runAgent(
+      {
+        db,
+        userId: 'user-1',
+        provider: 'openai',
+        model: 'gpt-test',
+        modelParameters: { reasoningEffort: 'high' },
+      },
+      { input: 'think' },
+    );
+    expect(supported.requests[0]?.reasoningEffort).toBe('high');
+
+    const unsupported = fakeRuntime([answerScript('ok')]);
+    vi.mocked(aiProvider.modelRuntimeFor).mockResolvedValue(unsupported.runtime);
+    vi.mocked(aiProvider.modelSupportsReasoning).mockResolvedValue(false);
+    await runAgent(
+      {
+        db,
+        userId: 'user-1',
+        provider: 'openai',
+        model: 'gpt-test',
+        modelParameters: { reasoningEffort: 'high' },
+      },
+      { input: 'think' },
+    );
+    expect(unsupported.requests[0]?.reasoningEffort).toBeUndefined();
   });
 });

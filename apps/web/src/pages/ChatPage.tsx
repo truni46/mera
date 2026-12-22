@@ -2,6 +2,7 @@ import { useOutletContext } from 'react-router-dom';
 import { AlertCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ChatMessage from '../components/chat/ChatMessage';
+import ApprovalCard from '../components/chat/ApprovalCard';
 import ChatInput from '../components/chat/ChatInput';
 import TypingIndicator from '../components/chat/TypingIndicator';
 import { DocumentListPanel, DocumentSideViewer, useViewer } from '@/modules/knowledge';
@@ -39,6 +40,9 @@ export default function ChatPage() {
     selectedDocs,
     viewingDocument,
     setViewingDocument,
+    pendingApproval,
+    approvalResolving,
+    handleResolveApproval,
     chatScrollRef,
     messagesEndRef,
     handleChatScroll,
@@ -144,6 +148,15 @@ export default function ChatPage() {
                             activities: streamingActivities,
                           }}
                           showTimestamp={false}
+                        />
+                      )}
+                      {pendingApproval && (
+                        <ApprovalCard
+                          approval={pendingApproval}
+                          resolving={approvalResolving}
+                          onResolve={(approved, reason) => {
+                            void handleResolveApproval(approved, reason);
+                          }}
                         />
                       )}
                       {streamError && (

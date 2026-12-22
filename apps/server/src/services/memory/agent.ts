@@ -212,7 +212,7 @@ export async function* streamMemoryAgent(
   request: MemoryAgentRequest,
 ): AsyncGenerator<AgentEvent> {
   const registry = createMemoryToolRegistry(db, userId);
-  yield* streamAgent(
+  for await (const event of streamAgent(
     {
       db,
       userId,
@@ -225,5 +225,8 @@ export async function* streamMemoryAgent(
       agentId: 'memory-agent',
     },
     { input: request.input, history: request.history ?? [] },
-  );
+  )) {
+    if (event.type === 'approval_required') continue;
+    yield event;
+  }
 }

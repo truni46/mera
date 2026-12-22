@@ -8,6 +8,7 @@ import {
   listConversations,
   updateConversation,
 } from '../../../services/chat';
+import { resolveApproval } from '../../../services/chat/approval';
 
 const conversationId = z.object({ conversationId: z.string().min(1) });
 
@@ -59,4 +60,14 @@ export const chatRouter = router({
     }
     return messages;
   }),
+
+  resolveApproval: authedProcedure
+    .input(
+      z.object({
+        runId: z.string().min(1),
+        approved: z.boolean(),
+        reason: z.string().optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) => resolveApproval(ctx.db, ctx.user.id, input)),
 });

@@ -7,13 +7,17 @@ setLogSink((record) => observability.log(record));
 
 async function start(): Promise<void> {
   // Load the host (and pg) after the SDK is ready so spans/logs have providers.
-  const [{ createHost }, { prefetchModelsDevCatalog }] = await Promise.all([
-    import('./host'),
-    import('./integrations/ai/modelsDev'),
-  ]);
+  const [{ createHost }, { prefetchModelsDevCatalog }, { db }, { startBackgroundJobs }] =
+    await Promise.all([
+      import('./host'),
+      import('./integrations/ai/modelsDev'),
+      import('./db/client'),
+      import('./services/jobs'),
+    ]);
 
   // Warm the public model metadata cache before the first composer load.
   prefetchModelsDevCatalog();
+  const jobs = startBackgroundJobs(db);
 
   const server = createHost();
   server.listen(env.port, env.host, () => {
@@ -33,6 +37,7 @@ async function start(): Promise<void> {
     if (closing) return;
     closing = true;
     logger.info({ signal }, 'shutting down server');
+    jobs.stop();
     server.close(() => {
       void observability.shutdown().finally(() => process.exit(0));
     });

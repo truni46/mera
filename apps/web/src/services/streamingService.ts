@@ -7,6 +7,19 @@ interface Source {
   pageNumber?: number;
 }
 
+export interface ApprovalCall {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+}
+
+export interface ApprovalRequest {
+  runId: string;
+  calls: ApprovalCall[];
+  reason?: string;
+  expiresAt: string;
+}
+
 export interface ChatStreamHandlers {
   onChunk: (chunk: string) => void;
   onComplete: (fullResponse: string, activities: AssistantActivity[]) => void;
@@ -16,6 +29,7 @@ export interface ChatStreamHandlers {
   onTitle?: (title: string) => void;
   onThinking?: (chunk: string, activityId?: string) => void;
   onActivity?: (activity: AssistantActivity) => void;
+  onApprovalRequired?: (approval: ApprovalRequest) => void;
 }
 
 interface ChatStreamFrame {
@@ -31,6 +45,7 @@ interface ChatStreamFrame {
   fullResponse?: string;
   sources?: Source[];
   activities?: AssistantActivity[];
+  approval_required?: ApprovalRequest;
 }
 
 class StreamingService {
@@ -124,6 +139,12 @@ class StreamingService {
             if (data.error) {
               settled = true;
               handlers.onError(new Error(data.error));
+              return;
+            }
+
+            if (data.approval_required) {
+              settled = true;
+              handlers.onApprovalRequired?.(data.approval_required);
               return;
             }
 
