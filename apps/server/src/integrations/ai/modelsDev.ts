@@ -110,6 +110,8 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
 
   const limit = asRecord(model.limit);
   const modalities = asRecord(model.modalities);
+  const capabilities = asRecord(model.capabilities);
+  const reasoningCapability = asRecord(capabilities?.reasoning);
   const inputModalities = toModalities(modalities?.input);
   const outputModalities = toModalities(modalities?.output);
   const contextWindowTokens = asPositiveNumber(limit?.context);
@@ -118,6 +120,10 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
   const displayName = asString(model.name);
   const description = asString(model.description);
   const releasedAt = asString(model.release_date);
+  const supportsReasoning =
+    typeof reasoningCapability?.supported === 'boolean'
+      ? reasoningCapability.supported
+      : undefined;
 
   return {
     id,
@@ -128,6 +134,7 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
     ...(inputModalities === undefined ? {} : { inputModalities }),
     ...(outputModalities === undefined ? {} : { outputModalities }),
     ...(pricing === undefined ? {} : { pricing }),
+    ...(supportsReasoning === undefined ? {} : { supportsReasoning }),
     ...(releasedAt === undefined ? {} : { releasedAt }),
   };
 };

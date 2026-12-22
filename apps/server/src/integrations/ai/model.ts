@@ -12,6 +12,7 @@ import { logger } from '@mera/config';
 export const SUPPORTED_PROVIDERS = [
   'openai',
   'anthropic',
+  'deepseek',
   'google',
   'openrouter',
   'ollama',
@@ -44,6 +45,8 @@ export function providerEndpoint(provider: Provider): string | undefined {
       return undefined;
     case 'anthropic':
       return ANTHROPIC_OPENAI_BASE_URL;
+    case 'deepseek':
+      return 'https://api.deepseek.com/v1';
     case 'google':
     case 'gemini':
       return GOOGLE_OPENAI_BASE_URL;
@@ -56,10 +59,8 @@ export function providerEndpoint(provider: Provider): string | undefined {
   }
 }
 
-/** Reasoning effort accepted by the OpenAI reasoning models. */
-export type ReasoningEffort = 'high' | 'low' | 'medium';
-
-const isReasoningEffort = (value: unknown): value is ReasoningEffort =>
+/** Reasoning efforts the legacy LangChain OpenAI client accepts. */
+const isChatOpenAIEffort = (value: unknown): value is 'high' | 'low' | 'medium' =>
   value === 'high' || value === 'low' || value === 'medium';
 
 /**
@@ -91,7 +92,7 @@ export function createChatModel(
   // Only OpenAI honours `reasoning_effort`; the other OpenAI-compatible
   // endpoints reject or ignore unknown fields, so the value is dropped there.
   const reasoningEffort =
-    provider === 'openai' && isReasoningEffort(parameters.reasoningEffort)
+    provider === 'openai' && isChatOpenAIEffort(parameters.reasoningEffort)
       ? parameters.reasoningEffort
       : undefined;
   // Anthropic's compatibility surface rejects a request without `max_tokens`.

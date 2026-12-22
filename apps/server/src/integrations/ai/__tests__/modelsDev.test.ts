@@ -54,6 +54,19 @@ describe('models.dev v2 shard', () => {
     expect(model).toEqual({ displayName: 'Incomplete', id: 'incomplete' });
   });
 
+  it('reads the reasoning capability flag', () => {
+    const models = indexModelsDevProvider(ProviderId.OpenAI, {
+      models: {
+        think: { capabilities: { reasoning: { supported: true } } },
+        plain: { capabilities: { reasoning: { supported: false } } },
+      },
+    });
+
+    expect(models.get('think')?.supportsReasoning).toBe(true);
+    expect(models.get('plain')?.supportsReasoning).toBe(false);
+    expect(models.get('incomplete')?.supportsReasoning).toBeUndefined();
+  });
+
   it('falls back to audio pricing for audio-first models and ignores malformed bodies', () => {
     const models = indexModelsDevProvider(ProviderId.OpenAI, {
       models: {

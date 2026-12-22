@@ -17,6 +17,7 @@ export type {
 } from './core/openaiCompatible';
 export { normalizeOpenAIStream } from './core/stream';
 export * from './errors';
+export { isReasoningEffort, reasoningCapability } from './reasoning';
 export { providerRuntimeFactories } from './providers';
 export { anthropicRuntime } from './providers/anthropic';
 export { deepseekRuntime } from './providers/deepseek';

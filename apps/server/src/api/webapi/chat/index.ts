@@ -3,6 +3,7 @@ import { streamSSE } from 'hono/streaming';
 import { z } from 'zod';
 import { auth } from '../../../auth';
 import { db } from '../../../db/client';
+import { REASONING_EFFORTS } from '@mera/types';
 import { isSelectableChatModel } from '../../../integrations/ai/models';
 import { modelCatalog } from '../../../services/aiProvider';
 import { streamChat } from '../../../services/chat/stream';
@@ -13,7 +14,7 @@ const chatBody = z.object({
   documentIds: z.array(z.string()).optional(),
   provider: z.string().optional(),
   model: z.string().optional(),
-  effort: z.enum(['low', 'medium', 'high']).optional(),
+  effort: z.enum(REASONING_EFFORTS).optional(),
   agentId: z.string().nullable().optional(),
   retry: z.boolean().optional(),
 });

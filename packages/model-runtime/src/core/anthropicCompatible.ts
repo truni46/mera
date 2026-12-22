@@ -12,6 +12,7 @@ import type {
   GenerateObjectPayload,
   GenerateObjectResult,
   ModelInfo,
+  ReasoningEffort,
   RequestOptions,
   RuntimeParams,
 } from '../types';
@@ -42,7 +43,8 @@ interface AnthropicToolResultBlock {
   type: 'tool_result';
 }
 
-type AnthropicContent = string | (AnthropicTextBlock | AnthropicToolUseBlock | AnthropicToolResultBlock)[];
+type AnthropicContent =
+  string | (AnthropicTextBlock | AnthropicToolUseBlock | AnthropicToolResultBlock)[];
 
 interface AnthropicMessage {
   content: AnthropicContent;
@@ -72,7 +74,8 @@ export interface AnthropicChatRequestBody {
   stream: true;
   system?: string;
   temperature?: number;
-  thinking?: { budget_tokens: number; type: 'enabled' };
+  thinking?:
+    { budget_tokens: number; type: 'enabled' } | { type: 'adaptive' } | { type: 'disabled' };
   tool_choice?: AnthropicToolChoice;
   tools?: AnthropicTool[];
   top_p?: number;
@@ -152,6 +155,39 @@ const toAnthropicMessages = (
 };
 
 /**
+ * Claude 4.6+ and the 5 family use adaptive thinking; earlier 4.x models only
+ * support manual extended thinking with `budget_tokens`.
+ */
+const usesAdaptiveThinking = (model: string): boolean => {
+  const match = /claude-[a-z]+-(\d+)(?:-(\d+))?/i.exec(model);
+  if (match === null) return false;
+  const major = Number(match[1]);
+  const minor = match[2] === undefined ? 0 : Number(match[2]);
+  return major > 4 || (major === 4 && minor >= 6);
+};
+
+const supportsOutputEffort = (model: string): boolean =>
+  usesAdaptiveThinking(model) || /claude-opus-4-5/i.test(model);
+
+const thinkingBudgetFor = (effort: ReasoningEffort): number | undefined => {
+  switch (effort) {
+    case 'minimal':
+    case 'low':
+      return 1024;
+    case 'medium':
+      return 4096;
+    case 'high':
+      return 8192;
+    case 'xhigh':
+      return 12288;
+    case 'max':
+      return 16384;
+    case 'none':
+      return undefined;
+  }
+};
+
+/**
  * Builds a Messages API body from the provider-neutral payload. Anthropic
  * requires `max_tokens`, so the factory supplies the provider default.
  */
@@ -160,13 +196,39 @@ const createAnthropicChatBody = (
   defaultMaxTokens: number = DEFAULT_MAX_TOKENS,
 ): AnthropicChatRequestBody => {
   const { messages, system } = toAnthropicMessages(payload.messages);
-  const thinking =
+  const effort = payload.reasoningEffort;
+  const disabled = effort === 'none';
+  const adaptive = usesAdaptiveThinking(payload.model);
+  const explicitBudget =
     payload.thinkingBudget !== undefined && payload.thinkingBudget > 0
-      ? { budget_tokens: payload.thinkingBudget, type: 'enabled' as const }
+      ? payload.thinkingBudget
       : undefined;
+  const budget =
+    disabled || adaptive
+      ? undefined
+      : (explicitBudget ?? (effort === undefined ? undefined : thinkingBudgetFor(effort)));
+  const thinking = adaptive
+    ? disabled
+      ? { type: 'disabled' as const }
+      : effort !== undefined
+        ? { type: 'adaptive' as const }
+        : undefined
+    : budget !== undefined
+      ? { budget_tokens: budget, type: 'enabled' as const }
+      : undefined;
+  const outputEffort =
+    !disabled && effort !== undefined && supportsOutputEffort(payload.model)
+      ? effort === 'minimal'
+        ? 'low'
+        : effort
+      : undefined;
+  // Thinking tokens share the output budget, so leave room for the reply.
+  const requestedMaxTokens = payload.maxTokens ?? defaultMaxTokens;
+  const maxTokens =
+    budget === undefined ? requestedMaxTokens : Math.max(requestedMaxTokens, budget + 1024);
 
   return {
-    max_tokens: payload.maxTokens ?? defaultMaxTokens,
+    max_tokens: maxTokens,
     messages,
     model: payload.model,
     stream: true,
@@ -179,9 +241,7 @@ const createAnthropicChatBody = (
     ...(thinking === undefined && payload.topP !== undefined ? { top_p: payload.topP } : {}),
     ...(payload.stop ? { stop_sequences: payload.stop } : {}),
     ...(thinking !== undefined ? { thinking } : {}),
-    ...(payload.reasoningEffort !== undefined
-      ? { output_config: { effort: payload.reasoningEffort } }
-      : {}),
+    ...(outputEffort !== undefined ? { output_config: { effort: outputEffort } } : {}),
     ...(payload.tools?.length
       ? {
           tools: payload.tools.map((tool) => ({
@@ -217,9 +277,7 @@ const parseAnthropicModels = (body: unknown): ModelInfo[] => {
         ...(created === undefined || Number.isNaN(created)
           ? {}
           : { created: Math.floor(created / 1000) }),
-        ...(entry.created_at === undefined
-          ? {}
-          : { releasedAt: entry.created_at.slice(0, 10) }),
+        ...(entry.created_at === undefined ? {} : { releasedAt: entry.created_at.slice(0, 10) }),
         ...(entry.display_name === undefined ? {} : { displayName: entry.display_name }),
       },
     ];
@@ -288,12 +346,7 @@ export const createAnthropicCompatibleRuntime = (
           ? (factory.debug?.generateObject?.() ?? false)
           : (factory.debug?.chatCompletion?.() ?? false);
 
-      log(
-        '%s called model=%s messages=%d',
-        capability,
-        payload.model,
-        payload.messages.length,
-      );
+      log('%s called model=%s messages=%d', capability, payload.model, payload.messages.length);
 
       const chatCompletion = factory.chatCompletion;
       const baseBody = createAnthropicChatBody(

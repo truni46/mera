@@ -66,6 +66,27 @@ describe('ModelRuntime.chat', () => {
     });
   });
 
+  it('normalizes the OpenRouter reasoning alias into reasoning events', async () => {
+    const body = sse(
+      { choices: [{ delta: { reasoning: 'plan' } }] },
+      { choices: [{ delta: { content: 'ok' } }] },
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
+
+    const events = await collect(
+      await ModelRuntime.create({
+        apiKey: 'test-key',
+        baseUrl: 'https://openrouter.test/api/v1',
+        provider: ProviderId.OpenRouter,
+      }).chat({ messages: [{ content: 'hi', role: 'user' }], model: 'openrouter/model' }),
+    );
+
+    expect(events[0]).toEqual({ data: 'plan', type: 'reasoning' });
+  });
+
   it('preserves provider tool-call metadata from the stream', async () => {
     const body = sse({
       choices: [

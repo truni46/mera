@@ -8,7 +8,7 @@ import {
 } from '@mera/db';
 import type { BaseChatModel } from '@langchain/core/language_models/chat_models';
 import { logger } from '@mera/config';
-import { getProviderCard } from '@mera/model-catalog';
+import { getProviderCard, ProviderId } from '@mera/model-catalog';
 import { ModelRuntime, type ModelInfo } from '@mera/model-runtime';
 import type { ModelCatalogResponse } from '@mera/types';
 import { decryptSecret, encryptSecret, maskSecret } from '../../common/crypto';
@@ -24,7 +24,9 @@ import {
   CATALOG_PROVIDER,
   defaultChatModel,
   fetchProviderModels,
+  findFallbackModel,
   listModelCatalog,
+  reasoningSupportFor,
 } from '../../integrations/ai/models';
 import {
   loadModelsDevCatalog,
@@ -212,6 +214,49 @@ export async function hasChatCredential(
 ): Promise<boolean> {
   if (isLocalProvider(provider)) return true;
   return (await findAiProvider(db, userId, provider)) !== null;
+}
+
+/**
+ * Whether a selected model supports reasoning. Uses the cached live metadata
+ * when present, fetches it for providers whose live answer carries reasoning
+ * (OpenRouter, local runtimes), then falls back to cards and models.dev. Any
+ * lookup failure means the effort is ignored rather than sent blindly.
+ */
+export async function modelSupportsReasoning(
+  db: Database,
+  userId: string,
+  provider: string,
+  model: string,
+): Promise<boolean> {
+  if (!isSupportedProvider(provider)) return false;
+  const providerId = CATALOG_PROVIDER[provider];
+  let info: ModelInfo | undefined;
+  const cached = modelCache.get(modelCacheKey(userId, provider));
+  if (cached !== undefined && cached.models.length > 0) {
+    info = findFallbackModel(new Map(cached.models.map((entry) => [entry.id, entry])), model);
+  }
+  if (
+    info === undefined &&
+    (providerId === ProviderId.OpenRouter || isLocalProvider(provider))
+  ) {
+    try {
+      const live = await liveModelsFor(db, userId, provider);
+      if (live !== undefined) {
+        info = findFallbackModel(new Map(live.map((entry) => [entry.id, entry])), model);
+      }
+    } catch (error) {
+      logger.warn({ err: error, provider }, 'failed to resolve live model reasoning support');
+    }
+  }
+
+  let fallback: ModelInfo | undefined;
+  try {
+    const catalog = await loadModelsDevCatalog([providerId]);
+    fallback = findFallbackModel(catalog[providerId], model);
+  } catch (error) {
+    logger.warn({ err: error, provider }, 'failed to resolve models.dev reasoning support');
+  }
+  return reasoningSupportFor(provider, model, info, fallback);
 }
 
 /**

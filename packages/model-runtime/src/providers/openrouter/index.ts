@@ -1,11 +1,14 @@
 ﻿import { ProviderId } from '@mera/model-catalog';
 import type { ModelModality } from '@mera/model-catalog';
+import { REASONING_EFFORTS } from '@mera/types';
+import type { ModelReasoning, ReasoningEffort } from '@mera/types';
 import { providerDebug } from '../../core/debug';
 import { createOpenAICompatibleRuntime } from '../../core/openaiCompatible';
 import type {
   OpenAIChatRequestBody,
   OpenAICompatibleFactoryOptions,
 } from '../../core/openaiCompatible';
+import { isReasoningEffort } from '../../reasoning';
 import type { ChatPayload, ModelInfo } from '../../types';
 
 const MODALITIES = new Set<ModelModality>(['text', 'image', 'audio', 'video', 'file']);
@@ -45,6 +48,34 @@ const toReleasedAt = (created: number | undefined): string | undefined => {
   return Number.isNaN(date.getTime()) ? undefined : date.toISOString().slice(0, 10);
 };
 
+const toReasoning = (value: unknown): ModelReasoning | undefined => {
+  const reasoning = asRecord(value);
+  if (reasoning === undefined) return undefined;
+
+  const allowed = REASONING_EFFORTS.filter((effort) => effort !== 'none');
+  const supported = Array.isArray(reasoning.supported_efforts)
+    ? reasoning.supported_efforts.filter(isReasoningEffort).filter((effort) => effort !== 'none')
+    : allowed;
+  const matched = allowed.filter((effort) => supported.includes(effort));
+  const efforts: ReasoningEffort[] = matched.length > 0 ? matched : [...allowed];
+  const defaultCandidate = asString(reasoning.default_effort);
+  const defaultEffort =
+    defaultCandidate !== undefined &&
+    isReasoningEffort(defaultCandidate) &&
+    defaultCandidate !== 'none'
+      ? defaultCandidate
+      : efforts.includes('medium')
+        ? 'medium'
+        : (efforts[efforts.length - 1] ?? 'high');
+
+  return {
+    canDisable: reasoning.mandatory !== true,
+    defaultEffort,
+    efforts,
+    mode: 'effort',
+  };
+};
+
 const toModelInfo = (entry: unknown): ModelInfo | undefined => {
   const model = asRecord(entry);
   const id = asString(model?.id);
@@ -73,6 +104,7 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
   const releasedAt = toReleasedAt(created);
   const inputModalities = toModalities(architecture?.input_modalities);
   const outputModalities = toModalities(architecture?.output_modalities);
+  const reasoning = toReasoning(model.reasoning);
 
   return {
     id,
@@ -83,6 +115,7 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
     ...(maxOutput !== undefined ? { maxOutput } : {}),
     ...(inputModalities !== undefined ? { inputModalities } : {}),
     ...(outputModalities !== undefined ? { outputModalities } : {}),
+    ...(reasoning !== undefined ? { reasoning } : {}),
     ...(hasPrice
       ? {
           pricing: {
@@ -140,4 +173,3 @@ export const params = {
 } satisfies OpenAICompatibleFactoryOptions;
 
 export const openrouterRuntime = createOpenAICompatibleRuntime(params);
-

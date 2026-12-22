@@ -48,7 +48,7 @@ describe('Anthropic payload normalization', () => {
             { content: 'result', role: 'tool', toolCallId: 'toolu_1' },
             { content: 'next', role: 'user' },
           ],
-          model: 'claude-test',
+          model: 'claude-opus-4-5',
           reasoningEffort: 'medium',
           stop: ['\n\n'],
           thinkingBudget: 1024,
@@ -67,7 +67,7 @@ describe('Anthropic payload normalization', () => {
     expect(body).toMatchObject({
       max_tokens: 4096,
       metadata: { user_id: 'hashed-user' },
-      model: 'claude-test',
+      model: 'claude-opus-4-5',
       output_config: { effort: 'medium' },
       stop_sequences: ['\n\n'],
       stream: true,
@@ -91,6 +91,50 @@ describe('Anthropic payload normalization', () => {
         role: 'user',
       },
     ]);
+  });
+
+  it('maps effort to a manual thinking budget for Claude 4.5 Sonnet', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ type: 'message_stop' }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor('https://api.anthropic.com').chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'claude-sonnet-4-5',
+        reasoningEffort: 'high',
+      }),
+    );
+
+    const { body } = lastRequest(fetchMock);
+    expect(body).toMatchObject({
+      max_tokens: 9216,
+      model: 'claude-sonnet-4-5',
+      thinking: { budget_tokens: 8192, type: 'enabled' },
+    });
+    expect(body.output_config).toBeUndefined();
+  });
+
+  it('uses adaptive thinking and effort for Claude 4.6+', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ type: 'message_stop' }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor('https://api.anthropic.com').chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'claude-opus-4-6',
+        reasoningEffort: 'none',
+      }),
+    );
+
+    expect(lastRequest(fetchMock).body).toMatchObject({
+      model: 'claude-opus-4-6',
+      thinking: { type: 'disabled' },
+    });
+    expect(lastRequest(fetchMock).body.output_config).toBeUndefined();
   });
 
   it('does not double the /v1 segment on a gateway endpoint', async () => {
@@ -148,7 +192,10 @@ describe('Anthropic stream normalization', () => {
       },
       { type: 'message_stop' },
     );
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(body, { status: 200 })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, { status: 200 })),
+    );
 
     const events = await collect(
       await runtimeFor('https://api.anthropic.com').chat({
@@ -160,10 +207,12 @@ describe('Anthropic stream normalization', () => {
     expect(events.filter((event) => event.type === 'text').map((event) => event.data)).toEqual([
       'Hi',
     ]);
-    expect(events.filter((event) => event.type === 'reasoning').map((event) => event.data)).toEqual([
-      'plan',
-    ]);
-    expect(events.filter((event) => event.type === 'tool_calls').map((event) => event.data)).toEqual([
+    expect(events.filter((event) => event.type === 'reasoning').map((event) => event.data)).toEqual(
+      ['plan'],
+    );
+    expect(
+      events.filter((event) => event.type === 'tool_calls').map((event) => event.data),
+    ).toEqual([
       [{ id: 'toolu_1', index: 1, name: 'search' }],
       [{ arguments: '{"q":', index: 1 }],
       [{ arguments: '"x"}', index: 1 }],

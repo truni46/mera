@@ -1,7 +1,7 @@
 import { env } from '@mera/config';
 import { getModelCard, getProviderCard, ProviderId } from '@mera/model-catalog';
 import type { ModelCard } from '@mera/model-catalog';
-import { ModelRuntime } from '@mera/model-runtime';
+import { ModelRuntime, reasoningCapability } from '@mera/model-runtime';
 import type { ModelInfo } from '@mera/model-runtime';
 import type {
   AvailableModel,
@@ -9,7 +9,6 @@ import type {
   ModelModalities,
   ModelPriceSummary,
   ProviderModels,
-  ReasoningEffort,
 } from '@mera/types';
 import {
   isLocalProvider,
@@ -22,6 +21,7 @@ import type { ModelsDevCatalog } from './modelsDev';
 
 export const PROVIDER_LABELS: Record<Provider, string> = {
   anthropic: 'Anthropic',
+  deepseek: 'DeepSeek',
   gemini: 'Google (legacy)',
   google: 'Google',
   ollama: 'Ollama',
@@ -33,6 +33,7 @@ export const PROVIDER_LABELS: Record<Provider, string> = {
 /** Runtime ids are normalized: the legacy `gemini` speaks Google's endpoint. */
 export const CATALOG_PROVIDER: Record<Provider, ProviderId> = {
   anthropic: ProviderId.Anthropic,
+  deepseek: ProviderId.DeepSeek,
   gemini: ProviderId.Google,
   google: ProviderId.Google,
   ollama: ProviderId.Ollama,
@@ -40,8 +41,6 @@ export const CATALOG_PROVIDER: Record<Provider, ProviderId> = {
   openrouter: ProviderId.OpenRouter,
   vllm: ProviderId.VLLM,
 };
-
-const REASONING_EFFORTS: ReasoningEffort[] = ['low', 'medium', 'high'];
 
 /** Tokens that read better upper-cased when no catalog card names the model. */
 const ACRONYMS = new Set(['ai', 'api', 'glm', 'gpt', 'llm', 'tts', 'vl']);
@@ -63,13 +62,6 @@ export function prettyModelName(id: string): string {
     })
     .join(' ');
 }
-
-/**
- * Only OpenAI reasoning models (o-series, gpt-5) accept `reasoning_effort`.
- * The composer hides the effort menu for everything else.
- */
-export const supportsReasoningEffort = (provider: string, model: string): boolean =>
-  provider === 'openai' && /^(o\d|gpt-5)/i.test(model);
 
 /**
  * A provider's `/models` answer is a flat id list without types, so the kind is
@@ -102,6 +94,12 @@ export const inferModelKind = (id: string): ModelKind => {
  */
 const KNOWN_MODELS: Record<Provider, string[]> = {
   anthropic: ['claude-sonnet-4-5', 'claude-haiku-4-5'],
+  deepseek: [
+    'deepseek-flash',
+    'deepseek-v4-flash',
+    'deepseek-v4-pro',
+    'deepseek-v4-flash-vision-exp',
+  ],
   gemini: ['gemini-2.5-flash', 'gemini-2.5-pro'],
   google: ['gemini-2.5-flash', 'gemini-2.5-pro'],
   ollama: [],
@@ -211,7 +209,7 @@ const aliasIds = (id: string): string[] => {
   return [...new Set([id, withoutPrefix, withoutVariant, withoutDate])];
 };
 
-const findCard = (providerId: ProviderId, id: string): ModelCard | undefined => {
+export const findCard = (providerId: ProviderId, id: string): ModelCard | undefined => {
   for (const candidate of aliasIds(id)) {
     const card = getModelCard(providerId, candidate);
     if (card !== undefined) return card;
@@ -219,7 +217,7 @@ const findCard = (providerId: ProviderId, id: string): ModelCard | undefined => 
   return undefined;
 };
 
-const findFallbackModel = (
+export const findFallbackModel = (
   models: ReadonlyMap<string, ModelInfo> | undefined,
   id: string,
 ): ModelInfo | undefined => {
@@ -231,28 +229,57 @@ const findFallbackModel = (
   return undefined;
 };
 
+/**
+ * Whether metadata says the model supports reasoning: live provider metadata
+ * (OpenRouter capabilities or `supportsReasoning`), the static card, then
+ * models.dev. A live OpenRouter entry without reasoning is authoritative.
+ */
+export function reasoningSupportFor(
+  provider: Provider,
+  id: string,
+  info?: ModelInfo,
+  fallback?: ModelInfo,
+): boolean {
+  const providerId = CATALOG_PROVIDER[provider];
+  const card = findCard(providerId, id);
+  const liveSupport = info?.reasoning !== undefined ? true : info?.supportsReasoning;
+  if (providerId === ProviderId.OpenRouter && info !== undefined) return liveSupport === true;
+  return (
+    liveSupport ??
+    (card?.abilities !== undefined ? card.abilities.includes('reasoning') : undefined) ??
+    fallback?.supportsReasoning ??
+    false
+  );
+}
+
 const toAvailable = (
   provider: Provider,
   id: string,
   info?: ModelInfo,
   fallback?: ModelInfo,
 ): AvailableModel => {
-  const card = findCard(CATALOG_PROVIDER[provider], id);
+  const providerId = CATALOG_PROVIDER[provider];
+  const card = findCard(providerId, id);
   const modalityPair = modalities(card, info, fallback);
   const price = priceSummary(card, info, fallback);
   const contextWindowTokens =
     info?.contextWindowTokens ?? card?.contextWindowTokens ?? fallback?.contextWindowTokens;
   const maxOutput = info?.maxOutput ?? card?.maxOutput ?? fallback?.maxOutput;
   const releasedAt = info?.releasedAt ?? card?.releasedAt ?? fallback?.releasedAt;
+  // Reasoning is exposed only when metadata says the model supports it: live
+  // provider metadata (OpenRouter capabilities or supportsReasoning), the static
+  // card, or the models.dev shard. Known OpenRouter models trust the live entry.
+  const supportsReasoning = reasoningSupportFor(provider, id, info, fallback);
+  const reasoning = supportsReasoning
+    ? (info?.reasoning ?? reasoningCapability(providerId, id))
+    : undefined;
 
   return {
     id,
     // A catalog card carries the marketing name; models.dev names unknown ids.
     name: card?.displayName ?? fallback?.displayName ?? prettyModelName(id),
     type: inferModelKind(id),
-    ...(supportsReasoningEffort(provider, id)
-      ? { reasoningEfforts: [...REASONING_EFFORTS] }
-      : {}),
+    ...(reasoning === undefined ? {} : { reasoning }),
     ...(modalityPair === undefined ? {} : { modalities: modalityPair }),
     ...(price === undefined ? {} : { pricing: price }),
     ...(contextWindowTokens === undefined ? {} : { contextWindowTokens }),

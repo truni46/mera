@@ -12,6 +12,7 @@ interface OpenAIChunk {
   choices?: {
     delta?: {
       content?: string | null;
+      reasoning?: string | null;
       reasoning_content?: string | null;
       tool_calls?: {
         extra_content?: Record<string, unknown>;
@@ -100,8 +101,9 @@ export async function* normalizeOpenAIStream(
     const choice = chunk.choices?.[0];
     const delta = choice?.delta;
 
-    if (delta?.reasoning_content) {
-      yield { data: delta.reasoning_content, type: 'reasoning' };
+    const reasoning = delta?.reasoning_content ?? delta?.reasoning;
+    if (reasoning) {
+      yield { data: reasoning, type: 'reasoning' };
     }
     if (delta?.content) {
       yield { data: delta.content, type: 'text' };

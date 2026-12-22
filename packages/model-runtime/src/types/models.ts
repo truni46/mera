@@ -1,4 +1,5 @@
 import type { ModelModality } from '@mera/model-catalog';
+import type { ModelReasoning } from '@mera/types';
 
 /** Per-million-token rates in USD, the unit providers quote for card prices. */
 export interface ModelInfoPricing {
@@ -29,6 +30,10 @@ export interface ModelInfo {
   description?: string;
   /** Prices the provider publishes for this model. */
   pricing?: ModelInfoPricing;
+  /** Reasoning control the provider publishes for this model. */
+  reasoning?: ModelReasoning;
+  /** Whether the model supports reasoning; explicit metadata from the provider or catalog. */
+  supportsReasoning?: boolean;
   /** ISO date (`YYYY-MM-DD`) the model was released. */
   releasedAt?: string;
 }

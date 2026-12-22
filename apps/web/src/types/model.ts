@@ -1,4 +1,10 @@
-import type { ModelCatalogResponse, ModelModalities, ModelPriceSummary } from '@mera/types';
+import type {
+  ModelCatalogResponse,
+  ModelModalities,
+  ModelPriceSummary,
+  ModelReasoning,
+  ReasoningEffort,
+} from '@mera/types';
 
 export type {
   AvailableModel,
@@ -6,10 +12,10 @@ export type {
   ModelKind,
   ModelModalities,
   ModelPriceSummary,
+  ModelReasoning,
   ProviderModels,
+  ReasoningEffort,
 } from '@mera/types';
-
-export type ReasoningEffort = 'high' | 'low' | 'medium';
 
 /** One flattened choice in the composer's model menu (chat models only). */
 export interface ChatModelOption {
@@ -18,8 +24,8 @@ export interface ChatModelOption {
   name: string;
   provider: string;
   providerLabel: string;
-  /** Present only when the model accepts a reasoning-effort override. */
-  reasoningEfforts?: ReasoningEffort[];
+  /** Present when the model supports a reasoning control. */
+  reasoning?: ModelReasoning;
   contextWindowTokens?: number;
   maxOutput?: number;
   modalities?: ModelModalities;

@@ -69,6 +69,23 @@ describe('OpenAI payload normalization', () => {
     });
   });
 
+  it('omits reasoning_effort when reasoning is explicitly off', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(ProviderId.OpenAI).chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'gpt-5',
+        reasoningEffort: 'none',
+      }),
+    );
+
+    expect(lastBody(fetchMock).body.reasoning_effort).toBeUndefined();
+  });
+
   it('echoes tool call provider metadata back on the next turn', async () => {
     const fetchMock = vi.fn(
       async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
@@ -170,5 +187,84 @@ describe('OpenRouter payload normalization', () => {
 
     const { body } = lastBody(fetchMock);
     expect(body.reasoning).toEqual({ max_tokens: 2048 });
+  });
+
+  it('passes an explicit off through as effort none', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(ProviderId.OpenRouter, 'https://openrouter.test/api/v1').chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'openrouter/model',
+        reasoningEffort: 'none',
+      }),
+    );
+
+    expect(lastBody(fetchMock).body.reasoning).toEqual({ effort: 'none' });
+  });
+});
+
+describe('DeepSeek payload normalization', () => {
+  it('maps effort to DeepSeek levels and enables thinking', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(ProviderId.DeepSeek, 'https://api.deepseek.com/v1').chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'deepseek-flash',
+        reasoningEffort: 'medium',
+      }),
+    );
+
+    const { body } = lastBody(fetchMock);
+    expect(body.reasoning_effort).toBe('high');
+    expect(body.thinking).toEqual({ type: 'enabled' });
+  });
+
+  it('disables thinking when effort is none', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(ProviderId.DeepSeek, 'https://api.deepseek.com/v1').chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'deepseek-flash',
+        reasoningEffort: 'none',
+      }),
+    );
+
+    const { body } = lastBody(fetchMock);
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.thinking).toEqual({ type: 'disabled' });
+  });
+});
+
+describe('Google payload normalization', () => {
+  it('passes reasoning_effort to the Gemini compatibility endpoint', async () => {
+    const fetchMock = vi.fn(
+      async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    await collect(
+      await runtimeFor(
+        ProviderId.Google,
+        'https://generativelanguage.googleapis.com/v1beta/openai',
+      ).chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'gemini-2.5-flash',
+        reasoningEffort: 'high',
+      }),
+    );
+
+    expect(lastBody(fetchMock).body.reasoning_effort).toBe('high');
   });
 });

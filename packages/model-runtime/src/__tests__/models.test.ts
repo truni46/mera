@@ -1,6 +1,6 @@
 import { ProviderId } from '@mera/model-catalog';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ModelRuntime } from '..';
+import { ModelRuntime, reasoningCapability } from '..';
 
 const createRuntime = () =>
   ModelRuntime.create({
@@ -74,6 +74,65 @@ describe('ModelRuntime.listModels', () => {
   });
 });
 
+describe('reasoningCapability', () => {
+  it('maps each provider to the reasoning control shape it accepts', () => {
+    expect(reasoningCapability(ProviderId.Ollama, 'qwen3')).toMatchObject({
+      canDisable: true,
+      defaultEffort: 'none',
+      efforts: ['high'],
+      mode: 'toggle',
+    });
+    expect(reasoningCapability(ProviderId.OpenAI, 'gpt-5.6')).toMatchObject({
+      canDisable: false,
+      efforts: ['minimal', 'low', 'medium', 'high'],
+      mode: 'effort',
+    });
+    expect(reasoningCapability(ProviderId.OpenAI, 'gpt-4o')).toMatchObject({
+      efforts: ['low', 'medium', 'high'],
+      mode: 'effort',
+    });
+  });
+});
+
+describe('ModelRuntime.listModels with Ollama capabilities', () => {
+  it('marks models whose /api/show reports thinking', async () => {
+    const fetchMock = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      if (url.endsWith('/models')) {
+        return new Response(JSON.stringify({ data: [{ id: 'qwen3' }, { id: 'llama3' }] }), {
+          status: 200,
+        });
+      }
+      if (url.endsWith('/api/show')) {
+        const body = JSON.parse(String(init?.body)) as { model: string };
+        return new Response(
+          JSON.stringify({
+            capabilities: body.model === 'qwen3' ? ['completion', 'thinking'] : ['completion'],
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response('{}', { status: 404 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const runtime = ModelRuntime.create({
+      apiKey: '',
+      baseUrl: 'http://localhost:11434/v1',
+      provider: ProviderId.Ollama,
+    });
+    const models = await runtime.listModels();
+
+    expect(models).toEqual([
+      { id: 'qwen3', supportsReasoning: true },
+      { id: 'llama3', supportsReasoning: false },
+    ]);
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContain(
+      'http://localhost:11434/api/show',
+    );
+  });
+});
+
 describe('ModelRuntime.listModels with OpenRouter metadata', () => {
   it('maps modalities, prices, context and release date', async () => {
     vi.stubGlobal(
@@ -124,5 +183,39 @@ describe('ModelRuntime.listModels with OpenRouter metadata', () => {
         releasedAt: '2024-05-13',
       },
     ]);
+  });
+
+  it('reads per-model reasoning capabilities from OpenRouter', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: 'anthropic/claude-sonnet-4.6',
+                  reasoning: {
+                    default_effort: 'medium',
+                    default_enabled: true,
+                    mandatory: false,
+                    supported_efforts: ['high', 'medium', 'low'],
+                  },
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+
+    const models = await createOpenRouterRuntime().listModels();
+
+    expect(models[0]?.reasoning).toEqual({
+      canDisable: true,
+      defaultEffort: 'medium',
+      efforts: ['low', 'medium', 'high'],
+      mode: 'effort',
+    });
   });
 });

@@ -1,8 +1,30 @@
 /** What a model can do. Chat is the composer's default; the rest are callable too. */
 export type ModelKind = 'chat' | 'embedding' | 'image' | 'audio' | 'rerank' | 'other';
 
-/** Accepted by the OpenAI reasoning models. */
-export type ReasoningEffort = 'high' | 'low' | 'medium';
+/** Canonical reasoning levels; `none` turns reasoning off. */
+export const REASONING_EFFORTS = [
+  'none',
+  'minimal',
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+] as const;
+
+export type ReasoningEffort = (typeof REASONING_EFFORTS)[number];
+
+/** How the composer should expose reasoning for one model. */
+export interface ModelReasoning {
+  /** `effort` shows a draggable level slider, `toggle` shows an on/off switch. */
+  mode: 'effort' | 'toggle';
+  /** Enabled levels the model accepts, ordered from lowest to highest. */
+  efforts: ReasoningEffort[];
+  /** Whether the model accepts an explicit off (`none`) selection. */
+  canDisable: boolean;
+  /** Selection used before the user changes it. */
+  defaultEffort: ReasoningEffort;
+}
 
 /** A content channel a model can read or produce. */
 export type ModelModality = 'text' | 'image' | 'audio' | 'video' | 'file';
@@ -25,11 +47,8 @@ export interface AvailableModel {
   id: string;
   /** Human name for the menu; the id when nothing better is known. */
   name: string;
-  /**
-   * Present only when the model accepts a reasoning-effort override. The
-   * composer shows its effort menu based on this.
-   */
-  reasoningEfforts?: ReasoningEffort[];
+  /** Present when the model supports a reasoning control. */
+  reasoning?: ModelReasoning;
   type: ModelKind;
   contextWindowTokens?: number;
   modalities?: ModelModalities;

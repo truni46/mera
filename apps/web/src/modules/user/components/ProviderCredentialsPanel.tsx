@@ -10,7 +10,7 @@ import {
 } from '../hooks/useProviderCredentials';
 
 /** Provider ids the panel can save; the tRPC input enum rejects anything else. */
-type ProviderKey = 'anthropic' | 'google' | 'ollama' | 'openai' | 'openrouter';
+type ProviderKey = 'anthropic' | 'deepseek' | 'google' | 'ollama' | 'openai' | 'openrouter';
 
 interface ProviderOption {
   id: ProviderKey;
@@ -33,6 +33,12 @@ const PROVIDERS: ProviderOption[] = [
     keysUrl: 'https://console.anthropic.com/settings/keys',
     label: 'Anthropic',
     placeholder: 'sk-ant-...',
+  },
+  {
+    id: 'deepseek',
+    keysUrl: 'https://platform.deepseek.com/api_keys',
+    label: 'DeepSeek',
+    placeholder: 'sk-...',
   },
   {
     id: 'google',

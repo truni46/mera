@@ -47,8 +47,8 @@ The app is built in `createRestApp(deps)` (`@mera/openapi/src/app.ts`); the serv
 | Method | Path | Auth | File |
 |---|---|---|---|
 | GET | `/webapi/health` | public | `api/webapi/index.ts` |
-| GET | `/webapi/models` | session cookie | `api/webapi/models/index.ts` — all models from providers for which the user has saved a BYOK key, grouped by provider, plus `current` (the default chat model). Fetched live from `GET {baseURL}/models`, cached for 5 minutes, falls back to a static list |
-| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; accepts optional `provider`+`model`+`effort`+`agentId`; only accepts models with `type: 'chat'` in `/webapi/models`) |
+| GET | `/webapi/models` | session cookie | `api/webapi/models/index.ts` — all models from providers for which the user has saved a BYOK key, grouped by provider, plus `current` (the default chat model). Each model may carry `reasoning: { mode, efforts, canDisable, defaultEffort }` for provider-neutral effort sliders or on/off reasoning toggles. Fetched live from `GET {baseURL}/models`, cached for 5 minutes, falls back to a static list |
+| POST | `/webapi/chat/completions` | session cookie | `api/webapi/chat/index.ts` (SSE; accepts optional `provider`+`model`+`effort`+`agentId`; `effort` is `none|minimal|low|medium|high|xhigh|max`; only accepts models with `type: 'chat'` in `/webapi/models`) |
 | POST | `/webapi/knowledge/documents/upload` | session cookie | `api/webapi/knowledge/index.ts` (multipart) |
 | GET | `/webapi/knowledge/documents/:documentId/file` | session cookie | `api/webapi/knowledge/index.ts` |
 | GET | `/webapi/knowledge/documents/:documentId/ocr` | session cookie | `api/webapi/knowledge/index.ts` |

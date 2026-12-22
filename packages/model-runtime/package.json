@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@mera/model-catalog": "workspace:*",
+    "@mera/types": "workspace:^",
     "debug": "^4.4.3"
   },
   "devDependencies": {

@@ -1,4 +1,7 @@
+import type { ReasoningEffort } from '@mera/types';
 import type { TokenUsage } from './common';
+
+export type { ReasoningEffort };
 
 export type ChatRole = 'assistant' | 'system' | 'tool' | 'user';
 
@@ -44,12 +47,6 @@ export interface ChatResponseFormat {
     strict?: boolean;
   };
 }
-
-/**
- * How much reasoning the caller wants. This is an intent, not a wire field:
- * OpenAI sends `reasoning_effort`, Anthropic maps it to a thinking budget.
- */
-export type ReasoningEffort = 'minimal' | 'low' | 'medium' | 'high';
 
 /**
  * The request body shared by every chat provider. Fields stay provider-neutral:

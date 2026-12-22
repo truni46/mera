@@ -21,6 +21,7 @@ import {
 import ProviderIcon from '../ProviderIcon';
 import SlashCommandMenu from './SlashCommandMenu';
 import ModelHoverCard from './ModelHoverCard';
+import ReasoningControl from './ReasoningControl';
 import { DocumentPickerModal } from '@/modules/knowledge';
 import { useAgents } from '@/modules/agent';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -43,6 +44,7 @@ import type {
   ChatModelOption,
   DocumentItem,
   ModelCatalog,
+  ModelReasoning,
   ModelSelection,
   ReasoningEffort,
 } from '../../types';
@@ -129,12 +131,6 @@ type AttachedDoc = DocumentItem & { active?: boolean };
 
 const STORAGE_KEY = 'mera:model-selection';
 
-const EFFORT_OPTIONS: { label: string; value: ReasoningEffort }[] = [
-  { label: 'Low', value: 'low' },
-  { label: 'Medium', value: 'medium' },
-  { label: 'High', value: 'high' },
-];
-
 function readStoredSelection(): ModelSelection | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
@@ -165,9 +161,7 @@ function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
         name: model.name,
         provider: entry.provider,
         providerLabel: entry.label,
-        ...(model.reasoningEfforts === undefined
-          ? {}
-          : { reasoningEfforts: model.reasoningEfforts }),
+        ...(model.reasoning === undefined ? {} : { reasoning: model.reasoning }),
         ...(model.contextWindowTokens === undefined
           ? {}
           : { contextWindowTokens: model.contextWindowTokens }),
@@ -179,16 +173,24 @@ function chatOptionsFrom(catalog: ModelCatalog): ChatModelOption[] {
   );
 }
 
+const allowedEfforts = (reasoning?: ModelReasoning): ReasoningEffort[] => {
+  if (reasoning === undefined) return [];
+  return reasoning.canDisable ? ['none', ...reasoning.efforts] : [...reasoning.efforts];
+};
+
 /** Keeps the effort only while the selected model accepts it. */
 function keepSupportedEffort(
-  option: { reasoningEfforts?: ReasoningEffort[] },
+  option: { reasoning?: ModelReasoning },
   previous: ModelSelection | null,
 ): ReasoningEffort | undefined {
-  const efforts = option.reasoningEfforts;
-  if (efforts === undefined || efforts.length === 0) return undefined;
-  if (previous?.effort !== undefined && efforts.includes(previous.effort)) return previous.effort;
+  const reasoning = option.reasoning;
+  if (reasoning === undefined) return undefined;
 
-  return efforts.includes('high') ? 'high' : efforts[0];
+  const efforts = allowedEfforts(reasoning);
+  if (previous?.effort !== undefined && efforts.includes(previous.effort)) return previous.effort;
+  if (efforts.includes(reasoning.defaultEffort)) return reasoning.defaultEffort;
+
+  return efforts[0];
 }
 
 /** Prefer the stored choice when the server still offers it, else the default. */
@@ -325,7 +327,6 @@ export default function ChatInput({
     setSelection((previous) => (previous === null ? previous : { ...previous, effort }));
   };
 
-  const effortAvailable = (selection?.reasoningEfforts?.length ?? 0) > 0;
   const activeAgent = agents.data?.find((agent) => agent.id === agentId) ?? null;
 
   // The picker searches display names, raw ids and provider names.
@@ -620,32 +621,12 @@ export default function ChatInput({
                 </Popover>
               )}
 
-              {effortAvailable && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      className="text-text-secondary hover:text-text-primary flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-sm transition-colors hover:bg-gray-100"
-                    >
-                      <span>
-                        {EFFORT_OPTIONS.find((option) => option.value === selection?.effort)
-                          ?.label ?? 'High'}
-                      </span>
-                      <ChevronDown className="size-4 shrink-0" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="start">
-                    {EFFORT_OPTIONS.map((option) => (
-                      <DropdownMenuItem
-                        key={option.value}
-                        onSelect={() => chooseEffort(option.value)}
-                      >
-                        {option.label}
-                        {selection?.effort === option.value && <Check className="ml-auto size-4" />}
-                      </DropdownMenuItem>
-                    ))}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+              {selection?.reasoning !== undefined && (
+                <ReasoningControl
+                  reasoning={selection.reasoning}
+                  value={selection.effort}
+                  onChange={chooseEffort}
+                />
               )}
             </div>
 

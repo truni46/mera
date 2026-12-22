@@ -1,4 +1,5 @@
 import anthropicIcon from '@lobehub/icons-static-svg/icons/anthropic.svg';
+import deepseekIcon from '@lobehub/icons-static-svg/icons/deepseek-color.svg';
 import googleIcon from '@lobehub/icons-static-svg/icons/google-color.svg';
 import ollamaIcon from '@lobehub/icons-static-svg/icons/ollama.svg';
 import openaiIcon from '@lobehub/icons-static-svg/icons/openai.svg';
@@ -8,6 +9,7 @@ import vllmIcon from '@lobehub/icons-static-svg/icons/vllm-color.svg';
 /** LobeHub brand icons; `gemini` is the legacy id of `google`. */
 const PROVIDER_ICONS: Record<string, string> = {
   anthropic: anthropicIcon,
+  deepseek: deepseekIcon,
   gemini: googleIcon,
   google: googleIcon,
   ollama: ollamaIcon,

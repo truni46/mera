@@ -181,6 +181,70 @@ describe('model catalog', () => {
     ]);
   });
 
+  it('exposes the reasoning control only when metadata declares support', () => {
+    const catalog = listModelCatalog(
+      ['openai', 'anthropic', 'deepseek', 'google', 'ollama', 'vllm'],
+      {
+        ollama: [
+          { id: 'qwen3', supportsReasoning: true },
+          { id: 'llama3', supportsReasoning: false },
+        ],
+        openai: [{ id: 'gpt-5.6', supportsReasoning: true }],
+        vllm: [{ id: 'deepseek-r1' }],
+      },
+    );
+    const reasoningOf = (provider: string, model: string) =>
+      catalog.find((entry) => entry.provider === provider)?.models.find((m) => m.id === model)
+        ?.reasoning;
+
+    expect(reasoningOf('openai', 'gpt-5.6')).toMatchObject({ mode: 'effort', canDisable: false });
+    expect(reasoningOf('anthropic', 'claude-sonnet-4-5')).toMatchObject({
+      mode: 'effort',
+      canDisable: true,
+    });
+    expect(reasoningOf('deepseek', 'deepseek-flash')).toMatchObject({
+      defaultEffort: 'high',
+      mode: 'effort',
+    });
+    expect(reasoningOf('google', 'gemini-2.5-flash')).toMatchObject({ canDisable: true });
+    expect(reasoningOf('google', 'gemini-2.5-pro')).toMatchObject({ canDisable: false });
+    expect(reasoningOf('ollama', 'qwen3')).toMatchObject({ mode: 'toggle' });
+    expect(reasoningOf('ollama', 'llama3')).toBeUndefined();
+    expect(reasoningOf('vllm', 'deepseek-r1')).toBeUndefined();
+  });
+
+  it('never guesses reasoning from the model id when metadata is absent', () => {
+    const catalog = listModelCatalog(
+      ['deepseek', 'openai', 'ollama'],
+      {
+        deepseek: [{ id: 'deepseek-chat' }],
+        ollama: [{ id: 'llama3' }],
+        openai: [{ id: 'gpt-5.6' }],
+      },
+    );
+    const reasoningOf = (provider: string, model: string) =>
+      catalog.find((entry) => entry.provider === provider)?.models.find((m) => m.id === model)
+        ?.reasoning;
+
+    expect(reasoningOf('deepseek', 'deepseek-chat')).toBeUndefined();
+    expect(reasoningOf('openai', 'gpt-5.6')).toBeUndefined();
+    expect(reasoningOf('ollama', 'llama3')).toBeUndefined();
+  });
+
+  it('reads reasoning support from the models.dev fallback shard', () => {
+    const catalog = listModelCatalog(
+      ['openai'],
+      { openai: [{ id: 'gpt-6' }] },
+      {
+        openai: new Map([
+          ['gpt-6', { id: 'gpt-6', supportsReasoning: true }],
+        ]),
+      },
+    );
+
+    expect(catalog[0]?.models[0]?.reasoning).toMatchObject({ mode: 'effort' });
+  });
+
   it('does not repeat the legacy gemini id once google is saved', () => {
     const catalog = listModelCatalog(['google', 'gemini']);
 

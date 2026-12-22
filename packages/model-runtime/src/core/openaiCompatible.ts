@@ -203,6 +203,14 @@ export interface OpenAICompatibleFactoryOptions {
     parse?: (body: unknown) => ModelInfo[];
     /** Adjust the provider's live model list, e.g. drop aggregator-only ids. */
     transform?: (models: ModelInfo[]) => ModelInfo[];
+    /**
+     * Enrich the live list with metadata from another endpoint (e.g. Ollama's
+     * `/api/show` capabilities). Failures must return the list unchanged.
+     */
+    afterList?: (
+      models: ModelInfo[],
+      context: { endpoint: string; headers: Record<string, string>; signal?: AbortSignal },
+    ) => Promise<ModelInfo[]>;
   };
 }
 
@@ -330,11 +338,16 @@ export const createOpenAICompatibleRuntime = (
         }
 
         const body: unknown = await response.json().catch(() => ({}));
-        const models = factory.models?.parse
+        const parsed = factory.models?.parse
           ? factory.models.parse(body)
           : parseOpenAIModels(body as OpenAIModelListResponse);
-
-        return factory.models?.transform ? factory.models.transform(models) : models;
+        const transformed = factory.models?.transform ? factory.models.transform(parsed) : parsed;
+        if (factory.models?.afterList === undefined) return transformed;
+        return factory.models.afterList(transformed, {
+          endpoint,
+          headers: headersFor(options),
+          ...(options?.signal === undefined ? {} : { signal: options.signal }),
+        });
       },
     };
   };
