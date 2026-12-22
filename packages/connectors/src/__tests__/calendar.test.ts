@@ -324,7 +324,7 @@ describe('Google Calendar ToolSource', () => {
   it('maps HTTP and network failures to typed ToolSourceErrors', async () => {
     const cases: Array<[number, string]> = [
       [401, 'authorization'],
-      [403, 'rate_limit'],
+      [403, 'authorization'],
       [429, 'rate_limit'],
       [404, 'not_found'],
       [400, 'validation'],
@@ -336,6 +336,52 @@ describe('Google Calendar ToolSource', () => {
       const descriptor = await findDescriptor(source, 'calendar_list_calendars');
       await expectToolErrorCode(source.execute(descriptor, {}, TEST_CONTEXT), code);
     }
+
+    const disabledApiFetch = createMockFetch(() =>
+      jsonResponse(
+        {
+          error: {
+            code: 403,
+            status: 'PERMISSION_DENIED',
+            message: 'Google Calendar API has not been used in project 123 before or it is disabled.',
+            errors: [{ reason: 'accessNotConfigured' }],
+          },
+        },
+        403,
+      ),
+    ).fetch;
+    const disabledSource = createSource(disabledApiFetch);
+    const disabledDescriptor = await findDescriptor(disabledSource, 'calendar_list_calendars');
+    const disabledError = await expectToolErrorCode(
+      disabledSource.execute(disabledDescriptor, {}, TEST_CONTEXT),
+      'authorization',
+    );
+    expect(disabledError.message).toContain('accessNotConfigured');
+    expect(disabledError.message).toContain('Google Calendar API has not been used');
+    expect(disabledError.details).toMatchObject({
+      status: 403,
+      reason: 'accessNotConfigured',
+      providerStatus: 'PERMISSION_DENIED',
+    });
+
+    const rateLimitedFetch = createMockFetch(() =>
+      jsonResponse(
+        {
+          error: {
+            code: 403,
+            message: 'Rate Limit Exceeded',
+            errors: [{ reason: 'rateLimitExceeded' }],
+          },
+        },
+        403,
+      ),
+    ).fetch;
+    const rateLimitedSource = createSource(rateLimitedFetch);
+    const rateLimitedDescriptor = await findDescriptor(rateLimitedSource, 'calendar_list_calendars');
+    await expectToolErrorCode(
+      rateLimitedSource.execute(rateLimitedDescriptor, {}, TEST_CONTEXT),
+      'rate_limit',
+    );
 
     const networkSource = createSource(
       createMockFetch(() => {

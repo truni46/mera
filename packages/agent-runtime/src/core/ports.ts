@@ -56,7 +56,7 @@ export interface RuntimeTransports {
   llm: LLMTransport;
   tools?: ToolTransport;
   context?: ContextTransport;
-  compression?: CompressionTransport;
+  compact?: CompactTransport;
   stream?: StreamTransport;
   subAgent?: SubAgentTransport;
 }
@@ -126,7 +126,7 @@ export interface ContextBuildResult {
   modelConfig?: AgentModelConfig;
   toolChoice?: LLMToolChoice;
   responseFormat?: LLMResponseFormat;
-  needsCompression?: boolean;
+  needsCompact?: boolean;
   accounting?: ContextAccounting;
 }
 
@@ -135,19 +135,19 @@ export interface ContextTransport {
   build(input: ContextBuildInput): Promise<ContextBuildResult> | ContextBuildResult;
 }
 
-export interface CompressionInput {
+export interface CompactInput {
   state: AgentState;
   stepContext: StepContext;
 }
 
-export interface CompressionResult {
+export interface CompactResult {
   messages: AgentMessage[];
   usage?: TokenUsage;
 }
 
-/** Auxiliary compression port; the host decides which model or tool performs it. */
-export interface CompressionTransport {
-  compress(input: CompressionInput): Promise<CompressionResult> | CompressionResult;
+/** Auxiliary compaction port; the host decides which model or tool performs it. */
+export interface CompactTransport {
+  compact(input: CompactInput): Promise<CompactResult> | CompactResult;
 }
 
 /** Real-time event sink (SSE, Redis, UI). Events are still returned by the step. */

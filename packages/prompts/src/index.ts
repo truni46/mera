@@ -1,1 +1,2 @@
+export { COMPACT_SYSTEM_PROMPT } from './compact';
 export { MEMORY_AGENT_SYSTEM_PROMPT, MEMORY_EXTRACTION_SYSTEM_PROMPT } from './memory';

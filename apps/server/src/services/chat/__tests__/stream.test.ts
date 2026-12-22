@@ -15,6 +15,11 @@ vi.mock('../../knowledge/retrieval', () => ({
   retrieveKnowledge: vi.fn(),
 }));
 
+vi.mock('../compact', () => ({
+  compactTranscript: vi.fn(),
+  streamCompactConversation: vi.fn(),
+}));
+
 import {
   findConversationById,
   insertMessage,
@@ -27,11 +32,13 @@ import {
 import { RuntimeError, RuntimeErrorType } from '@mera/model-runtime';
 import * as runtime from '../../../integrations/agent-runtime';
 import * as retrieval from '../../knowledge/retrieval';
+import * as compact from '../compact';
 import { streamChat, type ChatEvent } from '../stream';
 
 const db = {} as Database;
 const mockedRuntime = vi.mocked(runtime);
 const mockedRetrieval = vi.mocked(retrieval);
+const mockedCompact = vi.mocked(compact);
 
 const CONVERSATION = {
   id: 'conv-1',
@@ -55,6 +62,7 @@ beforeEach(() => {
   vi.mocked(findConversationById).mockResolvedValue(CONVERSATION);
   vi.mocked(listMessagesByConversation).mockResolvedValue([]);
   vi.mocked(insertMessage).mockResolvedValue(USER_MESSAGE);
+  mockedCompact.compactTranscript.mockReturnValue('');
 });
 
 describe('streamChat', () => {
@@ -266,5 +274,115 @@ describe('streamChat', () => {
     expect(inputs.map((input) => input.role)).toEqual(['assistant']);
     expect(inputs[0]).toMatchObject({ role: 'assistant', content: 'Hi', parentId: 'msg-1' });
     expect(mockedRuntime.streamAgent.mock.calls[0]?.[1]?.history).toEqual([]);
+  });
+
+  it('compacts the conversation with /compact and persists the summary', async () => {
+    const rows = [
+      { id: 'm1', role: 'user', content: 'Plan a trip', metadata: {} },
+      { id: 'm2', role: 'assistant', content: 'Where to?', metadata: {} },
+    ] as unknown as MessageRow[];
+    vi.mocked(listMessagesByConversation).mockResolvedValue(rows);
+    mockedCompact.compactTranscript.mockReturnValue('User:\nPlan a trip\n\nAssistant:\nWhere to?');
+    mockedCompact.streamCompactConversation.mockImplementation(async function* () {
+      yield { type: 'chunk', text: 'Trip ' };
+      yield { type: 'chunk', text: 'summary' };
+      yield {
+        type: 'done',
+        summary: 'Trip summary',
+        inputTokens: 149_000,
+        outputTokens: 5_200,
+      };
+    });
+
+    const events = await collect(
+      streamChat(db, 'user-1', {
+        input: '/compact',
+        conversationId: 'conv-1',
+        provider: 'google',
+        model: 'gemini-3.5-flash-lite',
+      }),
+    );
+
+    expect(mockedCompact.streamCompactConversation).toHaveBeenCalledWith({
+      db,
+      userId: 'user-1',
+      provider: 'google',
+      model: 'gemini-3.5-flash-lite',
+      rows,
+    });
+    expect(events).toContainEqual({ chunk: 'Trip ' });
+    expect(events).toContainEqual({ chunk: 'summary' });
+    expect(events).toContainEqual({ compacted: { inputTokens: 149_000, outputTokens: 5_200 } });
+    expect(events).toContainEqual({
+      done: true,
+      fullResponse: 'Trip summary',
+      sources: [],
+      activities: [],
+    });
+    const inputs = vi.mocked(insertMessage).mock.calls.map((call) => call[1]);
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({
+      role: 'assistant',
+      content: 'Trip summary',
+      model: 'gemini-3.5-flash-lite',
+      metadata: { compact: { inputTokens: 149_000, outputTokens: 5_200 } },
+    });
+    expect(vi.mocked(updateConversationById)).toHaveBeenCalledWith(db, 'conv-1', 'user-1', {
+      historySummary: 'Trip summary',
+    });
+    expect(mockedRuntime.streamAgent).not.toHaveBeenCalled();
+  });
+
+  it('reports an error when /compact runs on an empty conversation', async () => {
+    const events = await collect(
+      streamChat(db, 'user-1', { input: '/compact', conversationId: 'conv-1' }),
+    );
+
+    expect(events).toEqual([{ error: 'There is no conversation history to compact yet.' }]);
+    expect(mockedCompact.streamCompactConversation).not.toHaveBeenCalled();
+    expect(vi.mocked(insertMessage)).not.toHaveBeenCalled();
+  });
+
+  it('surfaces a compaction failure without persisting a summary', async () => {
+    const rows = [
+      { id: 'm1', role: 'user', content: 'hello', metadata: {} },
+    ] as unknown as MessageRow[];
+    vi.mocked(listMessagesByConversation).mockResolvedValue(rows);
+    mockedCompact.compactTranscript.mockReturnValue('User:\nhello');
+    mockedCompact.streamCompactConversation.mockImplementation(async function* () {
+      throw new Error('model unavailable');
+    });
+
+    const events = await collect(
+      streamChat(db, 'user-1', { input: '/compact', conversationId: 'conv-1' }),
+    );
+
+    expect(events).toEqual([{ error: 'model unavailable' }]);
+    expect(vi.mocked(insertMessage)).not.toHaveBeenCalled();
+  });
+
+  it('sends only the latest compact summary and newer turns as history', async () => {
+    const rows = [
+      { id: 'm1', role: 'user', content: 'old question', metadata: {} },
+      { id: 'm2', role: 'assistant', content: 'old answer', metadata: {} },
+      {
+        id: 'm3',
+        role: 'assistant',
+        content: 'Conversation summary',
+        metadata: { compact: { inputTokens: 100, outputTokens: 20 } },
+      },
+    ] as unknown as MessageRow[];
+    vi.mocked(listMessagesByConversation).mockResolvedValue(rows);
+    mockedRuntime.streamAgent.mockImplementation(async function* () {
+      yield { type: 'done', content: 'Answer', steps: 1, toolCalls: [] };
+    });
+
+    await collect(
+      streamChat(db, 'user-1', { input: 'follow up', conversationId: 'conv-1' }),
+    );
+
+    expect(mockedRuntime.streamAgent.mock.calls[0]?.[1]?.history).toEqual([
+      { role: 'assistant', content: 'Conversation summary' },
+    ]);
   });
 });

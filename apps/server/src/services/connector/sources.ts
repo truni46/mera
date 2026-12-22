@@ -228,30 +228,60 @@ export async function createConnectorSourceForRow(
   return withStoredPermissions(raw, rows);
 }
 
-export interface ParsedConnectorGrants {
-  builtinNames: string[];
-  connectorIds: string[];
+export interface ConnectorGrantRef {
+  /** Connector row id, identifier, or catalog id. */
+  ref: string;
+  /** Present for `connector:<ref>:<toolName>` single-tool grants. */
+  toolName?: string;
 }
 
-/** Splits agent plugins into plain builtin names and `connector:<id>` entries. */
+export interface ParsedConnectorGrants {
+  builtinNames: string[];
+  connectorGrants: ConnectorGrantRef[];
+}
+
+/** Splits agent plugins into builtin names and `connector:<ref>[:<toolName>]` entries. */
 export function parseConnectorGrants(plugins: readonly string[]): ParsedConnectorGrants {
   const builtinNames: string[] = [];
-  const connectorIds: string[] = [];
+  const connectorGrants: ConnectorGrantRef[] = [];
+  const seen = new Set<string>();
   for (const plugin of plugins) {
     if (plugin.startsWith('connector:')) {
-      const id = plugin.slice('connector:'.length).trim();
-      if (id !== '' && !connectorIds.includes(id)) connectorIds.push(id);
+      const rest = plugin.slice('connector:'.length).trim();
+      if (rest === '') continue;
+      let ref = rest;
+      let toolName: string | undefined;
+      const separator = rest.lastIndexOf(':');
+      if (separator > 0) {
+        const candidateTool = rest.slice(separator + 1).trim();
+        const candidateRef = rest.slice(0, separator).trim();
+        if (candidateRef !== '' && candidateTool !== '') {
+          ref = candidateRef;
+          toolName = candidateTool;
+        }
+      }
+      const key = `${ref}:${toolName ?? '*'}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      connectorGrants.push(toolName === undefined ? { ref } : { ref, toolName });
     } else if (plugin.trim() !== '' && !builtinNames.includes(plugin)) {
       builtinNames.push(plugin);
     }
   }
-  return { builtinNames, connectorIds };
+  return { builtinNames, connectorGrants };
+}
+
+export interface ResolvedConnectorGrant {
+  sourceId: string;
+  /** Undefined means every enabled tool of the connector source. */
+  toolNames?: string[];
 }
 
 export interface ResolvedConnectorSources {
   builtinNames: string[];
   sources: ToolSource[];
   connectorIds: string[];
+  grants: ResolvedConnectorGrant[];
 }
 
 /**
@@ -280,8 +310,10 @@ export async function resolveEnabledConnectorSources(
 }
 
 /**
- * Resolves `connector:<id>` grants the caller owns into ready ToolSources.
- * Unowned, disabled, disconnected or not-fully-connected connectors are skipped.
+ * Resolves `connector:<ref>` / `connector:<ref>:<toolName>` grants against the
+ * caller's own connectors. `ref` matches a connector row id, identifier or
+ * catalog id. Unowned, disabled, disconnected or not-fully-connected connectors
+ * are skipped.
  */
 export async function resolveConnectorSources(
   db: Database,
@@ -290,25 +322,52 @@ export async function resolveConnectorSources(
   options: ConnectorSourceOptions = {},
 ): Promise<ResolvedConnectorSources> {
   const parsed = parseConnectorGrants(plugins);
-  if (parsed.connectorIds.length === 0) {
-    return { builtinNames: parsed.builtinNames, sources: [], connectorIds: [] };
+  if (parsed.connectorGrants.length === 0) {
+    return { builtinNames: parsed.builtinNames, sources: [], connectorIds: [], grants: [] };
   }
   const owned = await listConnectorsByUser(db, userId);
-  const ownedById = new Map(owned.map((connector) => [connector.id, connector]));
+  const ownedByRef = new Map<string, ConnectorRow>();
+  for (const connector of owned) {
+    ownedByRef.set(connector.id, connector);
+    ownedByRef.set(connector.identifier, connector);
+    if (connector.catalogId !== null && connector.catalogId !== '') {
+      ownedByRef.set(connector.catalogId, connector);
+    }
+  }
+  const groups = new Map<
+    string,
+    { row: ConnectorRow; allTools: boolean; toolNames: Set<string> }
+  >();
+  for (const grant of parsed.connectorGrants) {
+    const row = ownedByRef.get(grant.ref);
+    if (row === undefined || !row.enabled || row.status !== 'connected') continue;
+    let group = groups.get(row.id);
+    if (group === undefined) {
+      group = { row, allTools: false, toolNames: new Set() };
+      groups.set(row.id, group);
+    }
+    if (grant.toolName === undefined) group.allTools = true;
+    else group.toolNames.add(grant.toolName);
+  }
   const sources: ToolSource[] = [];
   const connectorIds: string[] = [];
-  for (const id of parsed.connectorIds) {
-    const row = ownedById.get(id);
-    if (row === undefined || !row.enabled || row.status !== 'connected') continue;
+  const grants: ResolvedConnectorGrant[] = [];
+  for (const [connectorId, group] of groups) {
     try {
-      sources.push(await createConnectorSourceForRow(db, row, options));
-      connectorIds.push(id);
+      const source = await createConnectorSourceForRow(db, group.row, options);
+      sources.push(source);
+      connectorIds.push(connectorId);
+      grants.push(
+        group.allTools
+          ? { sourceId: source.id }
+          : { sourceId: source.id, toolNames: [...group.toolNames] },
+      );
     } catch (error) {
       logger.warn(
-        { connectorId: id, err: error instanceof Error ? error.message : 'unknown' },
+        { connectorId, err: error instanceof Error ? error.message : 'unknown' },
         'skipping connector source that failed to initialize',
       );
     }
   }
-  return { builtinNames: parsed.builtinNames, sources, connectorIds };
+  return { builtinNames: parsed.builtinNames, sources, connectorIds, grants };
 }

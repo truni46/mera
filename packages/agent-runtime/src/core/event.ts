@@ -44,8 +44,8 @@ export type AgentEvent =
   | { type: 'human_select_required'; prompt: string; options: string[] }
   | { type: 'interrupted'; reason?: string }
   | { type: 'resumed' }
-  | { type: 'compression_complete'; messageCount: number }
-  | { type: 'compression_error'; message: string }
+  | { type: 'compact_complete'; messageCount: number }
+  | { type: 'compact_error'; message: string }
   | {
       type: 'done';
       content: string;

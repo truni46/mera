@@ -3,10 +3,22 @@ import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
 import 'katex/dist/katex.min.css';
 import ThinkingBlock from './ThinkingBlock';
+import CompactedDivider from './CompactedDivider';
 import AssistantActivity from './activity/AssistantActivity';
 import { Bubble, BubbleContent } from '@/components/ui/bubble';
 import { Message, MessageContent, MessageFooter } from '@/components/ui/message';
-import type { ChatMessage as ChatMessageType } from '../../types';
+import type { ChatMessage as ChatMessageType, CompactInfo } from '../../types';
+
+function readCompactInfo(metadata: Record<string, unknown> | null | undefined): CompactInfo | null {
+  const value = metadata?.compact;
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
+  const { inputTokens, outputTokens } = value as {
+    inputTokens?: unknown;
+    outputTokens?: unknown;
+  };
+  if (typeof inputTokens !== 'number' || typeof outputTokens !== 'number') return null;
+  return { inputTokens, outputTokens };
+}
 
 interface ChatMessageProps {
   message: ChatMessageType;
@@ -76,6 +88,7 @@ export default function ChatMessage({
       toDocLink(attrs),
     )
     .replace(/<docref([^>]*?)\/>/gi, (_match: string, attrs: string) => toDocLink(attrs));
+  const compactInfo = isUser ? null : readCompactInfo(message.metadata);
 
   return (
     <Message align={isUser ? 'end' : 'start'} className="mb-6 w-full">
@@ -227,6 +240,8 @@ export default function ChatMessage({
             </ReactMarkdown>
           </div>
         ) : null}
+
+        {compactInfo !== null && <CompactedDivider info={compactInfo} />}
 
         {showTimestamp && (
           <MessageFooter className="px-4 opacity-0 transition-opacity group-hover/message:opacity-100">

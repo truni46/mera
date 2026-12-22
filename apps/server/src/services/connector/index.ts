@@ -8,6 +8,7 @@ import {
   findConnectorById,
   findConnectorByIdOnly,
   listConnectorTools,
+  listConnectorToolsByIdentifier,
   listConnectorsByUser,
   updateConnectorById,
   updateToolPermission,
@@ -122,6 +123,11 @@ function isGoogleService(value: unknown): value is GoogleService {
 
 export function listConnectorCatalog(): typeof CONNECTOR_CATALOG {
   return CONNECTOR_CATALOG;
+}
+
+/** Distinct synced tools per connector identifier, used by admin agent config. */
+export async function listConnectorToolCatalog(db: Database) {
+  return listConnectorToolsByIdentifier(db);
 }
 
 export async function listConnectors(db: Database, userId: string): Promise<ConnectorSummary[]> {

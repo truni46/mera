@@ -1,7 +1,8 @@
 import { logger } from '@mera/config';
 import { ProviderId } from '@mera/model-catalog';
 import type { ModelInfo, ModelInfoPricing } from '@mera/model-runtime';
-import type { ModelModality } from '@mera/types';
+import { REASONING_EFFORTS } from '@mera/types';
+import type { ModelKind, ModelModality, ModelReasoning, ReasoningEffort } from '@mera/types';
 
 /**
  * models.dev v2 publishes one shard per provider. The path is experimental but
@@ -62,6 +63,87 @@ const toModality = (value: string): ModelModality | undefined => {
     : undefined;
 };
 
+/** models.dev publishes richer kinds than the composer needs; non-chat kinds stay callable. */
+const toModelKind = (value: unknown): ModelKind | undefined => {
+  switch (asString(value)) {
+    case 'chat':
+      return 'chat';
+    case 'embedding':
+      return 'embedding';
+    case 'image':
+      return 'image';
+    case 'audio':
+    case 'speech':
+    case 'transcription':
+      return 'audio';
+    case 'reranking':
+      return 'rerank';
+    case 'video':
+    case 'realtime':
+    case 'decision':
+      return 'other';
+    default:
+      return undefined;
+  }
+};
+
+const isEffort = (value: unknown): value is ReasoningEffort =>
+  typeof value === 'string' && (REASONING_EFFORTS as readonly string[]).includes(value);
+
+const toReasoning = (
+  value: unknown,
+): { reasoning?: ModelReasoning; supportsReasoning?: boolean } => {
+  const reasoning = asRecord(value);
+  if (reasoning === undefined) return {};
+
+  const supported = typeof reasoning.supported === 'boolean' ? reasoning.supported : undefined;
+  if (supported !== true) {
+    return supported === undefined ? {} : { supportsReasoning: false };
+  }
+
+  const effortList = Array.isArray(reasoning.effort)
+    ? reasoning.effort.filter(isEffort)
+    : [];
+  const efforts = effortList.filter((effort) => effort !== 'none');
+  const toggle = reasoning.toggle === true || effortList.includes('none');
+  const defaultField = asRecord(reasoning.default);
+  const defaultValue = defaultField?.value;
+  const defaultType = asString(defaultField?.type);
+
+  if (efforts.length > 0) {
+    const defaultEffort =
+      isEffort(defaultValue) && defaultValue !== 'none'
+        ? defaultValue
+        : efforts.includes('medium')
+          ? 'medium'
+          : (efforts[efforts.length - 1] ?? 'medium');
+    return {
+      reasoning: {
+        canDisable: toggle,
+        defaultEffort,
+        efforts,
+        mode: 'effort',
+      },
+      supportsReasoning: true,
+    };
+  }
+
+  if (toggle || defaultType === 'toggle') {
+    const defaultEffort: ReasoningEffort = defaultValue === true ? 'high' : 'none';
+    return {
+      reasoning: {
+        canDisable: true,
+        defaultEffort,
+        efforts: ['high'],
+        mode: 'toggle',
+      },
+      supportsReasoning: true,
+    };
+  }
+
+  return { supportsReasoning: true };
+};
+
 const toModalities = (value: unknown): ModelModality[] | undefined => {
   if (!Array.isArray(value)) return undefined;
 
@@ -111,7 +193,6 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
   const limit = asRecord(model.limit);
   const modalities = asRecord(model.modalities);
   const capabilities = asRecord(model.capabilities);
-  const reasoningCapability = asRecord(capabilities?.reasoning);
   const inputModalities = toModalities(modalities?.input);
   const outputModalities = toModalities(modalities?.output);
   const contextWindowTokens = asPositiveNumber(limit?.context);
@@ -120,13 +201,14 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
   const displayName = asString(model.name);
   const description = asString(model.description);
   const releasedAt = asString(model.release_date);
-  const supportsReasoning =
-    typeof reasoningCapability?.supported === 'boolean'
-      ? reasoningCapability.supported
-      : undefined;
+  const kind = toModelKind(model.type);
+  const deprecated = model.status === 'deprecated' ? true : undefined;
+  const { reasoning, supportsReasoning } = toReasoning(capabilities?.reasoning);
 
   return {
     id,
+    ...(kind === undefined ? {} : { kind }),
+    ...(deprecated === undefined ? {} : { deprecated }),
     ...(displayName === undefined ? {} : { displayName }),
     ...(description === undefined ? {} : { description }),
     ...(contextWindowTokens === undefined ? {} : { contextWindowTokens }),
@@ -134,6 +216,7 @@ const toModelInfo = (id: string, value: unknown): ModelInfo | undefined => {
     ...(inputModalities === undefined ? {} : { inputModalities }),
     ...(outputModalities === undefined ? {} : { outputModalities }),
     ...(pricing === undefined ? {} : { pricing }),
+    ...(reasoning === undefined ? {} : { reasoning }),
     ...(supportsReasoning === undefined ? {} : { supportsReasoning }),
     ...(releasedAt === undefined ? {} : { releasedAt }),
   };

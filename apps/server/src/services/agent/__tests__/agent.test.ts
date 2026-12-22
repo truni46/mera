@@ -4,7 +4,7 @@ vi.mock('@mera/db', () => ({
   createAgent: vi.fn(),
   deleteAgentById: vi.fn(),
   findAgentById: vi.fn(),
-  listAgentsByAuthor: vi.fn(),
+  listAgentsForUser: vi.fn(),
   updateAgentById: vi.fn(),
 }));
 
@@ -54,13 +54,13 @@ beforeEach(() => {
 });
 
 describe('agent configuration', () => {
-  it('lists the author agents', async () => {
-    vi.mocked(repo.listAgentsByAuthor).mockResolvedValue([AGENT] as never);
+  it('lists own and shared agents', async () => {
+    vi.mocked(repo.listAgentsForUser).mockResolvedValue([AGENT] as never);
 
     const agents = await listAgents(db, 'user-1');
 
     expect(agents).toHaveLength(1);
-    expect(repo.listAgentsByAuthor).toHaveBeenCalledWith(db, 'user-1');
+    expect(repo.listAgentsForUser).toHaveBeenCalledWith(db, 'user-1');
   });
 
   it('creates an agent for the author', async () => {

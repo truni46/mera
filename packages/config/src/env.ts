@@ -47,6 +47,9 @@ const schema = z.object({
   BACKEND_PORT: z.coerce.number().default(3001),
   BACKEND_HOST: z.string().default('0.0.0.0'),
   FRONTEND_URL: z.string().default('http://localhost:5173'),
+  ADMIN_FRONTEND_URL: z.string().default('http://localhost:5174'),
+  // Comma-separated emails allowed into the admin console even without a DB role.
+  ADMIN_EMAILS: z.string().default(''),
   CORS_ORIGINS: z.string().default(''),
 
   DB_HOST: z.string().default('localhost'),
@@ -193,6 +196,12 @@ export const env = {
   port: raw.BACKEND_PORT,
   host: raw.BACKEND_HOST,
   frontendUrl: raw.FRONTEND_URL,
+  admin: {
+    frontendUrl: raw.ADMIN_FRONTEND_URL.replace(/\/+$/, ''),
+    emails: raw.ADMIN_EMAILS.split(',')
+      .map((email) => email.trim().toLowerCase())
+      .filter((email) => email.length > 0),
+  },
   corsOrigins: raw.CORS_ORIGINS.split(',')
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0),

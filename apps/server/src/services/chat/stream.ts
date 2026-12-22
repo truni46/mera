@@ -12,14 +12,22 @@ import {
 import { RuntimeError, RuntimeErrorType } from '@mera/model-runtime';
 import { streamAgent } from '../../integrations/agent-runtime';
 import type { AgentMessage } from '@mera/agent-runtime';
-import type { AssistantActivity, ReasoningEffort, ThoughtActivity } from '@mera/types';
+import type {
+  AssistantActivity,
+  CompactInfo,
+  ReasoningEffort,
+  ThoughtActivity,
+} from '@mera/types';
 import { retrieveKnowledge } from '../knowledge/retrieval';
 import { maybeExtractMemory, memoryFor } from '../memory';
 import { AssistantActivityCollector } from './activity';
+import { compactTranscript, streamCompactConversation } from './compact';
 
 /** Default title for a fresh conversation; replaced by the first message. */
 const DEFAULT_TITLE = 'New Conversation';
 const HISTORY_LIMIT = 100;
+const COMPACT_HISTORY_LIMIT = 10_000;
+const COMPACT_COMMAND = '/compact';
 
 /** A citation shown to the client; `pageNumber` is 1-based when known. */
 export interface ChatSource {
@@ -32,6 +40,7 @@ export type ChatEvent =
   | { chunk: string }
   | { thinking: string; activityId?: string }
   | { activity: AssistantActivity }
+  | { compacted: CompactInfo }
   | { title: string }
   | { sources: ChatSource[] }
   | {
@@ -93,6 +102,25 @@ function chatErrorMessage(error: unknown): string {
   return String(error);
 }
 
+function isCompactMetadata(metadata: unknown): boolean {
+  if (typeof metadata !== 'object' || metadata === null || Array.isArray(metadata)) return false;
+  const compact = (metadata as Record<string, unknown>).compact;
+  return typeof compact === 'object' && compact !== null && !Array.isArray(compact);
+}
+
+/** After `/compact`, the model only needs the latest summary and the turns after it. */
+export function contextRows(rows: readonly MessageRow[]): MessageRow[] {
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const row = rows[index];
+    if (row !== undefined && isCompactMetadata(row.metadata)) return rows.slice(index);
+  }
+  return [...rows];
+}
+
+function isCompactCommand(input: string): boolean {
+  return input.trim().toLowerCase() === COMPACT_COMMAND;
+}
+
 function toHistory(rows: MessageRow[]): AgentMessage[] {
   const history: AgentMessage[] = [];
   for (const row of rows) {
@@ -140,6 +168,11 @@ export async function* streamChat(
 
   const conversation = await findConversationById(db, conversationId, userId);
   if (conversation === null) throw new Error('Conversation not found');
+
+  if (isCompactCommand(request.input)) {
+    yield* streamCompact(db, userId, conversationId, request);
+    return;
+  }
 
   const title = conversation.title ?? '';
   const rows = await listMessagesByConversation(db, conversationId, HISTORY_LIMIT, 0);
@@ -218,7 +251,7 @@ export async function* streamChat(
         parentMessageId: userMessageId,
         ...(sources.length === 0 ? {} : { sources }),
       },
-      { input: request.input, history: toHistory(history) },
+      { input: request.input, history: toHistory(contextRows(history)) },
     )) {
       if (event.type === 'approval_required') {
         yield {
@@ -275,4 +308,64 @@ export async function* streamChat(
 
   void maybeExtractMemory(db, userId, conversationId);
   yield { done: true, fullResponse: content, sources, activities };
+}
+
+async function* streamCompact(
+  db: Database,
+  userId: string,
+  conversationId: string,
+  request: ChatTurnInput,
+): AsyncGenerator<ChatEvent> {
+  const rows = await listMessagesByConversation(db, conversationId, COMPACT_HISTORY_LIMIT, 0);
+  const rowsToCompact = contextRows(rows);
+  if (compactTranscript(rowsToCompact) === '') {
+    yield { error: 'There is no conversation history to compact yet.' };
+    return;
+  }
+
+  const provider = request.provider ?? env.llm.provider;
+  const model = request.model ?? env.llm.model;
+  let summary = '';
+  let info: CompactInfo | undefined;
+  try {
+    for await (const event of streamCompactConversation({
+      db,
+      userId,
+      provider,
+      model,
+      rows: rowsToCompact,
+    })) {
+      if (event.type === 'chunk') {
+        yield { chunk: event.text };
+      } else {
+        summary = event.summary;
+        info = { inputTokens: event.inputTokens, outputTokens: event.outputTokens };
+      }
+    }
+  } catch (error) {
+    logger.error({ err: error, conversationId }, 'conversation compact failed');
+    yield { error: chatErrorMessage(error) };
+    return;
+  }
+
+  if (info === undefined) {
+    yield { error: 'The conversation could not be compacted.' };
+    return;
+  }
+
+  await insertMessage(db, {
+    userId,
+    conversationId,
+    role: 'assistant',
+    content: summary,
+    model,
+    metadata: { compact: info },
+  });
+  await updateConversationById(db, conversationId, userId, { historySummary: summary });
+  logger.info(
+    { conversationId, inputTokens: info.inputTokens, outputTokens: info.outputTokens },
+    'conversation compacted',
+  );
+  yield { compacted: info };
+  yield { done: true, fullResponse: summary, sources: [], activities: [] };
 }

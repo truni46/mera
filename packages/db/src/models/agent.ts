@@ -1,4 +1,4 @@
-import { and, desc, eq } from 'drizzle-orm';
+import { and, asc, desc, eq, or } from 'drizzle-orm';
 import type { Agent } from '@mera/types';
 import type { Database } from '../client';
 import { agents } from '../schemas';
@@ -13,6 +13,7 @@ export interface CreateAgentInput {
   model: string;
   modelParameters?: Record<string, unknown>;
   tools?: string[];
+  visibility?: 'private' | 'public';
   accessLevel?: number;
   recursionLimit?: number;
   memoryEnabled?: boolean;
@@ -52,6 +53,7 @@ function toWire(row: AgentRow): Agent {
     model: row.model ?? '',
     modelParameters: (row.params as Record<string, unknown> | null) ?? null,
     tools: Array.isArray(row.plugins) ? (row.plugins as string[]) : null,
+    visibility: row.visibility,
     accessLevel: asNumber(metadata.accessLevel),
     recursionLimit: asNumber(metadata.recursionLimit),
     memoryEnabled: chatConfigMemory(row.chatConfig),
@@ -71,6 +73,7 @@ function toColumns(input: CreateAgentInput) {
     systemRole: input.instructions ?? null,
     params: input.modelParameters ?? {},
     plugins: input.tools ?? [],
+    visibility: input.visibility ?? 'private',
     metadata: {
       accessLevel: input.accessLevel ?? 0,
       recursionLimit: input.recursionLimit ?? null,
@@ -103,15 +106,47 @@ export async function listAgentsByAuthor(db: Database, authorId: string): Promis
   return rows.map(toWire);
 }
 
+/** Agents visible to a user: their own plus deployment-shared (`public`) agents. */
+export async function listAgentsForUser(db: Database, userId: string): Promise<Agent[]> {
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(or(eq(agents.userId, userId), eq(agents.visibility, 'public')))
+    .orderBy(desc(agents.updatedAt));
+  return rows.map(toWire);
+}
+
+/** Deployment-shared agents managed from the admin console, oldest first. */
+export async function listPublicAgents(db: Database): Promise<Agent[]> {
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(eq(agents.visibility, 'public'))
+    .orderBy(asc(agents.createdAt));
+  return rows.map(toWire);
+}
+
+export async function findPublicAgentById(db: Database, id: string): Promise<Agent | null> {
+  const rows = await db
+    .select()
+    .from(agents)
+    .where(and(eq(agents.id, id), eq(agents.visibility, 'public')))
+    .limit(1);
+  const row = rows[0];
+  return row === undefined ? null : toWire(row);
+}
+
 export async function findAgentById(
   db: Database,
   id: string,
-  authorId: string,
+  userId: string,
 ): Promise<Agent | null> {
   const rows = await db
     .select()
     .from(agents)
-    .where(and(eq(agents.id, id), eq(agents.userId, authorId)))
+    .where(
+      and(eq(agents.id, id), or(eq(agents.userId, userId), eq(agents.visibility, 'public'))),
+    )
     .limit(1);
   const row = rows[0];
   return row === undefined ? null : toWire(row);
@@ -136,6 +171,7 @@ export async function updateAgentById(
   if (input.instructions !== undefined) patch.systemRole = input.instructions;
   if (input.modelParameters !== undefined) patch.params = input.modelParameters;
   if (input.tools !== undefined) patch.plugins = input.tools;
+  if (input.visibility !== undefined) patch.visibility = input.visibility;
 
   if (
     input.accessLevel !== undefined ||

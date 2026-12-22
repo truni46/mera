@@ -1,19 +1,33 @@
 import { env, logger, setLogSink, setTraceContextProvider } from '@mera/config';
-import { initObservability } from '@mera/observability';
-
-const observability = initObservability(env.observability);
-setTraceContextProvider(() => observability.traceContext());
-setLogSink((record) => observability.log(record));
 
 async function start(): Promise<void> {
+  // Load DB overrides first so env-derived module config (observability, MCP
+  // manager, storage, jobs) picks up admin console settings at startup.
+  const [{ db }, { loadAdminSettings }] = await Promise.all([
+    import('./db/client'),
+    import('./services/admin/settings'),
+  ]);
+  try {
+    await loadAdminSettings(db);
+  } catch (error) {
+    logger.warn(
+      { err: error instanceof Error ? error.message : 'unknown' },
+      'failed to load admin settings; using environment defaults',
+    );
+  }
+
   // Load the host (and pg) after the SDK is ready so spans/logs have providers.
-  const [{ createHost }, { prefetchModelsDevCatalog }, { db }, { startBackgroundJobs }] =
+  const [{ createHost }, { prefetchModelsDevCatalog }, { startBackgroundJobs }, { initObservability }] =
     await Promise.all([
       import('./host'),
       import('./integrations/ai/modelsDev'),
-      import('./db/client'),
       import('./services/jobs'),
+      import('@mera/observability'),
     ]);
+
+  const observability = initObservability(env.observability);
+  setTraceContextProvider(() => observability.traceContext());
+  setLogSink((record) => observability.log(record));
 
   // Warm the public model metadata cache before the first composer load.
   prefetchModelsDevCatalog();

@@ -248,23 +248,71 @@ describe('DeepSeek payload normalization', () => {
 });
 
 describe('Google payload normalization', () => {
-  it('passes reasoning_effort to the Gemini compatibility endpoint', async () => {
+  const googleRuntime = () =>
+    runtimeFor(ProviderId.Google, 'https://generativelanguage.googleapis.com/v1beta/openai');
+
+  const mockFetch = () => {
     const fetchMock = vi.fn(
       async () => new Response(sse({ choices: [{ delta: { content: 'ok' } }] }), { status: 200 }),
     );
     vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  };
+
+  it('maps effort to thinking_level and requests thoughts on Gemini 3+', async () => {
+    const fetchMock = mockFetch();
 
     await collect(
-      await runtimeFor(
-        ProviderId.Google,
-        'https://generativelanguage.googleapis.com/v1beta/openai',
-      ).chat({
+      await googleRuntime().chat({
         messages: [{ content: 'hi', role: 'user' }],
-        model: 'gemini-2.5-flash',
+        model: 'gemini-3.5-flash-lite',
         reasoningEffort: 'high',
       }),
     );
 
-    expect(lastBody(fetchMock).body.reasoning_effort).toBe('high');
+    const { body } = lastBody(fetchMock);
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.extra_body).toEqual({
+      google: {
+        thinking_config: { include_thoughts: true, thinking_level: 'high' },
+      },
+    });
+  });
+
+  it('maps effort to thinking_budget and requests thoughts on Gemini 2.5', async () => {
+    const fetchMock = mockFetch();
+
+    await collect(
+      await googleRuntime().chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'gemini-2.5-flash',
+        reasoningEffort: 'medium',
+      }),
+    );
+
+    const { body } = lastBody(fetchMock);
+    expect(body.reasoning_effort).toBeUndefined();
+    expect(body.extra_body).toEqual({
+      google: {
+        thinking_config: { include_thoughts: true, thinking_budget: 8_192 },
+      },
+    });
+  });
+
+  it('disables Gemini 2.5 thinking without requesting thoughts for effort none', async () => {
+    const fetchMock = mockFetch();
+
+    await collect(
+      await googleRuntime().chat({
+        messages: [{ content: 'hi', role: 'user' }],
+        model: 'gemini-2.5-flash-lite',
+        reasoningEffort: 'none',
+      }),
+    );
+
+    const { body } = lastBody(fetchMock);
+    expect(body.extra_body).toEqual({
+      google: { thinking_config: { thinking_budget: 0 } },
+    });
   });
 });

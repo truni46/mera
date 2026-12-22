@@ -7,8 +7,9 @@
   "scripts": {
     "dev": "pnpm --filter @mera/web dev",
     "dev:web": "pnpm --filter @mera/web dev",
+    "dev:admin": "pnpm --filter @mera/admin dev",
     "dev:server": "pnpm --filter @mera/server dev",
-    "dev:all": "pnpm -r --parallel --filter @mera/web --filter @mera/server dev",
+    "dev:all": "pnpm -r --parallel --filter @mera/web --filter @mera/admin --filter @mera/server dev",
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test",

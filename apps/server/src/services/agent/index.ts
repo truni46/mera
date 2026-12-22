@@ -3,7 +3,7 @@ import {
   createAgent as insertAgent,
   deleteAgentById,
   findAgentById,
-  listAgentsByAuthor,
+  listAgentsForUser,
   updateAgentById,
   type CreateAgentInput,
   type Database,
@@ -19,8 +19,9 @@ import { memoryFor } from '../memory';
 
 export type { CreateAgentInput, UpdateAgentInput };
 
+/** Lists the caller's agents plus admin-managed shared (`public`) agents. */
 export async function listAgents(db: Database, authorId: string): Promise<Agent[]> {
-  return listAgentsByAuthor(db, authorId);
+  return listAgentsForUser(db, authorId);
 }
 
 export async function getAgent(

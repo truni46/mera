@@ -67,6 +67,59 @@ describe('models.dev v2 shard', () => {
     expect(models.get('incomplete')?.supportsReasoning).toBeUndefined();
   });
 
+  it('maps reasoning effort and toggle metadata', () => {
+    const models = indexModelsDevProvider(ProviderId.Google, {
+      models: {
+        effort: {
+          capabilities: {
+            reasoning: {
+              default: { type: 'effort', value: 'minimal' },
+              effort: ['none', 'low', 'medium', 'high'],
+              supported: true,
+            },
+          },
+        },
+        toggle: {
+          capabilities: {
+            reasoning: {
+              default: { type: 'toggle', value: false },
+              supported: true,
+              toggle: true,
+            },
+          },
+        },
+      },
+    });
+
+    expect(models.get('effort')?.reasoning).toEqual({
+      canDisable: true,
+      defaultEffort: 'minimal',
+      efforts: ['low', 'medium', 'high'],
+      mode: 'effort',
+    });
+    expect(models.get('toggle')?.reasoning).toEqual({
+      canDisable: true,
+      defaultEffort: 'none',
+      efforts: ['high'],
+      mode: 'toggle',
+    });
+  });
+
+  it('maps model kind and deprecated status', () => {
+    const models = indexModelsDevProvider(ProviderId.Google, {
+      models: {
+        image: { status: 'deprecated', type: 'image' },
+        live: { status: 'beta', type: 'realtime' },
+        chat: { type: 'chat' },
+      },
+    });
+
+    expect(models.get('image')).toMatchObject({ deprecated: true, kind: 'image' });
+    expect(models.get('live')).toMatchObject({ kind: 'other' });
+    expect(models.get('live')?.deprecated).toBeUndefined();
+    expect(models.get('chat')?.kind).toBe('chat');
+  });
+
   it('falls back to audio pricing for audio-first models and ignores malformed bodies', () => {
     const models = indexModelsDevProvider(ProviderId.OpenAI, {
       models: {

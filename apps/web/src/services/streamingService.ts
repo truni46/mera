@@ -1,4 +1,4 @@
-import type { AssistantActivity, ModelSelection, QuotaStatus } from '../types';
+import type { AssistantActivity, CompactInfo, ModelSelection, QuotaStatus } from '../types';
 
 const API_BASE_URL: string = import.meta.env.VITE_WEBAPI_URL || '/webapi';
 
@@ -29,6 +29,7 @@ export interface ChatStreamHandlers {
   onTitle?: (title: string) => void;
   onThinking?: (chunk: string, activityId?: string) => void;
   onActivity?: (activity: AssistantActivity) => void;
+  onCompacted?: (compacted: CompactInfo) => void;
   onApprovalRequired?: (approval: ApprovalRequest) => void;
 }
 
@@ -39,6 +40,7 @@ interface ChatStreamFrame {
   thinking?: string;
   activityId?: string;
   activity?: AssistantActivity;
+  compacted?: CompactInfo;
   chunk?: string;
   title?: string;
   done?: boolean;
@@ -150,6 +152,10 @@ class StreamingService {
 
             if (data.activity) {
               handlers.onActivity?.(data.activity);
+            }
+
+            if (data.compacted) {
+              handlers.onCompacted?.(data.compacted);
             }
 
             if (typeof data.thinking === 'string' && data.thinking !== '') {

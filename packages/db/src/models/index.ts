@@ -9,3 +9,5 @@ export * from './userSettings';
 export * from './connector';
 export * from './marketplace';
 export * from './agentRun';
+export * from './systemSetting';
+export * from './adminStats';

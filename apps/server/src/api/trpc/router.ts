@@ -1,4 +1,5 @@
 import { router } from '@mera/trpc';
+import { adminRouter } from './admin';
 import { agentRouter } from './agent';
 import { aiProviderRouter } from './aiProvider';
 import { apiKeyRouter } from './apiKey';
@@ -20,6 +21,7 @@ export const appRouter = router({
   aiProvider: aiProviderRouter,
   connector: connectorRouter,
   marketplace: marketplaceRouter,
+  admin: adminRouter,
 });
 
 export type AppRouter = typeof appRouter;

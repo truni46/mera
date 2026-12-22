@@ -229,6 +229,21 @@ export const findFallbackModel = (
   return undefined;
 };
 
+/** Provider-neutral tail so one retired id hides the same model across providers. */
+const modelTail = (id: string): string =>
+  id.replace(/^models\//, '').replace(/^[^/]+\//, '');
+
+const deprecatedModelIds = (catalog: ModelsDevCatalog): ReadonlySet<string> => {
+  const ids = new Set<string>();
+  for (const shard of Object.values(catalog)) {
+    if (shard === undefined) continue;
+    for (const [id, info] of shard) {
+      if (info.deprecated === true) ids.add(modelTail(id));
+    }
+  }
+  return ids;
+};
+
 /**
  * Whether metadata says the model supports reasoning: live provider metadata
  * (OpenRouter capabilities or `supportsReasoning`), the static card, then
@@ -244,10 +259,12 @@ export function reasoningSupportFor(
   const card = findCard(providerId, id);
   const liveSupport = info?.reasoning !== undefined ? true : info?.supportsReasoning;
   if (providerId === ProviderId.OpenRouter && info !== undefined) return liveSupport === true;
+  const fallbackSupport =
+    fallback?.reasoning !== undefined ? true : fallback?.supportsReasoning;
   return (
     liveSupport ??
     (card?.abilities !== undefined ? card.abilities.includes('reasoning') : undefined) ??
-    fallback?.supportsReasoning ??
+    fallbackSupport ??
     false
   );
 }
@@ -271,14 +288,14 @@ const toAvailable = (
   // card, or the models.dev shard. Known OpenRouter models trust the live entry.
   const supportsReasoning = reasoningSupportFor(provider, id, info, fallback);
   const reasoning = supportsReasoning
-    ? (info?.reasoning ?? reasoningCapability(providerId, id))
+    ? (info?.reasoning ?? fallback?.reasoning ?? reasoningCapability(providerId, id))
     : undefined;
 
   return {
     id,
     // A catalog card carries the marketing name; models.dev names unknown ids.
     name: card?.displayName ?? fallback?.displayName ?? prettyModelName(id),
-    type: inferModelKind(id),
+    type: info?.kind ?? fallback?.kind ?? inferModelKind(id),
     ...(reasoning === undefined ? {} : { reasoning }),
     ...(modalityPair === undefined ? {} : { modalities: modalityPair }),
     ...(price === undefined ? {} : { pricing: price }),
@@ -304,6 +321,7 @@ export function listModelCatalog(
   // `gemini` is the pre-rename id of `google`: offer it only when that is the
   // provider the user actually saved, so the same models never appear twice.
   const hasGoogle = userProviders.includes('google');
+  const deprecated = deprecatedModelIds(modelsDev);
 
   for (const provider of SUPPORTED_PROVIDERS) {
     if (provider === 'gemini' && hasGoogle) continue;
@@ -312,17 +330,24 @@ export function listModelCatalog(
     const entries = modelsFor(provider, liveModels[provider]);
     if (entries.length === 0) continue;
 
-    const fallbackModels = modelsDev[CATALOG_PROVIDER[provider]];
+    const providerId = CATALOG_PROVIDER[provider];
+    const fallbackModels = modelsDev[providerId];
+    const models = entries.flatMap((entry) => {
+      const fallback = findFallbackModel(fallbackModels, entry.id);
+      if (
+        entry.info?.deprecated === true ||
+        fallback?.deprecated === true ||
+        deprecated.has(modelTail(entry.id))
+      ) {
+        return [];
+      }
+      return [toAvailable(provider, entry.id, entry.info, fallback)];
+    });
+    if (models.length === 0) continue;
+
     catalog.push({
       label: PROVIDER_LABELS[provider],
-      models: entries.map((entry) =>
-        toAvailable(
-          provider,
-          entry.id,
-          entry.info,
-          findFallbackModel(fallbackModels, entry.id),
-        ),
-      ),
+      models,
       provider,
     });
   }

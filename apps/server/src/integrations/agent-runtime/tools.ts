@@ -25,8 +25,10 @@ import { withToolSpan } from '@mera/observability';
 import type { ToolSpanContext } from '@mera/observability';
 import { currentTimeTool } from '../../modules/agent-runtime/builtins';
 import {
+  parseConnectorGrants,
   resolveConnectorSources,
   resolveEnabledConnectorSources,
+  type ResolvedConnectorGrant,
 } from '../../services/connector';
 
 export const BUILTIN_SOURCE_ID = 'builtin';
@@ -127,19 +129,10 @@ export function createServerToolTransport(
 
 function parseRequestedGrants(requested: readonly string[]): {
   builtinNames: string[];
-  connectorIds: string[];
+  connectorGrants: ReturnType<typeof parseConnectorGrants>['connectorGrants'];
 } {
-  const builtinNames: string[] = [];
-  const connectorIds: string[] = [];
-  for (const entry of requested) {
-    if (entry.startsWith('connector:')) {
-      const id = entry.slice('connector:'.length).trim();
-      if (id !== '' && !connectorIds.includes(id)) connectorIds.push(id);
-    } else if (entry.trim() !== '' && !builtinNames.includes(entry)) {
-      builtinNames.push(entry);
-    }
-  }
-  return { builtinNames, connectorIds };
+  const parsed = parseConnectorGrants(requested);
+  return { builtinNames: parsed.builtinNames, connectorGrants: parsed.connectorGrants };
 }
 
 function isDiscoveryTool(name: string): boolean {
@@ -184,9 +177,10 @@ function wrapDefinitionForTurn(
 }
 
 /**
- * Resolves an agent's tool grants (builtin names and `connector:<id>`) into
- * the concrete tools for one turn. Connector ownership is verified against the
- * requesting user; connector tools keep their stored permissions.
+ * Resolves an agent's tool grants (builtin names and
+ * `connector:<ref>[:<toolName>]`) into the concrete tools for one turn.
+ * Connector ownership is verified against the requesting user; connector tools
+ * keep their stored permissions.
  *
  * When a discovery builtin is granted, other builtin tools and tools of the
  * user's remaining connected connectors become discoverable: they are listed
@@ -204,10 +198,12 @@ export async function resolveTurnTools(
   const builtin = createServerBuiltinSource(userId, catalog);
   const connectorSources: ToolSource[] = [];
   let connectorIds: string[] = [];
-  if (parsed.connectorIds.length > 0) {
+  let connectorGrants: ResolvedConnectorGrant[] = [];
+  if (parsed.connectorGrants.length > 0) {
     const resolved = await resolveConnectorSources(db, userId, requested);
     connectorSources.push(...resolved.sources);
     connectorIds = resolved.connectorIds;
+    connectorGrants = resolved.grants;
   }
   const grantedConnectorIds = new Set(connectorIds);
   const discoverableConnectorSources: ToolSource[] = [];
@@ -229,8 +225,11 @@ export async function resolveTurnTools(
   } else if (parsed.builtinNames.length > 0) {
     grants.push({ sourceId: BUILTIN_SOURCE_ID, toolNames: parsed.builtinNames });
   }
-  for (const source of connectorSources) {
-    grants.push({ sourceId: source.id });
+  for (const grant of connectorGrants) {
+    grants.push({
+      sourceId: grant.sourceId,
+      ...(grant.toolNames === undefined ? {} : { toolNames: grant.toolNames }),
+    });
   }
   for (const source of discoverableConnectorSources) {
     grants.push({ sourceId: source.id });

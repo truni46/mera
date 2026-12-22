@@ -19,7 +19,13 @@ export function buildApi(): Hono {
   api.use(
     '*',
     cors({
-      origin: [env.frontendUrl, 'http://localhost:5173', ...env.corsOrigins],
+      origin: [
+        env.frontendUrl,
+        env.admin.frontendUrl,
+        'http://localhost:5173',
+        'http://localhost:5174',
+        ...env.corsOrigins,
+      ],
       credentials: true,
     }),
   );

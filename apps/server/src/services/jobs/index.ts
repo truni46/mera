@@ -74,6 +74,79 @@ export async function runMaintenance(db: Database): Promise<MaintenanceSummary> 
   return { expiredRuns, expiredOAuthStates, evictedMcpSessions };
 }
 
+export type BackgroundJobName = 'marketplaceSync' | 'tokenRefresh' | 'maintenance';
+
+export interface BackgroundJobStatus {
+  name: BackgroundJobName;
+  label: string;
+  running: boolean;
+  lastStartedAt: string | null;
+  lastFinishedAt: string | null;
+  lastSuccessAt: string | null;
+  lastError: string | null;
+  lastSummary: string | null;
+  durationMs: number | null;
+}
+
+const JOB_LABELS: Record<BackgroundJobName, string> = {
+  marketplaceSync: 'Marketplace sync',
+  tokenRefresh: 'Connector token refresh',
+  maintenance: 'Maintenance cleanup',
+};
+
+const jobStatuses: Record<BackgroundJobName, BackgroundJobStatus> = {
+  marketplaceSync: freshJobStatus('marketplaceSync'),
+  tokenRefresh: freshJobStatus('tokenRefresh'),
+  maintenance: freshJobStatus('maintenance'),
+};
+
+function freshJobStatus(name: BackgroundJobName): BackgroundJobStatus {
+  return {
+    name,
+    label: JOB_LABELS[name],
+    running: false,
+    lastStartedAt: null,
+    lastFinishedAt: null,
+    lastSuccessAt: null,
+    lastError: null,
+    lastSummary: null,
+    durationMs: null,
+  };
+}
+
+export function getBackgroundJobStatuses(): BackgroundJobStatus[] {
+  return Object.values(jobStatuses).map((status) => ({ ...status }));
+}
+
+async function runTracked(
+  name: BackgroundJobName,
+  task: () => Promise<string | void>,
+  failureMessage: string,
+): Promise<void> {
+  const status = jobStatuses[name];
+  const started = Date.now();
+  status.running = true;
+  status.lastStartedAt = new Date(started).toISOString();
+  status.lastError = null;
+  try {
+    const summary = await task();
+    const finished = Date.now();
+    status.running = false;
+    status.lastFinishedAt = new Date(finished).toISOString();
+    status.lastSuccessAt = status.lastFinishedAt;
+    status.durationMs = finished - started;
+    status.lastSummary = typeof summary === 'string' ? summary : null;
+  } catch (error) {
+    const finished = Date.now();
+    const message = error instanceof Error ? error.message : 'unknown';
+    status.running = false;
+    status.lastFinishedAt = new Date(finished).toISOString();
+    status.durationMs = finished - started;
+    status.lastError = message;
+    logger.warn({ job: name, err: message }, failureMessage);
+  }
+}
+
 export interface BackgroundJobsOptions {
   /** Swap the marketplace source in tests. */
   marketplaceSource?: MarketplaceRegistrySource;
@@ -87,21 +160,40 @@ export interface BackgroundJobsHandle {
   stop(): void;
 }
 
-async function runMarketplaceSync(
-  db: Database,
-  options: BackgroundJobsOptions,
-): Promise<void> {
-  try {
-    await syncMarketplace(db, {
-      ...(options.marketplaceSource === undefined ? {} : { source: options.marketplaceSource }),
-      ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
-    });
-  } catch (error) {
-    logger.warn(
-      { err: error instanceof Error ? error.message : 'unknown' },
-      'background marketplace sync failed',
-    );
-  }
+function runMarketplaceSync(db: Database, options: BackgroundJobsOptions): Promise<void> {
+  return runTracked(
+    'marketplaceSync',
+    async () => {
+      const result = await syncMarketplace(db, {
+        ...(options.marketplaceSource === undefined ? {} : { source: options.marketplaceSource }),
+        ...(options.fetch === undefined ? {} : { fetch: options.fetch }),
+      });
+      return `synced=${result.synced} removed=${result.removed}`;
+    },
+    'background marketplace sync failed',
+  );
+}
+
+function runTokenRefresh(db: Database): Promise<void> {
+  return runTracked(
+    'tokenRefresh',
+    async () => {
+      const result = await refreshExpiringConnectorTokens(db);
+      return `checked=${result.checked} refreshed=${result.refreshed} failed=${result.failed}`;
+    },
+    'background token refresh job failed',
+  );
+}
+
+function runMaintenanceJob(db: Database): Promise<void> {
+  return runTracked(
+    'maintenance',
+    async () => {
+      const result = await runMaintenance(db);
+      return `expiredRuns=${result.expiredRuns} expiredOAuthStates=${result.expiredOAuthStates} evictedMcpSessions=${result.evictedMcpSessions}`;
+    },
+    'background maintenance job failed',
+  );
 }
 
 /**
@@ -117,30 +209,15 @@ export function startBackgroundJobs(
 
   const runOnce = async (): Promise<void> => {
     await runMarketplaceSync(db, options);
-    await refreshExpiringConnectorTokens(db).catch((error: unknown) => {
-      logger.warn(
-        { err: error instanceof Error ? error.message : 'unknown' },
-        'background token refresh job failed',
-      );
-    });
-    await runMaintenance(db).catch((error: unknown) => {
-      logger.warn(
-        { err: error instanceof Error ? error.message : 'unknown' },
-        'background maintenance job failed',
-      );
-    });
+    await runTokenRefresh(db);
+    await runMaintenanceJob(db);
   };
 
   if (!options.manual) {
     if (env.mcp.syncOnStartup) {
       void runMarketplaceSync(db, options);
     } else {
-      void runOnce().catch((error: unknown) => {
-        logger.warn(
-          { err: error instanceof Error ? error.message : 'unknown' },
-          'background startup jobs failed',
-        );
-      });
+      void runOnce();
     }
     if (env.mcp.syncIntervalHours > 0) {
       const timer = setInterval(() => {
@@ -151,24 +228,14 @@ export function startBackgroundJobs(
     }
     const tokenTimer = setInterval(() => {
       if (stopped) return;
-      void refreshExpiringConnectorTokens(db).catch((error: unknown) => {
-        logger.warn(
-          { err: error instanceof Error ? error.message : 'unknown' },
-          'background token refresh job failed',
-        );
-      });
+      void runTokenRefresh(db);
     }, TOKEN_REFRESH_INTERVAL_MS);
     tokenTimer.unref();
     timers.push(tokenTimer);
 
     const maintenanceTimer = setInterval(() => {
       if (stopped) return;
-      void runMaintenance(db).catch((error: unknown) => {
-        logger.warn(
-          { err: error instanceof Error ? error.message : 'unknown' },
-          'background maintenance job failed',
-        );
-      });
+      void runMaintenanceJob(db);
     }, MAINTENANCE_INTERVAL_MS);
     maintenanceTimer.unref();
     timers.push(maintenanceTimer);

@@ -3,7 +3,7 @@
 The host/port seam lives in `../core/ports.ts`:
 
 - `AgentRuntimeHost` — `operation`, `transports`, optional `lifecycle`
-- `RuntimeTransports` — `llm`, `tools`, `context`, `compression`, `stream`,
+- `RuntimeTransports` — `llm`, `tools`, `context`, `compact`, `stream`,
   `subAgent`
 - `LLMTrace`, retry policies, lifecycle hooks
 

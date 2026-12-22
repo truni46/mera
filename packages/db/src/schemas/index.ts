@@ -12,3 +12,4 @@ export * from './task';
 export * from './connector';
 export * from './marketplace';
 export * from './agentRun';
+export * from './systemSetting';

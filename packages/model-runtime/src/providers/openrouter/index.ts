@@ -85,6 +85,17 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
   const pricing = asRecord(model.pricing);
   const topProvider = asRecord(model.top_provider);
   const created = asNumber(model.created);
+  const supportedParameters = Array.isArray(model.supported_parameters)
+    ? model.supported_parameters.filter((entry): entry is string => typeof entry === 'string')
+    : undefined;
+  const reasoningSupported =
+    supportedParameters === undefined ||
+    supportedParameters.some(
+      (parameter) =>
+        parameter === 'reasoning' ||
+        parameter === 'include_reasoning' ||
+        parameter === 'reasoning_effort',
+    );
 
   const input = pricePerMillion(pricing?.prompt);
   const output = pricePerMillion(pricing?.completion);
@@ -104,7 +115,7 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
   const releasedAt = toReleasedAt(created);
   const inputModalities = toModalities(architecture?.input_modalities);
   const outputModalities = toModalities(architecture?.output_modalities);
-  const reasoning = toReasoning(model.reasoning);
+  const reasoning = reasoningSupported ? toReasoning(model.reasoning) : undefined;
 
   return {
     id,
@@ -132,11 +143,19 @@ const toModelInfo = (entry: unknown): ModelInfo | undefined => {
 };
 
 /** OpenRouter's `/models` is richer than OpenAI's: modalities, context, price, release date. */
+const supportsChatCompletions = (entry: unknown): boolean => {
+  const endpoints = asRecord(entry)?.endpoints;
+  if (!Array.isArray(endpoints)) return true;
+
+  return endpoints.includes('/api/v1/chat/completions');
+};
+
 export const parseOpenRouterModels = (body: unknown): ModelInfo[] => {
   const data = asRecord(body)?.data;
   if (!Array.isArray(data)) return [];
 
   return data.flatMap((entry) => {
+    if (!supportsChatCompletions(entry)) return [];
     const model = toModelInfo(entry);
     return model === undefined ? [] : [model];
   });

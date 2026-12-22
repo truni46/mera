@@ -8,6 +8,7 @@ export type ConversationRow = typeof conversations.$inferSelect;
 export interface ConversationUpdates {
   title?: string;
   agentId?: string | null;
+  historySummary?: string | null;
 }
 
 export async function insertConversation(

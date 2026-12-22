@@ -2,6 +2,7 @@ import { createMiddleware } from 'hono/factory';
 import { HTTPException } from 'hono/http-exception';
 import { AppError } from '@mera/config';
 import { startHttpServerSpan, type Attributes } from '@mera/observability';
+import { recordHttpRequest } from '../../common/metrics';
 
 const TRPC_PREFIX = '/trpc/';
 
@@ -70,6 +71,7 @@ export const telemetry = () =>
   createMiddleware(async (c, next) => {
     const method = c.req.method;
     const path = c.req.path;
+    const startedAt = performance.now();
     const handle = startHttpServerSpan({
       method,
       path,
@@ -85,6 +87,12 @@ export const telemetry = () =>
     } finally {
       const status = failure === undefined ? (c.res?.status ?? 500) : errorStatus(failure);
       const meta = routeMetadata(path);
+      recordHttpRequest({
+        method,
+        route: meta.route,
+        status,
+        durationMs: performance.now() - startedAt,
+      });
       handle.end({
         attributes: meta.attributes,
         error: failure,

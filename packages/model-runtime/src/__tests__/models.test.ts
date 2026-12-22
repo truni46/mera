@@ -201,6 +201,7 @@ describe('ModelRuntime.listModels with OpenRouter metadata', () => {
                     mandatory: false,
                     supported_efforts: ['high', 'medium', 'low'],
                   },
+                  supported_parameters: ['reasoning', 'tools'],
                 },
               ],
             }),
@@ -217,5 +218,58 @@ describe('ModelRuntime.listModels with OpenRouter metadata', () => {
       efforts: ['low', 'medium', 'high'],
       mode: 'effort',
     });
+  });
+
+  it('ignores reasoning metadata when the model does not accept reasoning params', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: 'rekaai/reka-edge',
+                  reasoning: { mandatory: false },
+                  supported_parameters: ['temperature', 'tools'],
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+
+    const models = await createOpenRouterRuntime().listModels();
+
+    expect(models[0]?.reasoning).toBeUndefined();
+  });
+
+  it('skips OpenRouter models that do not expose chat completions', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              data: [
+                {
+                  id: 'google/gemini-helium:batch',
+                  endpoints: ['/api/v1/batches'],
+                },
+                {
+                  id: 'google/gemini-helium',
+                  endpoints: ['/api/v1/chat/completions'],
+                },
+              ],
+            }),
+            { status: 200 },
+          ),
+      ),
+    );
+
+    const models = await createOpenRouterRuntime().listModels();
+
+    expect(models.map((model) => model.id)).toEqual(['google/gemini-helium']);
   });
 });
