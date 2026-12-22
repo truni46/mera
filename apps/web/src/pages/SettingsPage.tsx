@@ -17,6 +17,8 @@ import {
   useUpdateMemory,
   useUpdateMemorySettings,
 } from '@/modules/memory';
+import { ConnectorsPanel } from '@/modules/connector';
+import { MarketplacePanel } from '@/modules/marketplace';
 import SimpleMDE from 'react-simplemde-editor';
 import 'easymde/dist/easymde.min.css';
 import Topbar from '../components/Topbar';
@@ -46,6 +48,16 @@ const TABS = [
     icon: 'M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531c0-.895-.356-1.754-.988-2.386l-.548-.547z',
   },
   {
+    id: 'connectors',
+    label: 'Connectors',
+    icon: 'M13.828 10.172a4 4 0 010 5.656l-3 3a4 4 0 01-5.656-5.656l1.5-1.5M10.172 13.828a4 4 0 010-5.656l3-3a4 4 0 015.656 5.656l-1.5 1.5',
+  },
+  {
+    id: 'marketplace',
+    label: 'Marketplace',
+    icon: 'M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z',
+  },
+  {
     id: 'appearance',
     label: 'Appearance',
     icon: 'M7 21a4 4 0 01-4-4V5a2 2 0 012-2h4a2 2 0 012 2v12a4 4 0 01-4 4zm0 0h12a2 2 0 002-2v-4a2 2 0 00-2-2h-2.343M11 7.343l1.657-1.657a2 2 0 012.828 0l2.829 2.829a2 2 0 010 2.828l-8.486 8.485M7 17h.01',
@@ -61,7 +73,10 @@ export default function SettingsPage() {
   const updateSettings = useUpdateSettings();
   const updateProfile = useUpdateProfile();
   const account = profile ?? user;
-  const [activeTab, setActiveTab] = useState('general');
+  const initialTab = new URLSearchParams(window.location.search).get('tab');
+  const [activeTab, setActiveTab] = useState(
+    initialTab !== null && TABS.some((tab) => tab.id === initialTab) ? initialTab : 'general',
+  );
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   // The name field is editable; it starts from the stored value.
   const [displayName, setDisplayName] = useState('');
@@ -241,6 +256,10 @@ export default function SettingsPage() {
             )}
 
             {activeTab === 'providers' && <ProviderCredentialsPanel />}
+
+            {activeTab === 'connectors' && <ConnectorsPanel />}
+
+            {activeTab === 'marketplace' && <MarketplacePanel />}
 
             {activeTab === 'memory' && (
               <div className="space-y-8">
